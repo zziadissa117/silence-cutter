@@ -6,6 +6,8 @@
 import { useEffect, useState } from 'react'
 
 import type { BankFile } from './batch'
+import { FullPage } from './FullPage'
+import { CloseIcon } from './icons'
 import { loadBankFile } from './store'
 
 export function ClipViewer({
@@ -44,11 +46,18 @@ export function ClipViewer({
     }
   }, [file])
 
+  // Over everything, the tab bar too - drawn inside the Batch tab it sat
+  // under the tab bar, which covered Close (his report, 2026-11-28: "I cannot
+  // leave this page").
   return (
+    <FullPage>
     <div className="clip-viewer" role="dialog" aria-label={file.name}>
       <div className="clip-viewer-head">
         <span className="bank-name">{file.name}</span>
         {note ? <span className="hint">{note}</span> : null}
+        <button type="button" className="clip-editor-close clip-viewer-x" aria-label="Close" onClick={onClose}>
+          <CloseIcon />
+        </button>
       </div>
       {url ? <video src={url} controls autoPlay playsInline loop /> : <p className="hint clip-viewer-wait">{problem ?? 'Opening…'}</p>}
       <div className="clip-viewer-actions">
@@ -69,5 +78,6 @@ export function ClipViewer({
         </button>
       </div>
     </div>
+    </FullPage>
   )
 }

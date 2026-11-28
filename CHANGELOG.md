@@ -3,6 +3,12 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## A batch clip watched full screen can be closed again
+- His report (2026-11-28): on the Batch tab, Show a format's clips and tap one - it opened full screen and there was
+  no way out but leaving the Batch tab. The viewer was drawn inside the Batch tab's page, under the tab bar, which
+  covered its Close and Take it out buttons. It is now drawn over everything (`ClipViewer` in `FullPage`), with a ✕
+  at the top right as well. Checked at phone size: ✕, Take it out and Close all take the tap; Close shuts it.
+
 ## Share a batch with students - they only film and drop in clips
 Needs deploying: run ./deploy-server.sh (the cutter function's new share actions).
 
