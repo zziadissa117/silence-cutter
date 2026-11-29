@@ -6,9 +6,9 @@
 // campaign's Posting (the same accounts there) and the videos already made
 // get the new account too (attach-accounts), so nothing is left behind.
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
-import { accountLabel, attachAccounts, attachSummary, placeFor, refreshAccounts, saveCampaignPlace, type Profile } from './posting'
+import { accountLabel, attachAccounts, attachSummary, placeFor, refreshAccounts, refreshProfile, saveCampaignPlace, type Profile } from './posting'
 
 /** Accounts of his Postiz that no campaign posts to. */
 export function unusedAccounts(profile: Profile): string[] {
@@ -22,6 +22,14 @@ export function BatchAccounts({ profile, campaignId, campaignName, onChanged }: 
   const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set(place.accounts))
   const [busy, setBusy] = useState<string | null>(null)
   const [said, setSaid] = useState<{ text: string; bad?: boolean } | null>(null)
+  // Read again from the server on opening: what it shows is what is saved.
+  useEffect(() => {
+    void refreshProfile(true)
+      .then(() => onChanged())
+      .catch(() => {})
+    // Once per campaign shown (the card is keyed by it).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const fresh = unusedAccounts(profile)
   const byId = new Map(profile.accounts.map((a) => [a.id, a]))
   const mine = place.accounts.map((id) => byId.get(id)).filter((a) => a !== undefined)
@@ -31,7 +39,7 @@ export function BatchAccounts({ profile, campaignId, campaignName, onChanged }: 
     setBusy('Saving…')
     setSaid(null)
     try {
-      await saveCampaignPlace(campaignId, { ...place, accounts: [...accounts] })
+      await saveCampaignPlace(campaignId, { ...place, accounts: [...accounts] }, place.accounts)
       onChanged()
       let text = `Saved: ${campaignName} posts to ${accounts.map((id) => (byId.get(id) ? accountLabel(byId.get(id)!) : id)).join(', ') || 'no account'}.`
       if (added.length > 0) {

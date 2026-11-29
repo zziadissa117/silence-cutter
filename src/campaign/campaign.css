@@ -189,6 +189,10 @@ main.tabbed { padding-bottom: calc(env(safe-area-inset-bottom) + 112px); }
 /* No rubber-band past the top or bottom: the page bouncing under the bar
    read as the bar moving. */
 html, body { overscroll-behavior-y: none; }
+/* The page never moves sideways (his ask, 2026-11-29: "I need the phone to
+   stay in place"): whatever is too wide is cut at the screen's edge, never a
+   page to scroll left and right. clip, not hidden: sticky bars keep working. */
+html, body { overflow-x: clip; overscroll-behavior-x: none; max-width: 100%; }
 /* An iPhone zooms the page in when a box with writing under 16 px is tapped,
    and the bar then slides with the scroll until the zoom goes (Claude + X's
    amount boxes were 13 px). Every box is at least 16 px unless a rule of its
@@ -284,7 +288,7 @@ html, body { overscroll-behavior-y: none; }
 .row-line { font-size: 14px; color: var(--muted); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
 .mark { flex: none; width: 44px; height: 44px; border-radius: 11px; object-fit: contain; background: var(--surface); }
 .mark.letter { display: flex; align-items: center; justify-content: center; font-weight: 700; color: var(--dim); border: 1px solid var(--edge); }
-.actions-row { display: flex; gap: 8px; }
+.actions-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; min-width: 0; }
 
 /* Settings. */
 .setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
@@ -2539,3 +2543,5 @@ textarea.lines-input { resize: none; line-height: 1.35; overflow: hidden; }
 .batch-account-list li { font-weight: 600; overflow-wrap: break-word; }
 .batch-account-pick .toggle { min-height: 40px; }
 .batch-accounts-new { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.batch-accounts .linkbtn { white-space: normal; text-align: left; }
+.batch-accounts { min-width: 0; }

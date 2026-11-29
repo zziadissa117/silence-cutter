@@ -3,6 +3,18 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## The account he added stays added; the page never moves sideways
+- His report (2026-11-29): GoDaddy traderzi2 still showed one account on the Batch tab and in Campaigns. It had been
+  saved with two (traderzi2 and mikeylikes_ai) at 16:20 - and at 16:31 a Save from a phone holding the older list
+  put it back to one. Put back to both by hand the same day.
+- Now a campaign's Posting and the Batch tab's Accounts read the server again when they open, and saving sends the
+  accounts the screen started from: the server adds only what he ticked and takes off only what he unticked
+  (`postiz/accountsMerge.ts`), so an older copy on a phone can never take an account off again. "Random times for
+  every campaign" keeps each campaign's accounts and its most a day the same way.
+- The Batch tab's Accounts buttons wrap instead of running off the screen, and no page can be dragged sideways any
+  more (`html, body { overflow-x: clip }`).
+- Needs deploying: run ./deploy-server.sh
+
 ## A batch's accounts on the Batch tab; a saved account never shown as off again
 - His report (2026-11-29): he added a second Instagram account in Campaigns, Posting, tapped Save - it showed as off
   again, and the Batch tab still said one account. The server had saved it (GoDaddy traderzi2 posts to traderzi2 and

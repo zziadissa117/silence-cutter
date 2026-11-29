@@ -4,7 +4,7 @@
 // caption is written.
 
 import { zoneLabel } from './TimeZoneCard'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { EditorFrame, useSaver } from './Editors'
 import { NO_POSTING, type Campaign, type CampaignPosting } from './look'
@@ -16,6 +16,7 @@ import {
   accountsBehind,
   placeFor,
   refreshAccounts,
+  refreshProfile,
   notOutYet,
   timeLabel,
   windowLabel,
@@ -53,7 +54,7 @@ export function PostingEditor({
    *  videos already made should also go to - empty when he declined, or
    *  there is none. */
   /** `redo`: what to do to the captions of posts already made, if anything. */
-  onSave: (posting: CampaignPosting, place: CampaignPlace | null, catchUp: string[], redo: RedoMode | null) => Promise<void>
+  onSave: (posting: CampaignPosting, place: CampaignPlace | null, catchUp: string[], redo: RedoMode | null, seen?: string[]) => Promise<void>
   onCancel: () => void
   onSetUp: () => void
 }) {
@@ -61,6 +62,30 @@ export function PostingEditor({
   const [hashtagText, setHashtagText] = useState((campaign.posting?.hashtags ?? []).join(' '))
   const [place, setPlace] = useState<CampaignPlace>(() => placeFor(local?.profile, campaign.id))
   const [accounts, setAccounts] = useState(local?.profile.accounts ?? [])
+  // The accounts it started from: saving changes only what he ticked or
+  // unticked since (the server's accountsMerge) - a copy on this phone older
+  // than the server's never takes off an account added elsewhere.
+  const [seen, setSeen] = useState(() => placeFor(local?.profile, campaign.id).accounts)
+  const touched = useRef(false)
+  // Read again from the server on opening: what it shows is what is saved.
+  useEffect(() => {
+    if (!local) return
+    let alive = true
+    void refreshProfile(true)
+      .then((profile) => {
+        if (!alive) return
+        setAccounts(profile.accounts)
+        const now = placeFor(profile, campaign.id)
+        setSeen(now.accounts)
+        setPlace((p) => (touched.current ? p : { ...p, accounts: now.accounts }))
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+    // Once, on opening.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   // The videos already made were fixed to the accounts the campaign had when
   // they were prepared, so an account picked later misses them. When any
   // picked account is one that waiting or scheduled videos do not go to, he is
@@ -94,8 +119,10 @@ export function PostingEditor({
   const [saving, problems, run] = useSaver()
 
   const change = (fields: Partial<CampaignPosting>) => setPosting((p) => ({ ...p, ...fields }))
-  const toggleAccount = (id: string) =>
+  const toggleAccount = (id: string) => {
+    touched.current = true
     setPlace((p) => ({ ...p, accounts: p.accounts.includes(id) ? p.accounts.filter((a) => a !== id) : [...p.accounts, id] }))
+  }
   const addTime = () => {
     if (!/^\d{2}:\d{2}$/.test(newTime)) return
     setPlace((p) => ({ ...p, times: [...new Set([...p.times, newTime])].sort() }))
@@ -121,7 +148,7 @@ export function PostingEditor({
           const window = timing === 'random' ? cleanWindow(windowDraft) : null
           if (window) saved = { accounts: place.accounts, times: [], window, ...own }
           try {
-            await onSave({ ...withoutByKind(posting), rules: posting.rules.trim(), hashtags, ...byKindOf(posting) }, local ? saved : null, catchUpOn ? behind.accounts : [], made > 0 && redoOn ? (rewrite && rulesChanged ? 'rewrite' : 'hashtags') : null)
+            await onSave({ ...withoutByKind(posting), rules: posting.rules.trim(), hashtags, ...byKindOf(posting) }, local ? saved : null, catchUpOn ? behind.accounts : [], made > 0 && redoOn ? (rewrite && rulesChanged ? 'rewrite' : 'hashtags') : null, seen)
           } catch (error) {
             throw new Error(error instanceof PostingError ? error.message : String(error))
           }

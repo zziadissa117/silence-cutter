@@ -3157,9 +3157,9 @@ export function CampaignApp() {
 
   /** The brand's rules go with the campaign, to both phones; his own
    *  accounts and times go to his profile. */
-  const savePosting = async (owner: Campaign, rules: CampaignPosting, place: CampaignPlace | null, catchUp: string[] = [], redo: RedoMode | null = null) => {
+  const savePosting = async (owner: Campaign, rules: CampaignPosting, place: CampaignPlace | null, catchUp: string[] = [], redo: RedoMode | null = null, seen?: string[]) => {
     if (place) {
-      await saveCampaignPlace(owner.id, place)
+      await saveCampaignPlace(owner.id, place, seen)
       setPosting(postingHere())
       // Videos already made were fixed to the accounts the campaign had; the
       // ones he just added are caught up when he asked for it. A failure here
@@ -5083,7 +5083,7 @@ export function CampaignApp() {
         key={editing.campaign.id}
         campaign={editing.campaign}
         local={posting}
-        onSave={(rules, place, catchUp, redo) => savePosting(editing.campaign, rules, place, catchUp, redo)}
+        onSave={(rules, place, catchUp, redo, seen) => savePosting(editing.campaign, rules, place, catchUp, redo, seen)}
         onCancel={() => setEditing(null)}
         onSetUp={() => {
           setEditing(null)

@@ -142,6 +142,7 @@ import {
   type TrialAccounts,
 } from './trial.ts'
 import { attachMove, summarise, type AttachMove } from './attach.ts'
+import { mergeAccounts } from './accountsMerge.ts'
 import { createdAround, isCreatedAround, sentDate } from './created.ts'
 import { cleanMode, pickRecaption, recaptionMode } from './recaption.ts'
 import { batchLeftNote, batchRoom, cleanLimits, firstDayWithRoom, heldNote, releasable, split, usedOn, type Limits, type PostAccount } from './limits.ts'
@@ -1672,7 +1673,12 @@ async function saveCampaign(profile: Profile, body: Record<string, unknown>): Pr
   const campaignId = typeof body.campaignId === 'string' ? body.campaignId : ''
   if (!campaignId || campaignId.length > 200 || !plainKey(campaignId)) throw new Problem('Which campaign?')
   const known = new Set(profile.accounts.map((a) => a.id))
-  const accounts = (Array.isArray(body.accounts) ? body.accounts : []).filter((a): a is string => typeof a === 'string' && known.has(a))
+  const sent = (Array.isArray(body.accounts) ? body.accounts : []).filter((a): a is string => typeof a === 'string')
+  // What the phone started from: only what he ticked or unticked changes
+  // (accountsMerge.ts) - a phone holding an older list never takes off an
+  // account added since.
+  const seen = Array.isArray(body.seen) ? body.seen.filter((a): a is string => typeof a === 'string') : null
+  const accounts = mergeAccounts(profile.settings.campaigns?.[campaignId]?.accounts ?? [], seen, sent).filter((a) => known.has(a))
   const times = normalTimes((Array.isArray(body.times) ? body.times : []).filter((t): t is string => typeof t === 'string'))
   // A window is kept only beside no times of his own: his own times win,
   // and keeping both would leave a window that silently does nothing.

@@ -289,16 +289,18 @@ const askProfile = shared(async () => {
   return remember(profile, false)
 }, 2000)
 
-export async function refreshProfile(): Promise<Profile> {
-  return askProfile()
+export async function refreshProfile(fresh = false): Promise<Profile> {
+  return askProfile(fresh)
 }
 
 export async function refreshAccounts(): Promise<Profile> {
   return remember(await call<Profile>('accounts', { profile: profileId() }))
 }
 
-export async function saveCampaignPlace(campaignId: string, place: CampaignPlace): Promise<Profile> {
-  return remember(await call<Profile>('save-campaign', { profile: profileId(), campaignId, ...place }))
+export async function saveCampaignPlace(campaignId: string, place: CampaignPlace, seen?: readonly string[]): Promise<Profile> {
+  // `seen`: the accounts the screen started from - the server changes only
+  // what he ticked or unticked since (postiz/accountsMerge.ts).
+  return remember(await call<Profile>('save-campaign', { profile: profileId(), campaignId, ...place, ...(seen ? { seen } : {}) }))
 }
 
 /** The place every Instagram post is tagged with, or none (place.ts). */
@@ -538,10 +540,12 @@ export async function switchToRandom(profile: Profile, campaigns: readonly { id:
     try {
       await saveCampaignPlace(campaign.id, {
         accounts: place.accounts,
+        // Its accounts as they are: the server keeps its own (seen below).
         times: [],
         window: cleanWindow(place.window) ?? DEFAULT_WINDOW,
         ...(place.instagramPlace ? { instagramPlace: place.instagramPlace } : {}),
-      })
+        ...(place.mostPerDay ? { mostPerDay: place.mostPerDay } : {}),
+      }, place.accounts)
     } catch (error) {
       throw new PostingError(`${campaign.name} kept its own times: ${error instanceof Error ? error.message : String(error)}`)
     }
