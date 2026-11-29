@@ -128,6 +128,9 @@ import {
   growthSummary,
   MOST_A_DAY,
   perDayOn,
+  withAccountsPerDay,
+  formatShare,
+  withPercent,
   withGrowth,
   withPerDay,
   leftToMake,
@@ -791,6 +794,52 @@ export function BatchView({
     if (!bank) return
     keep({ ...bank, formats: formatsOf(bank).map((f) => (f.id === id ? { ...f, ...change } : f)) })
   }
+  /** How often each format comes up, in percent of the videos - his own
+   *  (BatchFormat.percent, always adding up to 100) or by results. */
+  const howOften = () => {
+    if (!bank) return null
+    const formats = formatsOf(bank)
+    const live = formats.filter((f) => !f.paused)
+    if (live.length < 2) return null
+    const set = live.some((f) => f.percent !== undefined)
+    const weights = live.map((f) => formatShare({ ...bank, formats: live }, f.id))
+    const total = weights.reduce((n, w) => n + w, 0)
+    const now = live.map((f, i) => (set ? (f.percent ?? Math.round((weights[i] / total) * 100)) : Math.round((weights[i] / total) * 100)))
+    const change = (id: string, percent: number | null) => keep({ ...bank, formats: withPercent(formats, id, percent) })
+    return (
+      <div className="field how-often">
+        <span className="label">How often each comes up</span>
+        <ul className="each-accounts">
+          {live.map((f, i) => (
+            <li key={f.id}>
+              <span className="each-account-name">{f.name}</span>
+              <div className="stepper">
+                <button type="button" className="btn small icon-btn" aria-label={`Less often: ${f.name}`} disabled={now[i] <= 0} onClick={() => change(f.id, Math.max(0, now[i] - 5))}>
+                  <MinusIcon />
+                </button>
+                <span className="stepper-value" aria-label={`How often ${f.name} comes up`}>
+                  {now[i]}%
+                </span>
+                <button type="button" className="btn small icon-btn" aria-label={`More often: ${f.name}`} disabled={now[i] >= 100} onClick={() => change(f.id, Math.min(100, now[i] + 5))}>
+                  <PlusIcon />
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+        {set ? (
+          <>
+            <span className="hint">Of every 100 videos, this many of each. The others make up the rest when you change one.</span>
+            <button type="button" className="linkbtn" onClick={() => change(live[0].id, null)}>
+              Back to automatic (more of the ones that get more views)
+            </button>
+          </>
+        ) : (
+          <span className="hint">Automatic: even at first, then more of the ones whose videos get more views. Tap - or + to set your own.</span>
+        )}
+      </div>
+    )
+  }
   /** A format taken out: its own clips go (remembered as used), the ones
    *  shared with another format stay there. What was made stays. */
   const removeFormat = (format: BatchFormat) => {
@@ -1247,6 +1296,52 @@ export function BatchView({
 
   const setPerDay = (n: number) => {
     if (bank && Number.isFinite(n)) keep(withPerDay(bank, Math.min(MOST_A_DAY, Math.max(0, Math.round(n))), today))
+  }
+  /** Each account its own number a day (BatchBank.accountsPerDay); null:
+   *  the same for every account again. */
+  const setEach = (each: Record<string, number> | null) => {
+    if (bank) keep(withAccountsPerDay(bank, each, today))
+  }
+  /** Videos a day, one number per account: the batch makes the most of them,
+   *  and an account with fewer gets its share, spread over the day. */
+  const accountsPerDayField = () => {
+    const each = bank?.accountsPerDay ?? {}
+    const most = Math.max(0, ...accounts.map((acc) => each[acc.id] ?? 0))
+    const set = (id: string, n: number) => setEach({ ...Object.fromEntries(accounts.map((acc) => [acc.id, each[acc.id] ?? most])), [id]: Math.min(MOST_A_DAY, Math.max(0, Math.round(n))) })
+    return (
+      <div className="field">
+        <span className="label">Videos a day, per account</span>
+        <ul className="each-accounts">
+          {accounts.map((acc) => {
+            const n = each[acc.id] ?? most
+            return (
+              <li key={acc.id}>
+                <span className="each-account-name">{accountLabel(acc)}</span>
+                <div className="stepper">
+                  <button type="button" className="btn small icon-btn" aria-label={`Fewer a day on ${accountLabel(acc)}`} disabled={n <= 0} onClick={() => set(acc.id, n - 1)}>
+                    <MinusIcon />
+                  </button>
+                  <span className="stepper-value" aria-label={`Videos a day on ${accountLabel(acc)}`}>
+                    {n}
+                  </span>
+                  <button type="button" className="btn small icon-btn" aria-label={`More a day on ${accountLabel(acc)}`} disabled={n >= MOST_A_DAY} onClick={() => set(acc.id, n + 1)}>
+                    <PlusIcon />
+                  </button>
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+        <span className="hint">
+          {most === 0
+            ? 'Paused: nothing more goes out until you raise one.'
+            : `It makes ${most} a day; an account with fewer gets its share of them, spread over the day${times.length > 0 ? ` - today ${times.map(timeLabel).join(', ')}` : ''}.`}
+        </span>
+        <button type="button" className="linkbtn" onClick={() => setEach(null)}>
+          The same number for every account
+        </button>
+      </div>
+    )
   }
   const setGrowth = (n: number) => {
     if (bank && Number.isFinite(n)) keep(withGrowth(bank, Math.min(MAX_GROWTH, Math.max(0, Math.round(n))), today))
@@ -1719,7 +1814,8 @@ export function BatchView({
             {f.noHeadline ? ' · no headline' : ''}
           </span>
           <span className={`hint${missingHere.length > 0 && !f.paused ? ' warn-text' : ''}`}>{status}</span>
-          {!f.paused && bank.formatShares?.[f.id] && bank.formatShares[f.id] !== 1 ? (
+          {!f.paused && f.percent !== undefined ? <span className="hint">{f.percent}% of the videos</span> : null}
+          {!f.paused && f.percent === undefined && !formatsOf(bank).some((x) => x.percent !== undefined) && bank.formatShares?.[f.id] && bank.formatShares[f.id] !== 1 ? (
             <span className="hint">
               {bank.formatShares[f.id] > 1
                 ? `Gets ${bank.formatShares[f.id]}× its share of the day - its videos get more views`
@@ -2472,6 +2568,7 @@ export function BatchView({
               <ul className="format-cards">
                 {formatList.map((f) => formatCard(f))}
               </ul>
+              {vary ? null : howOften()}
               {choosingKind ? (
                 <div className="format-kinds" role="group" aria-label="Kind of format">
                   {FORMAT_KINDS.map((k) => (
@@ -2759,6 +2856,10 @@ export function BatchView({
               </div>
             ) : (
               <>
+            {bank.accountsPerDay ? (
+              accountsPerDayField()
+            ) : (
+              <>
             <div className="field">
                 <span className="label">Videos a day</span>
                 <div className="stepper">
@@ -2820,6 +2921,13 @@ export function BatchView({
                 )}
                 {running ? <span className="hint tip">Change it any time - the days ahead follow at once, up or down.</span> : null}
               </div>
+              {accounts.length >= 2 && perDay > 0 ? (
+                <button type="button" className="linkbtn each-account-on" onClick={() => setEach(Object.fromEntries(accounts.map((acc) => [acc.id, perDay])))}>
+                  A different number for each account
+                </button>
+              ) : null}
+              </>
+            )}
               <div className="field">
                 <span className="label">More each day</span>
                 <div className="stepper">

@@ -290,6 +290,9 @@ export interface JobBatch {
    *  clips it is made of (variations.comboKey). Its date and time are only
    *  when it was asked for. */
   variation?: { combo: string }
+  /** Accounts that take fewer of the batch's videos a day (BatchBank.
+   *  accountsPerDay): how many each takes - the server sends each its share. */
+  each?: Record<string, number>
 }
 
 /** A clips-and-music video's other files, by name and type: the clips after

@@ -2524,3 +2524,11 @@ textarea.lines-input { resize: none; line-height: 1.35; overflow: hidden; }
 .formula-fit-screen { position: relative; align-self: center; width: min(100%, 300px); cursor: grab; user-select: none; -webkit-user-select: none; }
 .formula-fit-screen .formula-preview { display: block; width: 100%; height: auto; border-radius: 14px; }
 .formula-fit .hint { margin: 0; }
+
+/* A number per account, or a percent per format, on the Batch tab. */
+.each-accounts { list-style: none; margin: 4px 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.each-accounts li { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.each-account-name { min-width: 0; overflow-wrap: break-word; font-weight: 600; line-height: 1.25; }
+.each-accounts .stepper { flex: none; }
+.how-often { margin-top: 12px; }
+.each-account-on { align-self: flex-start; margin-top: 2px; }

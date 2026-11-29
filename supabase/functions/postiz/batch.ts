@@ -40,6 +40,47 @@ export interface BatchInfo {
   /** The batch format it was made in (the phone's batch.BatchFormat id), so
    *  the phone can tell which formats do best. */
   format?: string
+  /** Accounts that take fewer of the batch's videos a day than it makes (his
+   *  ask, 2026-11-29: "one account we want 10 posts per day and one account
+   *  we want 1"): how many each takes. An account not named takes every one. */
+  each?: Record<string, number>
+}
+
+/** Whether an account taking `take` of a day's `perDay` batch videos takes
+ *  the one at `time`: the day cut into perDay equal parts by the clock (the
+ *  batch's times are spread evenly around it), and the account's videos
+ *  spread over them as evenly as they go - 1 of 10 at the middle part, 5 of
+ *  10 every other one. */
+export function takesAt(take: number, perDay: number, time: string): boolean {
+  if (take >= perDay) return true
+  if (take <= 0) return false
+  const [h, m] = time.split(':').map(Number)
+  const part = Math.min(perDay - 1, Math.floor(((h * 60 + m) * perDay) / 1440))
+  // Shifted half a step, so one a day falls in the middle of the day.
+  const shift = Math.floor(perDay / (2 * take))
+  const k = (part - shift + perDay) % perDay
+  return Math.floor(((k + 1) * take) / perDay) > Math.floor((k * take) / perDay)
+}
+
+/** A batch video's accounts: the ones whose own number a day it is part of. */
+export function batchTakers<A extends { id: string }>(accounts: readonly A[], batch: Pick<BatchInfo, 'each' | 'perDay' | 'time'>): { keep: A[]; left: A[] } {
+  const keep: A[] = []
+  const left: A[] = []
+  for (const account of accounts) {
+    const take = batch.each?.[account.id]
+    if (take === undefined || !batch.perDay || takesAt(take, batch.perDay, batch.time)) keep.push(account)
+    else left.push(account)
+  }
+  return { keep, left }
+}
+
+function cleanEach(value: unknown): Record<string, number> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const out: Record<string, number> = {}
+  for (const [id, n] of Object.entries(value as Record<string, unknown>).slice(0, 50)) {
+    if (/^[\w-]{1,80}$/.test(id) && Number.isInteger(n) && (n as number) >= 0 && (n as number) <= 500) out[id] = n as number
+  }
+  return Object.keys(out).length > 0 ? out : undefined
 }
 
 const LOOKS = new Set(['box', 'outline', 'snap', 'formula'])
@@ -68,6 +109,7 @@ export function batchInfo(value: unknown): BatchInfo | null {
     ...(v.trial === true ? { trial: true } : {}),
     ...(typeof v.format === 'string' && /^[\w-]{1,80}$/.test(v.format) ? { format: v.format } : {}),
     ...(v.trial === true && typeof v.source === 'string' && /^[\w-]{1,80}$/.test(v.source) ? { source: v.source } : {}),
+    ...(cleanEach(v.each) ? { each: cleanEach(v.each) } : {}),
   }
 }
 

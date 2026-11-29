@@ -182,6 +182,11 @@ export interface BatchFormat {
   /** He shared it with everyone (batchShare.ts): the share's id, so sharing
    *  it again puts the new one in its place. */
   sharedAs?: string
+  /** How often it comes up, in percent of the batch's videos, set by him
+   *  (his ask, 2026-11-29: "I want a format to [come up] 25% of the time").
+   *  The formats' percents add up to 100 (batchRun.formatShare). Absent on
+   *  every format: by results (BatchBank.formatShares). */
+  percent?: number
   /** Added from a format he shared (Settings, Shared formats): that share's
    *  id, so the list says it is in already. */
   sharedFrom?: string
@@ -337,6 +342,12 @@ export interface BatchBank {
   /** How much of the day each format gets, by id (1 when absent): set by
    *  how its videos do (Analytics). */
   formatShares?: Record<string, number>
+  /** Each account its own number of the batch's videos a day (his ask,
+   *  2026-11-29: "one account we want 10 posts per day and one account we
+   *  want 1"), by account id. The batch makes the most of them a day
+   *  (perDay); an account with fewer takes its share, spread over the day
+   *  (the server's batch.takesAt). Absent: every account every video. */
+  accountsPerDay?: Record<string, number>
   /** When he last tapped Start anyway: the mixes made before were forgotten
    *  then, so the same clips make the same videos again - read by fromPhone,
    *  which takes the phone's `made` for that Start. */

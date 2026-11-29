@@ -3,6 +3,21 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## A batch's number a day per account, and how often each format comes up
+- His ask (2026-11-29): with two Instagram accounts on one batch, 10 a day on one and 1 on the other; and one format
+  25% of the time, the others more.
+- Batch tab, under Videos a day (2+ accounts): **A different number for each account** shows a - / + per account.
+  The batch makes the highest of them a day; an account with fewer gets only that many of them, spread over the day
+  (1 of 10 around the middle of the day, 5 of 10 every other one). The same video still goes to every account that
+  takes it. **The same number for every account** goes back.
+- How: each batch video carries the accounts that take fewer (`each`); when the server puts it in, it keeps only
+  the accounts whose share that time of day is (`postiz/batch.takesAt`, the day cut into as many parts as videos).
+  The account-and-platform limits in Settings still apply on top.
+- Batch tab, under the format cards (2+ formats): **How often each comes up**, a percent per format, 5 at a time.
+  They always add up to 100: change one and the others share the rest as they did before. Each card says its
+  percent. **Back to automatic** returns to even, then more of the ones that get more views.
+- Needs deploying: run ./deploy-server.sh (the posting function sends each account its share).
+
 ## Share one format with everyone, picked from Settings
 - His ask (2026-11-29): share a single format, not a whole campaign; everyone can look at what he shared in Settings
   at any time, and nothing is added by itself.

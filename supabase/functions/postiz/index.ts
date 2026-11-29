@@ -104,7 +104,7 @@ import { carryOver, cleanCaptions, cleanRepost, repostDueAt, textFor, variationN
 import { FAKE_CLAUDE, FakeError, fakeCaption, fakePostiz, isFakePostiz } from './fake.ts'
 import { withCover } from './cover.ts'
 import { TRIAL_HEADLINES, TRIAL_HEADLINES_SCHEMA, TRIAL_HEADLINES_SYSTEM, cleanTrialHeadlines, trialHeadlinesMessage } from './trialHeadlines.ts'
-import { NO_APPROVAL_FROM, approvalFor, batchChoices, batchInfo, batchReady, batchTrusted, freeBatchTimes, isWarmupKey, trustKey, warmupOf, warmupReady, type BatchInfo } from './batch.ts'
+import { NO_APPROVAL_FROM, approvalFor, batchChoices, batchTakers, batchInfo, batchReady, batchTrusted, freeBatchTimes, isWarmupKey, trustKey, warmupOf, warmupReady, type BatchInfo } from './batch.ts'
 import { handFields } from './hand.ts'
 import { laterWhileWaiting, lastTimeToday, nextSlot, normalTimes, pickTime, sessionOf, spreadDay, spreadEnd, spreadUntil, timesFor, type OtherPost, type Spread, addDays, localDate, localTime, zoned } from './slots.ts'
 import { cleanWindow, type PostingWindow } from './window.ts'
@@ -3102,6 +3102,15 @@ async function schedule(start: Post): Promise<Post> {
   // A batch video leaves out the accounts that take only his own new videos,
   // or have had their batch videos for the day (Limit.batch) - not held: the
   // next batch video is as good. None left: it goes nowhere.
+  if (post.batch?.each) {
+    // An account that takes fewer of this batch's videos a day than it makes
+    // (BatchInfo.each) takes only its share of them, spread over the day.
+    const { keep, left } = batchTakers(post.accounts, post.batch)
+    if (left.length > 0) {
+      if (keep.length === 0) return update(post.id, { status: 'rejected', error: 'Not one of the accounts it goes to takes this one of the day.', retry_at: null, attempts: 0 })
+      post = await update(post.id, { accounts: keep })
+    }
+  }
   if (post.batch) {
     const day = localDate(new Date(date), profile.timezone)
     const { keep, left } = batchRoom(post.accounts, profile.settings.limits, await usedForDay(profile, day, post.id, true))

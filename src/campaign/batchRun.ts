@@ -378,7 +378,16 @@ export function videoOf(
     ...(talksIn(bank, byId(bank.reactions, pick.reaction)!) ? { voice: true } : {}),
     // How many a day the batch makes then: from 10 a day it goes out without
     // his approval (postiz batch.approvalFor).
-    batch: { id, date: slot.date, time: slot.time, size, perDay: perDayOn(bank, slot.date), ...(ending ? { last: true as const } : {}), ...(format ? { format } : {}) },
+    batch: {
+      id,
+      date: slot.date,
+      time: slot.time,
+      size,
+      perDay: perDayOn(bank, slot.date),
+      ...(ending ? { last: true as const } : {}),
+      ...(format ? { format } : {}),
+      ...eachOn(bank, slot.date),
+    },
   }
 }
 
@@ -465,11 +474,57 @@ export function recentDone(done: Record<string, number> | undefined, ids: readon
   return Object.fromEntries(ids.map((id, i) => [id, Math.min(CATCH_UP, counts[i] - least)]))
 }
 
-/** How much of the day a format gets: the same for each (by results comes
- *  with Analytics - BatchBank.formatShares). */
-export function formatShare(bank: Pick<BatchBank, 'formatShares'>, formatId: string): number {
+/** How much of the day a format gets: his percent when he set them
+ *  (BatchFormat.percent), else by results (BatchBank.formatShares), else the
+ *  same for each. */
+export function formatShare(bank: Pick<BatchBank, 'formatShares' | 'formats'>, formatId: string): number {
+  const formats = bank.formats ?? []
+  if (formats.some((f) => f.percent !== undefined)) {
+    const percent = formats.find((f) => f.id === formatId)?.percent
+    return percent === undefined ? 100 / Math.max(1, formats.length) : Math.max(0, percent)
+  }
   const share = bank.formatShares?.[formatId]
   return typeof share === 'number' && share > 0 ? share : 1
+}
+
+/** The formats' percents with `formatId` set to `percent`: the others share
+ *  what is left as they shared it before (evenly when they had none), so
+ *  they always add up to 100. `null`: back to by results. */
+export function withPercent(formats: readonly BatchFormat[], formatId: string, percent: number | null): BatchFormat[] {
+  if (percent === null) return formats.map(({ percent: _p, ...f }) => f)
+  const live = formats.filter((f) => !f.paused || f.id === formatId)
+  const p = Math.min(100, Math.max(0, Math.round(percent)))
+  const others = live.filter((f) => f.id !== formatId)
+  const was = others.map((f) => f.percent ?? 100 / Math.max(1, live.length))
+  const total = was.reduce((n, v) => n + v, 0)
+  const shares = others.map((_, i) => (total > 0 ? (was[i] / total) * (100 - p) : (100 - p) / others.length))
+  // Rounded so they add up to exactly 100.
+  const rounded = shares.map(Math.floor)
+  let rest = 100 - p - rounded.reduce((n, v) => n + v, 0)
+  const order = shares.map((v, i) => [v - Math.floor(v), i] as const).sort((a, b) => b[0] - a[0])
+  for (const [, i] of order) if (rest-- > 0) rounded[i] += 1
+  const next = new Map<string, number>([[formatId, others.length === 0 ? 100 : p], ...others.map((f, i) => [f.id, rounded[i]] as const)])
+  return formats.map((f) => (next.has(f.id) ? { ...f, percent: next.get(f.id) } : f))
+}
+
+/** The accounts that take fewer of the batch's videos on `date` than it
+ *  makes (BatchBank.accountsPerDay), for the server. */
+export function eachOn(bank: Pick<BatchBank, 'accountsPerDay' | 'perDay' | 'growth' | 'growthFrom' | 'most' | 'week'>, date: string): { each?: Record<string, number> } {
+  if (!bank.accountsPerDay) return {}
+  const day = perDayOn(bank, date)
+  const each = Object.fromEntries(Object.entries(bank.accountsPerDay).filter(([, n]) => n < day))
+  return Object.keys(each).length > 0 ? { each } : {}
+}
+
+/** The batch with each account's own number a day (null: the same for
+ *  every account again, at the most of them): it makes the most of them. */
+export function withAccountsPerDay<T extends Pick<BatchBank, 'perDay' | 'growth' | 'growthFrom' | 'accountsPerDay'>>(bank: T, each: Record<string, number> | null, today: string): T {
+  if (!each) {
+    const { accountsPerDay: _a, ...rest } = bank
+    return rest as T
+  }
+  const most = Math.max(0, ...Object.values(each))
+  return { ...withPerDay(bank, most, today), accountsPerDay: each }
 }
 
 type Plan = { videos: BatchVideo[]; slots: BatchSlot[]; bank: BatchBank; retire: string[] }
