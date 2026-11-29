@@ -19,6 +19,7 @@ import { fakeStoryboard } from '../../supabase/functions/postiz/motion.ts'
 import { localDate } from '../../supabase/functions/postiz/slots.ts'
 import { mondayOf, trackerWeek } from '../../supabase/functions/postiz/tracker.ts'
 import { DEMO_NAME, makeWorld, type World } from './world'
+import { demoShares, demoShareUrls } from './shares'
 
 const STATE_KEY = 'cutter.demo.state'
 /** Where the pretend server keeps the parts of a video sent to it. */
@@ -394,6 +395,17 @@ export function makeServer(world: World, now: () => number = Date.now): DemoServ
         return json({ space: 'demo-space', name: DEMO_NAME })
       case 'people':
         return json({ people: world.people })
+      // A batch his teacher shared, for the guide (campaign.html?demo=1&shared=1).
+      case 'shares':
+        return json({ shares: await demoShares() })
+      case 'share-urls':
+        return json({ urls: await demoShareUrls(Array.isArray(body.keys) ? (body.keys as string[]) : []) })
+      case 'share-done':
+        return json({ ok: true })
+      case 'share-start':
+        return json({ shareId: 'demoshare0001', uploads: (Array.isArray(body.keys) ? (body.keys as string[]) : []).map((key) => ({ key, url: `${PARTS_HOST}share~${encodeURIComponent(key)}/0` })) })
+      case 'share-send':
+        return json({ sentTo: Array.isArray(body.students) ? body.students : [] })
       case 'invite': {
         const name = String(body.name ?? '').trim().toLowerCase()
         if (!/^[a-z0-9]{3,30}$/.test(name)) return json({ error: 'Pick a login name: 3 to 30 letters or digits, no spaces.' }, 400)

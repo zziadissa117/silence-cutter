@@ -3,6 +3,13 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## A shared batch's note says to pick accounts first
+- A batch shared with a student only shows on their Batch tab once its campaign posts to an account of theirs. The
+  note on their phone now says so: "First pick your accounts for it: More, Campaigns, <name>, Posting. Then open Batch,
+  pick <name>, drop in your clips and tap Start."
+- Demo mode (`campaign.html?demo=1&shared=1`) hands the demo's Moonbrew batch over as a share once, to see the
+  student's side (`src/demo/shares.ts`); nothing of it is in a build.
+
 ## A talking head batch's music under his voice as loud as it really is
 - His report (2026-11-29): in his GoDaddy Trader Z2 batch, talking head 2's music "very, very low", talking head 1's
   fine. A talking batch video keeps his clips' own sound as it is, and set the song 14 LU under a voice taken to be

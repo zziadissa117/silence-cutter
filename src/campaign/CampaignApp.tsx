@@ -1073,9 +1073,11 @@ export function CampaignApp() {
         setCampaigns((cs) => (cs ? ordered([...taken.map((t) => t.campaign), ...cs.filter((c) => !taken.some((t) => t.campaign.id === c.id))]) : cs))
         setBank((b) => [...b, ...taken.flatMap((t) => t.pictures)])
         setNotice(
+          // The Batch tab lists a campaign once it posts somewhere: its
+          // accounts first (theirs to pick), then the batch.
           taken.length === 1
-            ? `${taken[0].from} shared the ${taken[0].campaign.name} batch with you. Open Batch, pick ${taken[0].campaign.name}, drop in your clips and tap Start.`
-            : `${taken.length} batches were shared with you: ${taken.map((t) => t.campaign.name).join(', ')}. Open Batch, drop in your clips and tap Start.`,
+            ? `${taken[0].from} shared the ${taken[0].campaign.name} batch with you. First pick your accounts for it: More, Campaigns, ${taken[0].campaign.name}, Posting. Then open Batch, pick ${taken[0].campaign.name}, drop in your clips and tap Start.`
+            : `${taken.length} batches were shared with you: ${taken.map((t) => t.campaign.name).join(', ')}. First pick your accounts for each: More, Campaigns, the campaign, Posting. Then open Batch, drop in your clips and tap Start.`,
         )
       })
       .catch((error: unknown) => {
