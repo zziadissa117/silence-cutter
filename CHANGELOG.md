@@ -3,6 +3,16 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Sharing a batch sends only its product clips
+- His report (2026-11-29): sharing a batch was sending 50 videos - "I just want them to have product steps and all the
+  rules with the name of the format". Two things went that shouldn't: his own clips in a step a talking head shares
+  with another format (only steps used by talking heads alone were left out), and every song as a file.
+- Now only product clips go: never a clip he talks in, cut or kept raw from a drop-in, captioned or checked by him,
+  kept with its recording, or used only by talking heads (`batchShare.isHis`). Every format still goes by its name with
+  its steps, words, headlines and rules. Songs go by name: the student's phone takes the same songs from their own
+  music bank (they have all of his), beat drops and which formats each is for kept (`songsOfBank`).
+- The share card says what it sends before he taps: "your 6 product clips (240 MB)" (`shareSize`).
+
 ## A batch clip watched full screen can be closed again
 - His report (2026-11-28): on the Batch tab, Show a format's clips and tap one - it opened full screen and there was
   no way out but leaving the Batch tab. The viewer was drawn inside the Batch tab's page, under the tab bar, which

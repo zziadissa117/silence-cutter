@@ -16,29 +16,48 @@ import { PROGRESS_FIELDS, formatsOf, type BankFile, type BatchBank, type BatchSt
 import { askShared, CloudError } from './cloud'
 import { PUBLISHABLE_KEY } from '../config'
 import type { BankPicture, Campaign } from './look'
+import { copySong, loadMusicBank, syncSongs } from './musicBank'
 import { loadBankFile, saveBankFile, saveBankPicture, saveBatchBank, saveCampaign } from './store'
 
 /** A key a file is kept under in a share. */
 const KEY = /^[A-Za-z0-9_-]{1,80}$/
 
-/** The batch as a student gets it: his clips out, his progress gone, stopped. */
+/** A clip he filmed or dropped in - never shared: one he talks in, cut or
+ *  kept raw from a drop-in, captioned or checked by him, kept with its
+ *  recording, or one only talking heads use. */
+export function isHis(file: BankFile, talking: ReadonlySet<string>): boolean {
+  if (file.talks || file.edited || file.ownCut || file.checked || file.source || (file.captions?.length ?? 0) > 0) return true
+  return Boolean(file.formats?.length) && file.formats!.every((id) => talking.has(id))
+}
+
+/** A song of the batch, by what it is - the student takes it from their own
+ *  music bank (they have all of his), not as a file. */
+export interface SharedSong {
+  name: string
+  fp?: string
+  formats?: string[]
+  /** Its beat drop in the batch, if marked. */
+  drop?: number
+}
+
+/** The batch as a student gets it (his ask, 2026-11-29: "I just want them to
+ *  have product steps and all the rules with the name of the format"): every
+ *  format, step and rule, with only the product clips in it - never a clip of
+ *  him, no songs as files, none of his progress, stopped. */
 export function packBank(bank: BatchBank): BatchBank {
   const formats = formatsOf(bank)
   const talking = new Set(formats.filter((f) => f.kind === 'talking').map((f) => f.id))
   // A step only talking heads use holds clips of him talking: its words,
   // pictures and script go, its clips don't.
   const ofHim = (step: BatchStep) => (step.formats?.length ? step.formats.every((id) => talking.has(id)) : formats.length > 0 && formats.every((f) => f.kind === 'talking'))
-  const bare = (file: BankFile): BankFile => {
-    const { source: _source, ...rest } = file
-    void _source
-    return rest
-  }
+  const product = (file: BankFile) => !isHis(file, talking)
   const out: BatchBank = {
     ...bank,
     reactions: [],
-    products: bank.products.map(bare),
-    steps: bank.steps?.map((step) => ({ ...step, files: ofHim(step) ? [] : step.files.map(bare), heard: undefined })),
-    music: bank.music.map(bare),
+    products: bank.products.filter(product),
+    steps: bank.steps?.map((step) => ({ ...step, files: ofHim(step) ? [] : step.files.filter(product), heard: undefined })),
+    music: [],
+    beatDrops: undefined,
     copies: [],
     running: false,
     used: {},
@@ -49,6 +68,17 @@ export function packBank(bank: BatchBank): BatchBank {
   }
   out.used = {}
   return out
+}
+
+/** The batch's songs as names, for the student's own music bank. */
+export function songsOfBank(bank: BatchBank): SharedSong[] {
+  return bank.music.map((m) => ({ name: m.name, ...(m.fp ? { fp: m.fp } : {}), ...(m.formats ? { formats: m.formats } : {}), ...(bank.beatDrops?.[m.id] ? { drop: bank.beatDrops[m.id] } : {}) }))
+}
+
+/** What a share sends: its product clips and their size. */
+export function shareSize(bank: BatchBank): { clips: number; bytes: number } {
+  const files = filesOfPack(packBank(bank)).filter((f) => (f.type ? f.type.startsWith('video/') : /\.(mov|mp4|m4v)$/i.test(f.name)))
+  return { clips: files.length, bytes: files.reduce((n, f) => n + (f.size || 0), 0) }
 }
 
 /** Every file a packed batch needs. */
@@ -112,6 +142,7 @@ export interface SharePack {
   campaign: unknown
   pictures: unknown
   bank: BatchBank
+  songs?: SharedSong[]
 }
 
 /** One share waiting for this login. */
@@ -152,7 +183,7 @@ export async function shareBatch(
   const urls = new Map(started.uploads.map((u) => [u.key, u.url]))
   let done = 0
   for (const file of files) {
-    onProgress(`Sending ${file.name} (${++done} of ${keys.length})…`)
+    onProgress(`Sending product clips: ${++done} of ${keys.length}…`)
     const blob = await loadBankFile(file)
     const url = urls.get(file.id)
     if (!blob || !url) throw new CloudError(`${file.name} isn't on this phone any more - take it out of the batch, then share again.`)
@@ -164,7 +195,7 @@ export async function shareBatch(
     if (url) await put(url, blob)
   }
   onProgress('Handing it to them…')
-  const pack: SharePack = { campaign: campaignValue, pictures: picturesValue, bank: packed }
+  const pack: SharePack = { campaign: campaignValue, pictures: picturesValue, bank: packed, songs: songsOfBank(bank) }
   const sent = await askShared<{ sentTo: string[] }>('share-send', { shareId: started.shareId, students, pack })
   return sent?.sentTo ?? []
 }
@@ -204,7 +235,22 @@ export async function takeShares(onProgress: (said: string) => void = () => {}):
     const campaign = await saveCampaign({ ...shared, id, createdAt: now, updatedAt: now, general: undefined, trial: undefined, tribe: undefined })
     const pictures = ((withBlobs(pack.pictures ?? [], blobs) as BankPicture[]) ?? []).map((p) => ({ ...p, id: `${id}-${p.id}`.slice(0, 120), campaignId: id }))
     for (const picture of pictures) await saveBankPicture(picture)
-    await saveBatchBank({ ...pack.bank, campaignId: id })
+    // Its songs, from their own music bank (they have all of his).
+    const music: BankFile[] = []
+    const beatDrops: Record<string, number> = {}
+    if (pack.songs?.length) {
+      await syncSongs().catch(() => undefined)
+      const mine = await loadMusicBank().catch(() => [])
+      for (const song of pack.songs) {
+        const found = mine.find((m) => song.fp && m.fp === song.fp) ?? mine.find((m) => m.name === song.name)
+        if (!found) continue
+        const copy = await copySong(found).catch(() => null)
+        if (!copy) continue
+        music.push({ ...copy, ...(song.formats ? { formats: song.formats } : {}) })
+        if (song.drop) beatDrops[copy.id] = song.drop
+      }
+    }
+    await saveBatchBank({ ...pack.bank, campaignId: id, music, ...(Object.keys(beatDrops).length > 0 ? { beatDrops } : {}) })
     await askShared('share-done', { shareId: share.shareId }).catch(() => null)
     taken.push({ campaign, pictures, from: share.from })
   }

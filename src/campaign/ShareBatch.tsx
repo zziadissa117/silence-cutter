@@ -6,7 +6,7 @@
 import { useEffect, useState } from 'react'
 
 import type { BatchBank } from './batch'
-import { shareBatch } from './batchShare'
+import { shareBatch, shareSize } from './batchShare'
 import { listPeople, type Person } from './cloud'
 import type { Campaign } from './look'
 import { loadBank } from './store'
@@ -30,6 +30,9 @@ export function ShareBatch({ campaign, bank }: { campaign: Campaign; bank: Batch
   const students = (people ?? []).filter((p) => p.status === 'active' && p.only !== 'trial')
   if (!people || students.length === 0) return null
 
+  const { clips, bytes } = shareSize(bank)
+  const sizeLine = clips === 0 ? 'no clips' : `your ${clips} product clip${clips === 1 ? '' : 's'} (${bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`})`
+
   const send = async () => {
     setSaid(null)
     setBusy('Getting it ready…')
@@ -51,8 +54,8 @@ export function ShareBatch({ campaign, bank }: { campaign: Campaign; bank: Batch
         <div className="setting-text">
           <span className="row-name">Share with students</span>
           <span className="row-line wrap">
-            They get this campaign and its batch - formats, steps, words, songs and your product clips - without your clips. They only film and drop in
-            theirs.
+            They get every format by its name with its steps, words, headlines and rules, and {sizeLine} - none of your own clips. Songs come from their own
+            music bank. They only film and drop in theirs.
           </span>
         </div>
         <button type="button" className="btn small" aria-expanded={open} onClick={() => setOpen(!open)}>
