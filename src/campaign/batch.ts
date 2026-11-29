@@ -551,6 +551,9 @@ export interface BatchFormula {
   /** What follows the amount, one taken per video ("a day", "/day", "per
    *  day"...). Absent or empty: those four in turn. */
   endings?: string[]
+  /** What goes before the amount, as he typed it ("=", "Made"; his ask
+   *  2026-11-29: "I need to add an equal before"). Absent: nothing. */
+  before?: string
   /** Where he put it all and how big (FormulaPlace.tsx, his ask
    *  2026-11-29): the middle of the logos and the line, as shares of the
    *  frame, and the whole of it bigger or smaller. Absent: at the top, a
@@ -613,7 +616,7 @@ function seeded(seed: string): () => number {
  *  rounded (his ask, 2026-11-29: "like 501, 487, or 364"), with what follows
  *  it his own words or the four endings in turn. The same seed - a video's own
  *  id - always gives the same line, so a remake says the same thing. */
-export function formulaLine(formula: Pick<BatchFormula, 'min' | 'max' | 'endings'>, seed: string, given?: number): string {
+export function formulaLine(formula: Pick<BatchFormula, 'min' | 'max' | 'endings' | 'before'>, seed: string, given?: number): string {
   const low = Math.round(Math.max(0, Math.min(formula.min, formula.max)))
   const high = Math.max(low, Math.round(Math.max(formula.min, formula.max)))
   const random = seeded(seed)
@@ -622,7 +625,8 @@ export function formulaLine(formula: Pick<BatchFormula, 'min' | 'max' | 'endings
   const own = (formula.endings ?? []).map((e) => e.trim()).filter(Boolean)
   const endings = own.length > 0 ? own : ENDINGS
   const ending = endings[Math.floor(random() * endings.length)]
-  return `$${amount.toLocaleString('en-US')}${ending.startsWith('/') ? '' : ' '}${ending}`
+  const before = formula.before?.trim()
+  return `${before ? `${before} ` : ''}$${amount.toLocaleString('en-US')}${ending.startsWith('/') ? '' : ' '}${ending}`
 }
 
 /** The amounts Claude + X goes through when it takes turns with headlines:
@@ -668,7 +672,8 @@ export function formulaText(formula: BatchFormula, line: string): string {
   const right = logoName(formula.right, formula.rightName)
   if (!left || !right) return line
   if (!line.trim()) return `${left} + ${right}`
-  return formula.says === 'headlines' ? `${left} + ${right} - ${line}` : `${left} + ${right} = ${line}`
+  // His own "=" before the amount says it already.
+  return formula.says === 'headlines' ? `${left} + ${right} - ${line}` : `${left} + ${right} ${line.trim().startsWith('=') ? '' : '= '}${line.trim()}`
 }
 
 export interface BatchPick {

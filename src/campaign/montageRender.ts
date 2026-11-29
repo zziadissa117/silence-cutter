@@ -100,8 +100,17 @@ export function clipPlace(clipWidth: number, clipHeight: number, width: number, 
 /** How many frames of a steady `fps` start before `until` seconds - the ones
  *  a clip's frame starting there takes over from. */
 export function framesBy(until: number, fps: number): number {
-  return Math.max(0, Math.ceil(until * fps - 1e-6))
+  return Math.max(0, Math.ceil(until * fps - FRAME_SLACK))
 }
+
+/** A frame stamped a hair after its slot still takes that slot. Clips whose
+ *  times are whole milliseconds - 33, 67, 100 ms - put every third frame
+ *  just after its 30-a-second slot (66.7 ms); taken as the next slot's, the
+ *  frame before showed twice and that one never did, so the clip juddered at
+ *  20 a second (his report, 2026-11-29: "a couple of videos' frame rates are
+ *  horrible" - the clips he had trimmed; their check said "15 of its first 46
+ *  frames repeat the one before"). A tenth of a frame: 3 ms at 30 a second. */
+const FRAME_SLACK = 0.1
 
 /** How much of the start of a video is watched for a hook that froze or lagged. */
 export const OPENING = 1.5

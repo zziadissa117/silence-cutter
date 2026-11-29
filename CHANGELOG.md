@@ -3,6 +3,17 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Trimmed clips no longer judder in batch videos; an "=" before the Claude + X amount
+- His report (2026-11-29): clips he had trimmed before putting them in a batch had a horrible frame rate in its
+  videos. The clips themselves are steady (30 a second), but their frame times are whole milliseconds - 33, 67,
+  100 ms. A batch video takes frames on exact 30-a-second slots (33.3, 66.7 ms...): every third frame landed a hair
+  after its slot, so the frame before it showed twice and it never showed - the clip played at 20 a second. His
+  phone's checks said so: "15 of its first 46 frames repeat the one before". A frame up to a tenth of a frame late
+  now takes its own slot (`montageRender.framesBy`, `FRAME_SLACK`) - in every batch video (montage, green screen,
+  split screen). His talking videos are made elsewhere and are not touched.
+- His ask: "I need to add an equal before" the amount. Claude + X has a "Before the amount" box ("=", "Made"...) on
+  every video before the $ (`BatchFormula.before`); the post's caption doesn't say "=" twice.
+
 ## Claude + X moved, resized and reworded; any amount; the exact number of variations
 - His ask (2026-11-29), for the batch's Claude + X hook: place it anywhere, higher or lower, change the room between
   things and their size, change the words after the amount - and amounts "really random in between ... like 501,

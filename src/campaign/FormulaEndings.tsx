@@ -4,8 +4,19 @@
 
 import { useState } from 'react'
 
-export function FormulaEndings({ endings, onSave }: { endings: string[]; onSave: (endings: string[]) => void }) {
+export function FormulaEndings({
+  endings,
+  before,
+  onSave,
+  onBefore,
+}: {
+  endings: string[]
+  before: string
+  onSave: (endings: string[]) => void
+  onBefore: (before: string) => void
+}) {
   const [text, setText] = useState(() => endings.join('\n'))
+  const [lead, setLead] = useState(before)
   const save = (value: string) =>
     onSave(
       value
@@ -15,8 +26,22 @@ export function FormulaEndings({ endings, onSave }: { endings: string[]; onSave:
         .slice(0, 20),
     )
   return (
-    <label className="field">
-      <span className="label">After the amount</span>
+    <>
+      <label className="field">
+        <span className="label">Before the amount</span>
+        <input
+          type="text"
+          value={lead}
+          maxLength={30}
+          placeholder="e.g. ="
+          aria-label="What goes before the amount"
+          onChange={(e) => setLead(e.target.value)}
+          onBlur={() => onBefore(lead.trim())}
+        />
+        <span className="hint">Like = or Made - on every video, before the $.</span>
+      </label>
+      <label className="field">
+        <span className="label">After the amount</span>
       <textarea
         rows={2}
         value={text}
@@ -26,6 +51,7 @@ export function FormulaEndings({ endings, onSave }: { endings: string[]; onSave:
         onBlur={() => save(text)}
       />
       <span className="hint">One per line - each video takes one. Empty: a day, /day, per day, daily.</span>
-    </label>
+      </label>
+    </>
   )
 }

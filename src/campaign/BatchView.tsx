@@ -2603,7 +2603,9 @@ export function BatchView({
               {(formula.says ?? 'amount') === 'amount' ? (
                 <FormulaEndings
                   endings={formula.endings ?? []}
+                  before={formula.before ?? ''}
                   onSave={(endings) => keep({ ...bank, formula: { ...formula, endings: endings.length > 0 ? endings : undefined } })}
+                  onBefore={(before) => keep({ ...bank, formula: { ...formula, before: before || undefined } })}
                 />
               ) : null}
               <FormulaPreview

@@ -22,6 +22,11 @@ describe('a steady frame rate', () => {
     const sixty = Array.from({ length: 12 }, (_, k): [number, number] => [k / 60, 1 / 60])
     expect(steady(sixty)).toEqual([0, 2, 4, 6, 8, 10])
   })
+  it('shows every frame of a 30 a second clip whose times are whole milliseconds', () => {
+    // 0, 33, 67, 100, 133, 167 ms...: every third one a hair after its slot.
+    const ms = Array.from({ length: 30 }, (_, k): [number, number] => [Math.round((k * 1000) / 30) / 1000, 1 / 30])
+    expect(steady(ms)).toEqual(Array.from({ length: 30 }, (_, k) => k))
+  })
   it('draws a 15 fps clip twice over', () => {
     const fifteen = Array.from({ length: 3 }, (_, k): [number, number] => [k / 15, 1 / 15])
     expect(steady(fifteen)).toEqual([0, 0, 1, 1, 2, 2])

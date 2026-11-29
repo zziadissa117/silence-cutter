@@ -30,6 +30,8 @@ describe('the money line', () => {
     expect(new Set(lines.map((l) => l.replace(/^\$[\d,]+/, ''))).size).toBe(4)
     expect(new Set(lines).size).toBeGreaterThan(20)
     expect(formulaLine({ min: 500, max: 1000 }, 'same')).toBe(formulaLine({ min: 500, max: 1000 }, 'same'))
+    // An "=" before it.
+    expect(formulaLine({ min: 111, max: 111, before: '=', endings: ['per day'] }, 'v1')).toBe('= $111 per day')
     // His own words after it.
     expect(formulaLine({ min: 500, max: 1000, endings: ['a day with AI'] }, 'v1')).toMatch(/^\$[\d,]+ a day with AI$/)
   })
