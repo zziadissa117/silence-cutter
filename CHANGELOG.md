@@ -3,6 +3,22 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Claude + X moved, resized and reworded; any amount; the exact number of variations
+- His ask (2026-11-29), for the batch's Claude + X hook: place it anywhere, higher or lower, change the room between
+  things and their size, change the words after the amount - and amounts "really random in between ... like 501,
+  487, or 364", not $50 steps.
+- On its preview in the Batch tab: drag it anywhere on the screen (it snaps to the middle with a guide line), and
+  sliders for Size (all of it), Logos, Text and Space between; "Back to the usual spot and size" undoes it. Every
+  video of the batch draws it exactly there (not lowered) - `formulaOverlay` `FormulaFit`/`movedTo`,
+  `BatchFormula.place`/`logoScale`/`textScale`/`gap`, montageRender `formula.fit`, passed from `CampaignApp`.
+- After the amount: his own words, one per line, each video taking one (`BatchFormula.endings`, `FormulaEndings.tsx`);
+  empty, "a day", "/day", "per day", "daily" as before.
+- Amounts: any whole dollar in his range (`formulaLine`); taking turns with headlines, 100 different amounts spread
+  over the range, none of them round (`formulaAmounts`). The range boxes step by $1.
+- "Over 20,000 variations" is gone: the Batch tab says the exact number. The total was always just the lists'
+  lengths multiplied; counting the made ones used to list every combination, now each made video is checked on its
+  own (`batch.liveCheck`) - no more work for the phone than before.
+
 ## Sharing a batch sends only its product clips
 - His report (2026-11-29): sharing a batch was sending 50 videos - "I just want them to have product steps and all the
   rules with the name of the format". Two things went that shouldn't: his own clips in a step a talking head shares

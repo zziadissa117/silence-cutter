@@ -548,6 +548,19 @@ export interface BatchFormula {
    *  the batch's headlines on each video, or nothing - just the two
    *  pictures (his ask, 2026-11-03). */
   says?: FormulaSays
+  /** What follows the amount, one taken per video ("a day", "/day", "per
+   *  day"...). Absent or empty: those four in turn. */
+  endings?: string[]
+  /** Where he put it all and how big (FormulaPlace.tsx, his ask
+   *  2026-11-29): the middle of the logos and the line, as shares of the
+   *  frame, and the whole of it bigger or smaller. Absent: at the top, a
+   *  little lower, as always. */
+  place?: { x: number; y: number; scale: number }
+  /** The logos and the line each bigger or smaller (1: as always), and the
+   *  room between them. */
+  logoScale?: number
+  textScale?: number
+  gap?: number
 }
 
 export type FormulaSays = 'amount' | 'headlines' | 'none'
@@ -596,31 +609,39 @@ function seeded(seed: string): () => number {
   }
 }
 
-/** "$650 a day", "$800/day", "$1,000 per day": a round amount in the range,
- *  in steps of $50, with the ending varied. The same seed - a video's own
+/** "$487 a day", "$912/day", "$563 per day": any amount in the range - not
+ *  rounded (his ask, 2026-11-29: "like 501, 487, or 364"), with what follows
+ *  it his own words or the four endings in turn. The same seed - a video's own
  *  id - always gives the same line, so a remake says the same thing. */
-export function formulaLine(formula: Pick<BatchFormula, 'min' | 'max'>, seed: string, given?: number): string {
-  const step = 50
-  const low = Math.ceil(Math.max(0, Math.min(formula.min, formula.max)) / step) * step
-  const high = Math.max(low, Math.floor(Math.max(formula.min, formula.max) / step) * step)
+export function formulaLine(formula: Pick<BatchFormula, 'min' | 'max' | 'endings'>, seed: string, given?: number): string {
+  const low = Math.round(Math.max(0, Math.min(formula.min, formula.max)))
+  const high = Math.max(low, Math.round(Math.max(formula.min, formula.max)))
   const random = seeded(seed)
-  const drawn = low + Math.floor(random() * ((high - low) / step + 1)) * step
+  const drawn = low + Math.floor(random() * (high - low + 1))
   const amount = given ?? drawn
-  const ending = ENDINGS[Math.floor(random() * ENDINGS.length)]
+  const own = (formula.endings ?? []).map((e) => e.trim()).filter(Boolean)
+  const endings = own.length > 0 ? own : ENDINGS
+  const ending = endings[Math.floor(random() * endings.length)]
   return `$${amount.toLocaleString('en-US')}${ending.startsWith('/') ? '' : ' '}${ending}`
 }
 
 /** The amounts Claude + X goes through when it takes turns with headlines:
- *  each one in the range, in steps of $50 (at most 100 of them, spread
- *  over the range) - each amount a different video, the way each headline
- *  is. */
+ *  each a different video, the way each headline is - at most 100 of them
+ *  spread over the range, none of them round (501, 487, 364...). */
 export function formulaAmounts(formula: Pick<BatchFormula, 'min' | 'max'>): number[] {
-  const step = 50
-  const low = Math.ceil(Math.max(0, Math.min(formula.min, formula.max)) / step) * step
-  const high = Math.max(low, Math.floor(Math.max(formula.min, formula.max) / step) * step)
-  const n = (high - low) / step + 1
-  const take = Math.min(n, 100)
-  return Array.from({ length: take }, (_, i) => low + Math.round((i * (n - 1)) / Math.max(1, take - 1)) * step)
+  const low = Math.round(Math.max(0, Math.min(formula.min, formula.max)))
+  const high = Math.max(low, Math.round(Math.max(formula.min, formula.max)))
+  const n = high - low + 1
+  if (n <= 100) return Array.from({ length: n }, (_, i) => low + i)
+  // One from each of 100 even stretches of the range, anywhere in it: all
+  // different, none of them round.
+  const random = seeded(`amounts:${low}-${high}`)
+  const width = n / 100
+  return Array.from({ length: 100 }, (_, i) => {
+    const from = low + Math.floor(i * width)
+    const to = low + Math.floor((i + 1) * width) - 1
+    return from + Math.floor(random() * (to - from + 1))
+  })
 }
 
 /** A name the camera or the phone gave a file - "IMG 0373", "Screenshot
@@ -1350,10 +1371,41 @@ export function combos(bank: MixBank & Pick<BatchBank, 'made'>): { total: number
     const count = onceCount(dims, once, stillFree(dims, once, inVideos(made, dims.reactions)))
     return { total: Math.min(total, count.all), left: Math.min(total, count.left) }
   }
-  if (total > MAX_COMBOS) return { total: Infinity, left: Infinity }
-  const live = liveKeys(dims)
-  const made = (bank.made ?? []).filter((key) => live.has(key)).length
-  return { total, left: total - made }
+  // Counted exactly however many there are (his ask, 2026-11-29: not "over
+  // 20,000 variations"): the total is a product of the lists' lengths, and
+  // each made video is checked against the lists on its own - never every
+  // combination listed.
+  const isLive = total > MAX_COMBOS ? liveCheck(dims) : ((live) => (key: string) => live.has(key))(liveKeys(dims))
+  const made = new Set((bank.made ?? []).filter(isLive)).size
+  return { total, left: Math.max(0, total - made) }
+}
+
+/** Whether a remembered combination's key is one of these lists' - without
+ *  listing them all: its reaction, its product (or each step's clip), and its
+ *  hook with its song and look, each looked up. Hooks are read from the end,
+ *  since a headline can hold any character. */
+function liveCheck(dims: ReturnType<typeof dimensions>): (key: string) => boolean {
+  const reactions = new Set(dims.reactions)
+  const steps = dims.products.map((list) => new Set(list))
+  const hooks = new Set(dims.hooks.map((h) => `${h.key}\u0000${h.look ?? ''}`))
+  const tracks = dims.tracks.map((m) => m ?? '')
+  const looks = ['', ...new Set(dims.hooks.map((h) => h.look ?? '').filter(Boolean))]
+  return (key) => {
+    const first = key.indexOf('|')
+    const second = key.indexOf('|', first + 1)
+    if (first < 0 || second < 0) return false
+    if (!reactions.has(key.slice(0, first))) return false
+    const product = key.slice(first + 1, second).split('+')
+    if (product.length !== steps.length || product.some((id, i) => !steps[i].has(id))) return false
+    const rest = key.slice(second + 1)
+    for (const m of tracks) {
+      for (const look of looks) {
+        const tail = `|${m}${look ? `|${look}` : ''}`
+        if (rest.endsWith(tail) && hooks.has(`${rest.slice(0, rest.length - tail.length)}\u0000${look}`)) return true
+      }
+    }
+    return false
+  }
 }
 
 /** The start of a made combination's key - reaction, product (or steps)

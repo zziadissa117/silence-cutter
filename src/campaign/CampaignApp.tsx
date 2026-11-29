@@ -42,6 +42,7 @@ import { addToCampaignBank, campaignPictureId, picturesOf, sharedPictures } from
 import { newTribeCampaign, setTribeOn, tribeCampaign, tribeOn } from './tribe'
 import { TribeView } from './TribeView'
 import { backUp, backupOn } from './tribeBackup'
+import type { FormulaFit } from './formulaOverlay'
 import { takeShares } from './batchShare'
 import { StillPosting } from './StillPosting'
 import { FormatsView, type FormatClips } from './FormatsView'
@@ -2356,6 +2357,13 @@ export function CampaignApp() {
                 right: hook.right ? await bankFileOf(hook.right) : null,
                 line: hook.line,
                 ...(hook.plain ? { plain: true } : {}),
+                // Where he put it and how big, as the batch has it now.
+                ...((): { fit?: FormulaFit } => {
+                  const f = batchBank?.formula
+                  return f && (f.place || f.logoScale || f.textScale || f.gap !== undefined)
+                    ? { fit: { ...(f.place ? { place: f.place } : {}), ...(f.logoScale ? { logoScale: f.logoScale } : {}), ...(f.textScale ? { textScale: f.textScale } : {}), ...(f.gap !== undefined ? { gap: f.gap } : {}) } }
+                    : {}
+                })(),
               }
             : null
           result = await watched(

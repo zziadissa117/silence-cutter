@@ -232,10 +232,14 @@ describe('a product showcase in steps (Set order)', () => {
       headlines: Array.from({ length: 20 }, (_, i) => `h${i}`),
       steps: stepped().steps!.map((step) => ({ ...step, files: files(step.id, 8) })),
     }
-    expect(combos(big).total).toBe(Infinity)
+    // Counted exactly, however many (his ask, 2026-11-29).
+    expect(combos(big).total).toBe(204800)
+    expect(combos(big).left).toBe(204800)
     const { picks, made } = pickBatch(big, 350, seeded(9))
     const keys = picks.map((p) => `${p.reaction}|${p.steps!.join('+')}|${p.headline}|${p.music}`)
     expect(new Set(keys).size).toBe(350)
+    // The exact count goes down by the videos made - none of them listed.
+    expect(combos({ ...big, made }).left).toBe(204800 - 350)
     const reactionUse = Object.values(count(picks.map((p) => p.reaction)))
     expect(Math.max(...reactionUse) - Math.min(...reactionUse)).toBeLessThanOrEqual(1)
     expect(made.length).toBeLessThanOrEqual(5000)
@@ -336,7 +340,7 @@ describe('hooks in shares, Claude + X among them', () => {
       reactions: files('r', 4),
       headlines: ['one', 'two'],
       looks: [{ look: 'box', parts: 1 }, { look: 'formula', parts: 1 }],
-      formula: { left: null, right: null, min: 500, max: 600 },
+      formula: { left: null, right: null, min: 500, max: 502 },
     })
     // 4 reactions x (2 headlines + 3 amounts).
     expect(combos(bank).total).toBe(20)
@@ -344,7 +348,7 @@ describe('hooks in shares, Claude + X among them', () => {
     const formula = picks.filter((p) => p.look === 'formula')
     expect(formula.length).toBe(4)
     for (const p of formula) {
-      expect([500, 550, 600]).toContain(p.amount)
+      expect([500, 501, 502]).toContain(p.amount)
       expect(p.headline).toBe('')
     }
     for (const p of picks.filter((p) => p.look === 'box')) expect(['one', 'two']).toContain(p.headline)
@@ -368,12 +372,18 @@ describe('hooks in shares, Claude + X among them', () => {
   })
 
   it('goes through every amount in the range, at most 100 of them', () => {
-    expect(formulaAmounts({ min: 500, max: 1000 })).toEqual([500, 550, 600, 650, 700, 750, 800, 850, 900, 950, 1000])
+    // Any amount, not rounded (his ask, 2026-11-29: "like 501, 487, or 364").
+    expect(formulaAmounts({ min: 500, max: 504 })).toEqual([500, 501, 502, 503, 504])
+    const range = formulaAmounts({ min: 500, max: 1000 })
+    expect(range).toHaveLength(100)
+    expect(new Set(range).size).toBe(100)
+    expect(range.every((a) => a >= 500 && a <= 1000)).toBe(true)
+    expect(range.filter((a) => a % 50 !== 0).length).toBeGreaterThan(80)
     const wide = formulaAmounts({ min: 0, max: 100_000 })
     expect(wide).toHaveLength(100)
-    expect(wide[0]).toBe(0)
-    expect(wide.at(-1)).toBe(100_000)
-    expect(wide.every((a) => a % 50 === 0)).toBe(true)
+    expect(wide[0]).toBeLessThan(1000)
+    expect(wide.at(-1)).toBeGreaterThan(99_000)
+    expect(wide.some((a) => a % 50 !== 0)).toBe(true)
   })
 
   it('says the amount it was mixed with, keeping its own ending', () => {

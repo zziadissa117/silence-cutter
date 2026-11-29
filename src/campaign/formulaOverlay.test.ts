@@ -19,17 +19,19 @@ function fakeCtx() {
 }
 
 describe('the money line', () => {
-  it('is a round amount in the range, in $50 steps, with the ending varied, the same for the same video', () => {
+  it('is any amount in the range, not rounded, with the ending varied, the same for the same video', () => {
     const lines = Array.from({ length: 200 }, (_, i) => formulaLine({ min: 500, max: 1000 }, `v${i}`))
     for (const line of lines) {
       const amount = Number(/^\$([\d,]+)/.exec(line)![1].replace(',', ''))
       expect(amount).toBeGreaterThanOrEqual(500)
       expect(amount).toBeLessThanOrEqual(1000)
-      expect(amount % 50).toBe(0)
     }
+    expect(lines.filter((l) => Number(/^\$([\d,]+)/.exec(l)![1].replace(',', '')) % 50 !== 0).length).toBeGreaterThan(150)
     expect(new Set(lines.map((l) => l.replace(/^\$[\d,]+/, ''))).size).toBe(4)
     expect(new Set(lines).size).toBeGreaterThan(20)
     expect(formulaLine({ min: 500, max: 1000 }, 'same')).toBe(formulaLine({ min: 500, max: 1000 }, 'same'))
+    // His own words after it.
+    expect(formulaLine({ min: 500, max: 1000, endings: ['a day with AI'] }, 'v1')).toMatch(/^\$[\d,]+ a day with AI$/)
   })
 
   it('copes with the range typed backwards or a single amount', () => {

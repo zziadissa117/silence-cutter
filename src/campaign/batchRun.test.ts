@@ -304,7 +304,7 @@ describe('how many variations', () => {
 })
 
 describe('Claude + X taking turns with headlines, planned', () => {
-  const logos = { left: files('l', 1)[0], right: files('o', 1)[0], min: 500, max: 600 }
+  const logos = { left: files('l', 1)[0], right: files('o', 1)[0], min: 500, max: 502 }
   const mixed = (fields: Partial<BatchBank> = {}) =>
     bank({ looks: [{ look: 'snap', parts: 1 }, { look: 'box', parts: 1 }, { look: 'formula', parts: 1 }], formula: logos, ...fields })
 
@@ -314,7 +314,7 @@ describe('Claude + X taking turns with headlines, planned', () => {
     const formula = plan.videos.filter((v) => v.formula)
     expect(formula.length).toBe(2)
     for (const v of formula) {
-      expect(v.formula!.line).toMatch(/^\$(500|550|600)/)
+      expect(v.formula!.line).toMatch(/^\$50[0-2]/)
       expect(v.headlineStyle).toBeUndefined()
     }
     expect(plan.videos.filter((v) => !v.formula).map((v) => v.headlineStyle).sort()).toEqual(['box', 'box', 'snap', 'snap'])

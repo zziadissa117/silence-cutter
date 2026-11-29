@@ -22,7 +22,6 @@ import {
   headlinesFrom,
   logoName,
   madeWith,
-  MAX_COMBOS,
   ONLY_HOOK_ELSE,
   rememberUsed,
   stepTitle,
@@ -155,6 +154,7 @@ import {
   type NothingToMake,
 } from './batchRun'
 import { FormulaPreview } from './FormulaPreview'
+import { FormulaEndings } from './FormulaEndings'
 import { CORNER_SIZES, DEFAULT_CORNER } from './greenScreenRender'
 import { MoneyRow, SplitLines } from './SplitLines'
 import { HookPlace } from './HookPlace'
@@ -2581,7 +2581,7 @@ export function BatchView({
                     type="number"
                     inputMode="numeric"
                     min={0}
-                    step={50}
+                    step={1}
                     aria-label="Lowest amount"
                     value={formula.min}
                     onChange={(e) => keep({ ...bank, formula: { ...formula, min: Math.max(0, Number(e.target.value) || 0) } })}
@@ -2591,14 +2591,20 @@ export function BatchView({
                     type="number"
                     inputMode="numeric"
                     min={0}
-                    step={50}
+                    step={1}
                     aria-label="Highest amount"
                     value={formula.max}
                     onChange={(e) => keep({ ...bank, formula: { ...formula, max: Math.max(0, Number(e.target.value) || 0) } })}
                   />
                 </div>
-                <span className="hint">Each video gets its own - like {formulaLine(formula, 'a')}, {formulaLine(formula, 'b')}, {formulaLine(formula, 'c')}.</span>
+                <span className="hint">Each video gets its own, any amount in between - like {formulaLine(formula, 'a')}, {formulaLine(formula, 'b')}, {formulaLine(formula, 'c')}.</span>
               </div>
+              ) : null}
+              {(formula.says ?? 'amount') === 'amount' ? (
+                <FormulaEndings
+                  endings={formula.endings ?? []}
+                  onSave={(endings) => keep({ ...bank, formula: { ...formula, endings: endings.length > 0 ? endings : undefined } })}
+                />
               ) : null}
               <FormulaPreview
                 left={formula.left}
@@ -2607,6 +2613,15 @@ export function BatchView({
                 plain={formula.says === 'headlines'}
                 look={{ ...angle.headline, style: ONLY_HOOK_ELSE }}
                 load={loadBankFile}
+                fit={{ ...(formula.place ? { place: formula.place } : {}), ...(formula.logoScale ? { logoScale: formula.logoScale } : {}), ...(formula.textScale ? { textScale: formula.textScale } : {}), ...(formula.gap !== undefined ? { gap: formula.gap } : {}) }}
+                onFit={(fit) => {
+                  const { place: _p, logoScale: _l, textScale: _t, gap: _g, ...rest } = formula
+                  void _p
+                  void _l
+                  void _t
+                  void _g
+                  keep({ ...bank, formula: { ...rest, ...fit } })
+                }}
               />
             </div>
           ) : null}
@@ -2984,7 +2999,7 @@ export function BatchView({
           {!onEngine && different > 0 ? (
             <div className="batch-variations">
               <div className="label">
-                {Number.isFinite(different) ? `${different.toLocaleString('en-US')} variation${different === 1 ? '' : 's'}` : `Over ${MAX_COMBOS.toLocaleString('en-US')} variations`}
+                {`${different.toLocaleString('en-US')} variation${different === 1 ? '' : 's'}`}
               </div>
               <div className="hint">{variationParts(bank).join(' × ')}</div>
               {Number.isFinite(left) ? (

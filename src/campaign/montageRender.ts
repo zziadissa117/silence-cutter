@@ -35,7 +35,7 @@ import { openClip, usualFrame, writeWhole, type Clip } from './clipParts'
 import { framingAt, planMotion, randomFrom, reactionZoom, zoomPlace } from './effects'
 import { ONLY_HOOK_ELSE } from './batch'
 import { CAPTION_LEAD, PHRASE_HOLD_SEC, captionAt, captionRanges, drawStyledCaption, type CaptionSize, type CaptionSpot, type CaptionStyle, type CaptionWord } from './captions'
-import { drawFormula, formulaPush, layoutFormula, type FormulaLayout } from './formulaOverlay'
+import { drawFormula, formulaPush, layoutFormula, type FormulaFit, type FormulaLayout } from './formulaOverlay'
 import { headlineFontReady } from './headlineFont'
 import type { HeadlinePlace } from './look'
 import type { VideoLook } from './look'
@@ -185,7 +185,7 @@ export interface MontageRenderInput {
   seed?: string
   /** The "Claude + X = $ a day" hook instead of a headline: the two logos,
    *  and this video's money line. The reaction pushes in slowly under it. */
-  formula?: { left: Blob | null; right: Blob | null; line: string; plain?: boolean } | null
+  formula?: { left: Blob | null; right: Blob | null; line: string; plain?: boolean; fit?: FormulaFit } | null
   /** Per clip, in order: true to play only the moment something happens in
    *  it (a batch's product steps, stepPiece.ts); false, or absent, for all
    *  of it. */
@@ -555,9 +555,10 @@ export async function renderMontage(
     logos = formula ? { left: await decode(formula.left), right: await decode(formula.right) } : null
     const laidFormula =
       formula && logos
-        ? layoutFormula(ctx, width, height, { left: logos.left, right: logos.right }, formula.line, { ...look.headline, style: ONLY_HOOK_ELSE }, formula.plain === true)
+        ? layoutFormula(ctx, width, height, { left: logos.left, right: logos.right }, formula.line, { ...look.headline, style: ONLY_HOOK_ELSE }, formula.plain === true, formula.fit ?? {})
         : null
-    const formulaLayout = reactionFirst ? loweredFormula(laidFormula, height) : laidFormula
+    // Where he put it (FormulaPlace.tsx): exactly there, not lowered.
+    const formulaLayout = reactionFirst && !formula?.fit?.place ? loweredFormula(laidFormula, height) : laidFormula
 
     const videoSource = new VideoSampleSource({ codec: 'avc', quality: videoQuality(width, height, FPS), onEncodedPacket: onEncodedPacketMatchingColour })
     const audioSource = new AudioSampleSource({ codec: 'aac', quality: QUALITY_MEDIUM })
