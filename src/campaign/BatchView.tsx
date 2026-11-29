@@ -162,6 +162,7 @@ import { CORNER_SIZES, DEFAULT_CORNER } from './greenScreenRender'
 import { MoneyRow, SplitLines } from './SplitLines'
 import { HookPlace } from './HookPlace'
 import { ShareFormatButton } from './ShareFormat'
+import { BatchAccounts } from './BatchAccounts'
 import type { SplitRole } from './splitScreen'
 import {
   carryOnEngineJob,
@@ -296,7 +297,11 @@ export function BatchView({
   onRemove,
   onRush = () => {},
   variations = null,
+  onPostingChanged = () => {},
 }: {
+  /** The campaign's accounts were changed here (BatchAccounts): the app
+   *  reads the phone's posting again. */
+  onPostingChanged?: () => void
   campaigns: Campaign[]
   posting: LocalPosting | null
   /** The batch videos still on this phone: being made, or failed. */
@@ -2804,6 +2809,7 @@ export function BatchView({
               <Mark kind="posting" />
               Posting
             </div>
+            {profile && !vary ? <BatchAccounts key={campaign.id} profile={profile} campaignId={campaign.id} campaignName={campaign.name} onChanged={onPostingChanged} /> : null}
             {/* A number a day, or a number a week on the days he picks (his ask,
                 2026-11-14: "make it so you can post X times per week and not per
                 day. Also, make it so we can choose the days too"). */}

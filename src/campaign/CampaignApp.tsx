@@ -5429,6 +5429,7 @@ export function CampaignApp() {
         onRetry={startHeld}
         onRemove={removeJob}
         onRush={(id) => setRush((all) => [...all.filter((r) => r.id !== id), { id, at: Date.now(), seen: false }])}
+        onPostingChanged={() => setPosting(postingHere())}
       />
     ) : tab === 'settings' ? (
       <SettingsView

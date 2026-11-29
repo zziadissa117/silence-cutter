@@ -257,7 +257,14 @@ function profileId(): string {
   return local.profile.id
 }
 
-function remember(profile: Profile): Profile {
+/** Changes he made to the profile so far on this page: a plain read of it
+ *  asked before one of them answers with the profile as it was, and must not
+ *  be kept over the change (his report, 2026-11-29: an account he added to a
+ *  campaign showed as off again after Save, and the Batch tab still had one). */
+let changes = 0
+
+function remember(profile: Profile, change = true): Profile {
+  if (change) changes += 1
   const local = postingHere()
   keepPosting({ profile, sendHere: local?.profile.id === profile.id ? local.sendHere : true })
   return profile
@@ -274,7 +281,13 @@ export async function connect(key: string, anthropicKey: string, service: Postin
   return remember(await call<Profile>('connect', { ...(service === 'buffer' ? { bufferKey: key } : { postizKey: key }), anthropicKey, timezone }))
 }
 
-const askProfile = shared(async () => remember(await call<Profile>('profile', { profile: profileId() })), 2000)
+const askProfile = shared(async () => {
+  const before = changes
+  const profile = await call<Profile>('profile', { profile: profileId() })
+  // A change of his answered while this was on its way: the phone's copy is newer.
+  if (changes !== before) return postingHere()?.profile ?? profile
+  return remember(profile, false)
+}, 2000)
 
 export async function refreshProfile(): Promise<Profile> {
   return askProfile()
@@ -401,7 +414,15 @@ export function placeFor(profile: Profile | undefined, campaignId: string): Camp
   const place = profile?.settings.campaigns?.[campaignId]
   const window = cleanWindow(place?.window)
   const own = cleanPlace(place?.instagramPlace)
-  return { accounts: place?.accounts ?? [], times: place?.times ?? [], ...(window ? { window } : {}), ...(own ? { instagramPlace: own } : {}) }
+  const most = place?.mostPerDay
+  return {
+    accounts: place?.accounts ?? [],
+    times: place?.times ?? [],
+    ...(window ? { window } : {}),
+    ...(own ? { instagramPlace: own } : {}),
+    // Kept, or saving the campaign's Posting again took the brand's limit off.
+    ...(typeof most === 'number' && Number.isInteger(most) && most >= 1 ? { mostPerDay: most } : {}),
+  }
 }
 
 /** A campaign's times on one date, as the server will use them (slots.ts

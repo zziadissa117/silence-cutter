@@ -2532,3 +2532,10 @@ textarea.lines-input { resize: none; line-height: 1.35; overflow: hidden; }
 .each-accounts .stepper { flex: none; }
 .how-often { margin-top: 12px; }
 .each-account-on { align-self: flex-start; margin-top: 2px; }
+
+/* The batch's accounts, on the Batch tab (BatchAccounts.tsx). */
+.batch-accounts { gap: 6px; }
+.batch-account-list, .batch-account-pick { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.batch-account-list li { font-weight: 600; overflow-wrap: break-word; }
+.batch-account-pick .toggle { min-height: 40px; }
+.batch-accounts-new { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }

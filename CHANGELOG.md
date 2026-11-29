@@ -3,6 +3,18 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## A batch's accounts on the Batch tab; a saved account never shown as off again
+- His report (2026-11-29): he added a second Instagram account in Campaigns, Posting, tapped Save - it showed as off
+  again, and the Batch tab still said one account. The server had saved it (GoDaddy traderzi2 posts to traderzi2 and
+  mikeylikes_ai, and its videos got the new account at 16:20): the phone kept an older copy of his posting, from a
+  read that was asked before the save and answered after it. Now a read asked before a change of his is never kept
+  over it (`posting.askProfile`, `remember`).
+- The Batch tab's Posting starts with **Accounts**: the accounts the batch posts to, **Change accounts** (every account
+  of his, the batch's ticked) and **Added one in Postiz? Look again**. An account of his Postiz that no campaign posts
+  to yet shows as new with **Add ... to this batch**. Saving is the campaign's own Posting (the same accounts there),
+  and the videos already made get the new account too (`BatchAccounts.tsx`).
+- Saving a campaign's Posting no longer drops the brand's Most posts a day (`placeFor` now keeps `mostPerDay`).
+
 ## Adding an account to a campaign no longer fails on "the server is busy"
 - His report (2026-11-29): Save posting with a new account said "The new account is saved, but the videos already
   made could not be updated: The server is busy for a moment. Trying again by itself" - three times, and nothing
