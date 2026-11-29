@@ -41,7 +41,7 @@ describe('accountsBehind', () => {
 describe('attachSummary', () => {
   it('says what was added and what was left', () => {
     expect(attachSummary({ added: 5, scheduled: 3, left: 2 })).toBe(
-      'Added to 5 videos waiting and 3 already scheduled. 2 have already gone out or are about to - they stay as they were, and a new post is needed for the new account.',
+      'Added to 5 videos waiting and 3 already scheduled (put in at their own times by the server). 2 have already gone out or are about to - they stay as they were, and a new post is needed for the new account.',
     )
   })
   it('says so plainly when nothing was waiting', () => {

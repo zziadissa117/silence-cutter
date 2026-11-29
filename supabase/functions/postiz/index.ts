@@ -1798,7 +1798,11 @@ async function releaseHeld(now: number): Promise<void> {
           const found = await findCreated(keys.postiz, { ...owned, accounts }, at.getTime())
           const made =
             found ??
-            (await postiz<{ postId: string; integration: string }[]>(keys.postiz, 'POST', '/posts', {
+            (await postiz<{ postId: string; integration: string }[]>(
+              keys.postiz,
+              'POST',
+              '/posts',
+              {
               type: 'schedule',
               date,
               shortLink: false,
@@ -1811,7 +1815,9 @@ async function releaseHeld(now: number): Promise<void> {
                   settings: settingsFor(account.platform, finishTitle(text.title ?? '', [owned.headline ?? '', owned.campaign_name]), instagramPlace(profile.settings, owned.campaign_id), owned.batch?.trial === true),
                 }
               }),
-            }))
+              },
+              needOf(owned),
+            ))
           ids.push(...(Array.isArray(made) ? made : []))
           for (const a of accounts) gone.add(a.id)
           latest = Math.max(latest, at.getTime())
@@ -1866,7 +1872,6 @@ async function attachAccounts(profile: Profile, body: Record<string, unknown>): 
     .eq('profile_id', profile.id)
     .eq('campaign_id', campaignId)
     .in('status', ['waiting', 'approved', 'scheduled'])
-  const keys = await keysFor(profile.id)
   const moves: AttachMove[] = []
 
   for (const row of (data ?? []) as Post[]) {
@@ -1887,31 +1892,13 @@ async function attachAccounts(profile: Profile, body: Record<string, unknown>): 
       if (move === 'add') {
         await update(owned.id, { accounts: [...owned.accounts, ...extra] })
       } else if (move === 'add-scheduled') {
-        const date = owned.post_at!
-        // A run that stopped before it could record what it made is found
-        // first, so the same account is never posted to twice.
-        const found = await findCreated(keys.postiz, { ...owned, accounts: extra }, Date.parse(date))
-        const title = finishTitle(owned.title ?? '', [owned.headline ?? '', owned.campaign_name])
-        const made =
-          found ??
-          (await postiz<{ postId: string; integration: string }[]>(keys.postiz, 'POST', '/posts', {
-            type: 'schedule',
-            date,
-            shortLink: false,
-            tags: [],
-            posts: extra.map((account) => {
-              const text = textFor(owned, account.id)
-              return {
-                integration: { id: account.id },
-                value: [{ content: text.caption, image: [withCover(owned.media!, owned.id, account.id, owned.duration)] }],
-                settings: settingsFor(account.platform, finishTitle(text.title ?? '', [owned.headline ?? '', owned.campaign_name]), instagramPlace(profile.settings, owned.campaign_id), owned.batch?.trial === true),
-              }
-            }),
-          }))
-        await update(owned.id, {
-          accounts: [...owned.accounts, ...extra],
-          postiz_ids: [...(owned.postiz_ids ?? []), ...(Array.isArray(made) ? made : [])],
-        })
+        // Not put into Postiz here: one request a video ran out Postiz's hour
+        // (30 requests) on a campaign with many scheduled, and the rest
+        // failed (his report, 2026-11-29). Held as 'added' on the post, the
+        // tick puts each in at the video's own time as the hour allows
+        // (releaseHeld) - the accounts already there are never touched.
+        const accountsNow = [...owned.accounts, ...extra.map((a) => ({ ...a, held: 'added' as const }))]
+        await update(owned.id, { accounts: accountsNow, error: heldNote(accountsNow.filter((x) => x.held)) })
       }
     } finally {
       await release(row.id)

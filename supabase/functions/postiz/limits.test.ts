@@ -105,3 +105,11 @@ describe('batch videos a day per account', () => {
     expect(batchRoom([yt, tt], {}, { y1: 9 }).left).toEqual([])
   })
 })
+
+describe('an account added to a video already scheduled', () => {
+  it('is held to be put in by the tick, and said so', () => {
+    const added = { id: 'ig2', name: 'Two', platform: 'instagram', profile: 'two', held: 'added' as const }
+    expect(releasable([added], undefined)).toEqual([added])
+    expect(heldNote([added])).toMatch(/Being added for @two/)
+  })
+})

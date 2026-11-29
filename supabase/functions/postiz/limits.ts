@@ -40,7 +40,11 @@ export interface Limits {
   accounts?: Record<string, Limit>
 }
 
-export type HeldReason = 'paused' | 'cap'
+/** Why an account of a post is not in Postiz yet: paused, at its day's
+ *  limit, or added to a video already scheduled (attach-accounts) - put in
+ *  by the tick as Postiz's hour allows, not all at once (2026-11-29: adding
+ *  an account to his scheduled videos ran out Postiz's hour and failed). */
+export type HeldReason = 'paused' | 'cap' | 'added'
 
 export interface PostAccount {
   id: string
@@ -165,9 +169,12 @@ export function heldNote(held: readonly PostAccount[]): string | null {
   if (held.length === 0) return null
   const paused = held.filter((a) => a.held === 'paused').map(userName)
   const full = held.filter((a) => a.held === 'cap').map(userName)
+  const adding = held.filter((a) => a.held === 'added').map(userName)
   const parts: string[] = []
   if (paused.length > 0) parts.push(`${paused.join(', ')} ${paused.length === 1 ? 'is' : 'are'} paused`)
   if (full.length > 0) parts.push(`${full.join(', ')} ${full.length === 1 ? 'has' : 'have'} reached today's limit`)
+  if (adding.length > 0 && parts.length === 0) return `Being added for ${adding.join(', ')} - it goes out there by itself, at its time if Postiz allows.`
+  if (adding.length > 0) parts.push(`${adding.join(', ')} ${adding.length === 1 ? 'is' : 'are'} being added`)
   return `Held back: ${parts.join('; ')}. ${held.length === 1 ? 'It goes out by itself once it is free.' : 'They go out by themselves once they are free.'}`
 }
 

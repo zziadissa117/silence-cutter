@@ -137,7 +137,7 @@ export interface ServerPost {
   repostDue?: boolean
   postAt: string | null
   /** `held`: paused or at its day's limit - not scheduled yet, and goes out by itself when free. */
-  accounts: { id: string; name: string; platform: string; profile?: string; held?: 'paused' | 'cap' }[]
+  accounts: { id: string; name: string; platform: string; profile?: string; held?: 'paused' | 'cap' | 'added' }[]
   /** Postiz's own copy of the video, for when this phone has none. */
   videoUrl: string | null
   links: Record<string, string>
@@ -377,7 +377,9 @@ export async function attachAccounts(campaignId: string, accounts: string[]): Pr
 export function attachSummary(result: AttachResult): string {
   const parts: string[] = []
   if (result.added > 0) parts.push(`${result.added} video${result.added === 1 ? '' : 's'} waiting`)
-  if (result.scheduled > 0) parts.push(`${result.scheduled} already scheduled`)
+  // Put into Postiz by the server, at each video's own time, as Postiz's
+  // hour allows - not all at once.
+  if (result.scheduled > 0) parts.push(`${result.scheduled} already scheduled (put in at their own times by the server)`)
   const said = parts.length > 0 ? `Added to ${parts.join(' and ')}.` : 'No videos were waiting for it.'
   const left =
     result.left > 0

@@ -276,7 +276,7 @@ function WaitingPost({
           <span className="post-held">
             {post.accounts
               .filter((a) => a.held)
-              .map((a) => `${accountLabel(a)} ${a.held === 'paused' ? 'paused' : "at today's limit"}`)
+              .map((a) => `${accountLabel(a)} ${a.held === 'paused' ? 'paused' : a.held === 'added' ? 'being added' : "at today's limit"}`)
               .join(', ')}
           </span>
         ) : null}

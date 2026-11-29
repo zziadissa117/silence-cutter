@@ -3,6 +3,17 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Adding an account to a campaign no longer fails on "the server is busy"
+- His report (2026-11-29): Save posting with a new account said "The new account is saved, but the videos already
+  made could not be updated: The server is busy for a moment. Trying again by itself" - three times, and nothing
+  tried again. Each video already scheduled needed its own request to Postiz, right then; Postiz takes 30 an hour,
+  so a campaign with many scheduled ran out of them and the rest failed.
+- Now Save posting only marks those videos ("being added" next to the account in Posts), and the server's tick puts
+  each into Postiz at the video's own time as Postiz's hour allows (`releaseHeld`, held reason `added`), a batch
+  video within the batch's share of the hour. Saving again never adds an account twice. Videos waiting or approved
+  get it at once, as before.
+- Needs deploying: run ./deploy-server.sh
+
 ## A batch's number a day per account, and how often each format comes up
 - His ask (2026-11-29): with two Instagram accounts on one batch, 10 a day on one and 1 on the other; and one format
   25% of the time, the others more.
