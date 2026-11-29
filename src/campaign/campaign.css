@@ -14,6 +14,7 @@
 .field select,
 .sound select,
 .music-after select,
+.shared-format select,
 .setting-text > select,
 .setting-text > input[type=text],
 .sound input.words {
@@ -29,7 +30,7 @@
   font-size: 16px;
 }
 .field textarea { resize: vertical; line-height: 1.35; }
-.field select, .sound select, .music-after select, .setting-text > select {
+.field select, .sound select, .music-after select, .shared-format select, .setting-text > select {
   /* Safari draws its own slim control and ignores the height without this. */
   appearance: none;
   -webkit-appearance: none;
@@ -696,6 +697,7 @@ input.bank-name { background: transparent; border: 0; border-bottom: 1px solid c
 .field select,
 .sound select,
 .music-after select,
+.shared-format select,
 .setting-text > select,
 .setting-text > input[type=text],
 .sound input.words,
@@ -2504,8 +2506,15 @@ textarea.lines-input { resize: none; line-height: 1.35; overflow: hidden; }
 
 
 /* Share with students (ShareBatch.tsx). */
-.share-batch-people { list-style: none; margin: 6px 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.share-batch-people .toggle { min-height: 40px; }
+.share-format { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
+.shared-formats-intro { margin: 0 0 8px; }
+.shared-formats { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.shared-format { display: flex; flex-direction: column; gap: 6px; padding: 12px 0; border-top: 1px solid var(--line, rgba(255, 255, 255, 0.08)); }
+.shared-format:first-child { border-top: 0; padding-top: 0; }
+.shared-format-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.shared-format-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 2px; font-size: 0.92em; }
+.shared-format .format-actions { flex-wrap: wrap; align-items: center; }
+.shared-format select { min-width: 0; max-width: 100%; flex: 1 1 140px; }
 
 /* A batch clip watched full screen (ClipViewer.tsx): ✕ at the top right too. */
 .clip-viewer-head .clip-viewer-x { margin-left: auto; flex: none; }

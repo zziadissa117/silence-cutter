@@ -1,47 +1,49 @@
-// A batch shared by his teacher, for the guide's screenshots
-// (campaign.html?demo=1&shared=1): the demo's own Moonbrew batch, packed the
-// way a real share is (batchShare.ts) and handed to this phone once, so the
-// student's side - the note, the new campaign, its batch ready to fill - can
-// be seen. Only in demo mode, only with &shared=1.
+// Formats his teacher shared, for the guide's screenshots
+// (campaign.html?demo=1): the demo's own first format, packed the way a real
+// share is (batchShare.ts) and kept on the list (Settings, Shared formats)
+// until "Stop sharing". Only in demo mode.
 
-import { blobKeys, filesOfPack, packBank, songsOfBank, withoutBlobs, type SharePack } from '../campaign/batchShare'
-import { loadBank, loadBankFile, loadBatchBank, loadCampaigns } from '../campaign/store'
+import { packFormat, filesOfPack, type SharedFormat } from '../campaign/batchShare'
+import { formatsOf } from '../campaign/batch'
+import { loadBankFile, loadBatchBank, loadCampaigns } from '../campaign/store'
 
-const TAKEN = 'demo.shareTaken'
 const blobs = new Map<string, Blob>()
+let list: SharedFormat[] | null = null
 
-function wanted(): boolean {
-  try {
-    return new URLSearchParams(window.location.search).get('shared') === '1' && sessionStorage.getItem(TAKEN) !== '1'
-  } catch {
-    return false
-  }
+let making: Promise<SharedFormat[]> | null = null
+
+export async function demoFormats(): Promise<SharedFormat[]> {
+  if (list?.length) return list
+  making ??= packAll().finally(() => {
+    making = null
+  })
+  return making
 }
 
-export async function demoShares(): Promise<{ shareId: string; from: string; at: string; pack: SharePack }[]> {
-  if (!wanted()) return []
-  const campaigns = await loadCampaigns()
-  for (const campaign of campaigns) {
+async function packAll(): Promise<SharedFormat[]> {
+  list = []
+  for (const campaign of await loadCampaigns()) {
     const bank = await loadBatchBank(campaign.id)
     if (!bank || campaign.general || campaign.trial || campaign.tribe) continue
-    const packed = packBank(bank)
-    const { value, blobs: found } = withoutBlobs(campaign)
-    const pictures = (await loadBank()).filter((p) => p.campaignId === campaign.id)
-    const { value: pictureValue } = withoutBlobs(pictures, found)
-    for (const [key, blob] of found) blobs.set(key, blob)
-    for (const file of filesOfPack(packed)) {
-      const blob = await loadBankFile(file)
-      if (blob) blobs.set(file.id, blob)
+    for (const format of formatsOf(bank)) {
+      const pack = packFormat(bank, format, campaign.name)
+      for (const file of filesOfPack(pack)) {
+        const blob = await loadBankFile(file)
+        if (blob) blobs.set(file.id, blob)
+      }
+      list.push({ id: `demoshare${list.length + 1}000`, from: 'ziad', at: new Date(Date.now() - list.length * 86_400_000).toISOString(), pack })
     }
-    try {
-      sessionStorage.setItem(TAKEN, '1')
-    } catch {
-      // Shown again next time.
-    }
-    void blobKeys
-    return [{ shareId: 'demoshare0001', from: 'ziad', at: new Date().toISOString(), pack: { campaign: value, pictures: pictureValue, bank: packed, songs: songsOfBank(bank) } }]
+    if (list.length > 0) break
   }
-  return []
+  return list
+}
+
+export function demoUnshare(id: string): void {
+  list = (list ?? []).filter((f) => f.id !== id)
+}
+
+export function demoPublish(id: string, pack: SharedFormat['pack'], replaces?: string): void {
+  list = [{ id, from: 'ziad', at: new Date().toISOString(), pack }, ...(list ?? []).filter((f) => f.id !== replaces)]
 }
 
 export async function demoShareUrls(keys: readonly string[]): Promise<Record<string, string>> {

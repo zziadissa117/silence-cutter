@@ -179,6 +179,12 @@ export interface BatchFormat {
   /** Each of its product clips (or videos behind him) in one video only.
    *  With product steps, each step says it for itself (BatchStep.once). */
   productsOnce?: boolean
+  /** He shared it with everyone (batchShare.ts): the share's id, so sharing
+   *  it again puts the new one in its place. */
+  sharedAs?: string
+  /** Added from a format he shared (Settings, Shared formats): that share's
+   *  id, so the list says it is in already. */
+  sharedFrom?: string
 }
 
 export const FORMAT_KINDS: { kind: FormatKind; label: string; hint: string }[] = [

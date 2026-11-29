@@ -7,6 +7,8 @@ import { VoiceList, VoiceSetup } from './VoiceSetup'
 
 import type { PresetName } from '../media/silenceMath'
 import { People } from './People'
+import { SharedFormats } from './ShareFormat'
+import type { Campaign } from './look'
 import type { Session, SyncState } from './cloud'
 import { savedTheme, savedTips, setTheme, setTips, type Theme } from '../theme'
 import { cleanEngineUrl, engineStatus, engineUrl, setEngineUrl } from './engine'
@@ -28,7 +30,7 @@ import { PlaceField } from './InstagramPlace'
 import type { PushState } from './push'
 import { BackToMore } from './MoreView'
 import { hueOf } from './HomeTop'
-import { CaptionsIcon, MicIcon, PaletteIcon, PeopleIcon, PostsIcon, ScissorsIcon, ServerIcon, SparkIcon, StorageIcon, TribeIcon } from './icons'
+import { CaptionsIcon, FormatsIcon, MicIcon, PaletteIcon, PeopleIcon, PostsIcon, ScissorsIcon, ServerIcon, SparkIcon, StorageIcon, TribeIcon } from './icons'
 import { TRIBE_HUE } from './tribe'
 
 const PUSH_LINE: Record<PushState, string> = {
@@ -218,7 +220,7 @@ export function SettingsView({
   onDisconnectPosting: () => void
   /** The profile came back from saving pause / daily limits. */
   onLimitsChanged: (profile: Profile) => void
-  campaigns: readonly { id: string; name: string }[]
+  campaigns: readonly Campaign[]
   /** Campaigns were switched to random times; the saved profile changed. */
   onPlacesChanged: () => void
 }) {
@@ -324,6 +326,12 @@ export function SettingsView({
           </div>
         )}
       </Section>
+
+      {session ? (
+        <Section icon={<FormatsIcon />} hue={292} title="Shared formats">
+          <SharedFormats campaigns={campaigns} />
+        </Section>
+      ) : null}
 
       <Section icon={<MicIcon />} hue={150} title="Your voice">
         <VoiceList onAdd={() => setVoiceOpen(true)} />

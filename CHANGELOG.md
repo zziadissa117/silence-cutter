@@ -3,6 +3,25 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Share one format with everyone, picked from Settings
+- His ask (2026-11-29): share a single format, not a whole campaign; everyone can look at what he shared in Settings
+  at any time, and nothing is added by itself.
+- On a format's card on the Batch tab (main login only): **Share with everyone**. It sends that format: its name and
+  kind, product steps with their words, pictures and caption scripts, headlines (the batch's when it has none of its
+  own), rules, the batch's headline looks and Claude + X, its songs by name, and his product clips - never a clip of
+  him. Once shared: **Share again with changes** (replaces it) or **Stop sharing** (off the list; whoever added it
+  keeps it).
+- Every login: **Settings, Shared formats** lists each one, newest first - "ziad shared this format with you", the
+  date, the campaign it came from, its product steps, how many clips come with it - and says what to do: add it to a
+  campaign of yours, film your clips following its steps, tap Drop in all videos and each clip is sorted into its
+  step. **Add** puts it into that campaign's batch (made if it has none), with its songs from their own music bank;
+  "In your ... batch ✓" after.
+- The old "Share with students" on a batch (a whole campaign copied onto their phone by itself) is gone; nothing was
+  waiting in it.
+- Needs deploying: run ./deploy-server.sh (new `format-publish`, `format-unshare`, `formats-shared` actions; the
+  old `share-send`, `shares`, `share-done` are gone).
+- Demo mode: `campaign.html?demo=1` lists the demo's formats as shared; `&student=1` shows it as a student sees it.
+
 ## A shared batch's note says to pick accounts first
 - A batch shared with a student only shows on their Batch tab once its campaign posts to an account of theirs. The
   note on their phone now says so: "First pick your accounts for it: More, Campaigns, <name>, Posting. Then open Batch,

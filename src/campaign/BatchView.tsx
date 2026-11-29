@@ -158,7 +158,7 @@ import { FormulaEndings } from './FormulaEndings'
 import { CORNER_SIZES, DEFAULT_CORNER } from './greenScreenRender'
 import { MoneyRow, SplitLines } from './SplitLines'
 import { HookPlace } from './HookPlace'
-import { ShareBatch } from './ShareBatch'
+import { ShareFormatButton } from './ShareFormat'
 import type { SplitRole } from './splitScreen'
 import {
   carryOnEngineJob,
@@ -1570,6 +1570,7 @@ export function BatchView({
           </div>
         </details>
 
+        {shareRow(f)}
         <div className="format-actions format-foot">
           <button type="button" className="btn small" onClick={() => changeFormat(f.id, { paused: !f.paused || undefined })}>
             {f.paused ? 'Start it again' : 'Pause'}
@@ -1655,6 +1656,7 @@ export function BatchView({
             <p className="hint">The song plays the whole way. Mark its beat drop under Music and the drop lands on the goal.</p>
           </div>
         </div>
+        {shareRow(f)}
         <div className="format-actions format-foot">
           <button type="button" className="btn small" onClick={() => changeFormat(f.id, { paused: !f.paused || undefined })}>
             {f.paused ? 'Start it again' : 'Pause'}
@@ -1666,6 +1668,11 @@ export function BatchView({
       </div>
     )
   }
+
+  /** His "Share with everyone" (ShareFormat.tsx): the format on every
+   *  login's Settings, Shared formats. */
+  const shareRow = (f: BatchFormat) =>
+    bank && !vary && !onEngine ? <ShareFormatButton campaign={campaign} bank={bank} format={f} onShared={(sharedAs) => changeFormat(f.id, { sharedAs })} /> : null
 
   /** One format: its card - what it is, how much it has, how many videos it
    *  can still make - and, open, everything it is made of. */
@@ -1997,6 +2004,7 @@ export function BatchView({
               ) : null}
             </div>
 
+            {shareRow(f)}
             <div className="format-actions format-foot">
               <button type="button" className="btn small" onClick={() => changeFormat(f.id, { paused: !f.paused || undefined })}>
                 {f.paused ? 'Start it again' : 'Pause'}
@@ -2687,8 +2695,6 @@ export function BatchView({
           {green || onEngine || vary ? null : <CopiesCard bank={bank} busy={saving !== null} onAdd={(files, count) => void addCopies(files, count)} onChange={changeCopies} />}
           {saving ? <p className="hint">{saving}</p> : null}
           {bankSize > 0 && !vary ? <p className="hint">The bank keeps {mb(bankSize)} on this phone.</p> : null}
-          {/* His students get this batch, without his clips (batchShare.ts). */}
-          {!vary && !onEngine && bank ? <ShareBatch campaign={campaign} bank={bank} /> : null}
 
           {vary ? (
             <>
