@@ -3,6 +3,13 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Every clip of a batch video watched for lag, the whole way
+- His report (2026-11-29, after the fix below): "some are still a little laggy". His server and Ilyan's were both on
+  the fixed version (e9a4cd0) and no video made since reported a stutter - but that check only watched the first
+  1.5 seconds of the first clip. Now every clip of every batch video is watched the whole way: a clip whose frames
+  repeat (beyond what its own rate explains) is reported as `check`/`frames`, with its name, which clip of the video it
+  is, its size and its frame times - so the next laggy one says exactly where (`montageRender` `played`).
+
 ## Trimmed clips no longer judder in batch videos; an "=" before the Claude + X amount
 - His report (2026-11-29): clips he had trimmed before putting them in a batch had a horrible frame rate in its
   videos. The clips themselves are steady (30 a second), but their frame times are whole milliseconds - 33, 67,

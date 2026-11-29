@@ -603,6 +603,8 @@ export async function renderMontage(
     // When the first clip's frames came, in its own time and in the video's,
     // for its first second and a half: a start that froze or lagged says so.
     const opening: { own: number; at: number }[] = []
+    /** Each clip's frames as they came: its own time, and the video's from the clip's start. */
+    const played: { own: number; at: number }[][] = []
     /** Each clip's place, and whether it is drawn exactly as it is (`still`):
      *  a wide one shown whole, or an upright one with bands made into it -
      *  undecided (null) until a frame shows enough to tell. */
@@ -794,6 +796,10 @@ export async function renderMontage(
             : {}),
           onFrame: async (sample, timestamp) => {
             if (i === 0 && timestamp < OPENING) opening.push({ own: sample.timestamp, at: timestamp })
+            // Every clip's frames, the whole way (his report, 2026-11-29:
+            // "some are still a little laggy") - on the video's clock from
+            // where the clip starts.
+            if (timestamp >= start) (played[i] ??= []).push({ own: sample.timestamp, at: timestamp - start })
             // Every steady frame before this one starts shows the one before
             // it (the very first frame of the video: this one).
             const before = shown ?? { sample, clip: i }
@@ -823,6 +829,18 @@ export async function renderMontage(
     }
     const start = openingProblem(opening, await usualFrame(clips[0].video, clips[0].first))
     if (start) reportProblem({ kind: 'check', phase: 'start', message: `${files[0] instanceof File ? files[0].name : 'clip 1'}: ${start}` })
+    // Any clip whose frames came unevenly anywhere in it: which, and how.
+    for (const [i, frames] of played.entries()) {
+      if (!frames || frames.length < 3) continue
+      const uneven = openingProblem(frames, await usualFrame(clips[i].video, clips[i].first).catch(() => 1 / FPS))
+      if (uneven) {
+        reportProblem({
+          kind: 'check',
+          phase: 'frames',
+          message: `${files[i] instanceof File ? files[i].name : `clip ${i + 1}`} (clip ${i + 1} of ${clips.length}, ${clips[i].width}x${clips[i].height}): ${uneven.replace('of its first', 'of its')}`,
+        })
+      }
+    }
 
     await output.finalize()
     const blob = await sink.finish()
