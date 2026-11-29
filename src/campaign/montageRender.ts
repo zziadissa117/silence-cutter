@@ -31,7 +31,7 @@ import { contiguousAudio, forwardOnly } from '../media/forwardOnly'
 import { createOutputSink } from '../media/outputSink'
 import { MAX_RECOVERIES } from '../media/recovery'
 import { MAX_CHANNELS, SAFE_SAMPLE_RATE, isSilenceCutSupported } from '../media/silenceCut'
-import { openClip, usualFrame, writeWhole, type Clip } from './clipParts'
+import { eachSound, openClip, usualFrame, writeWhole, type Clip } from './clipParts'
 import { framingAt, planMotion, randomFrom, reactionZoom, zoomPlace } from './effects'
 import { ONLY_HOOK_ELSE } from './batch'
 import { CAPTION_LEAD, PHRASE_HOLD_SEC, captionAt, captionRanges, drawStyledCaption, type CaptionSize, type CaptionSpot, type CaptionStyle, type CaptionWord } from './captions'
@@ -40,7 +40,7 @@ import { headlineFontReady } from './headlineFont'
 import type { HeadlinePlace } from './look'
 import type { VideoLook } from './look'
 import { MusicBed, musicGain, trackLoudness } from './music'
-import { Limiter } from './voice'
+import { Limiter, measureLoudness } from './voice'
 import { TIKTOK_ZONES, drawHeadline, layoutHeadline, outputSize, type HeadlineLayout, type LogoLayout } from './overlay'
 import { makeSize, videoQuality } from './quality'
 import { cover } from './reaction'
@@ -339,6 +339,15 @@ export function montageSize(width: number, height: number, keepShape: boolean, m
   return keepShape ? outputSize(width, height, maxShort) : verticalSize(width, height, maxShort)
 }
 
+/** How loud his voice is in the clips that keep their sound - the first,
+ *  or every clip of a talking head - over the parts that play. */
+async function voiceLoudness(clips: readonly Clip[], parts: readonly { start: number; end: number }[], all: boolean): Promise<number> {
+  const talking = all ? clips.map((_, i) => i) : [0]
+  return measureLoudness(RATE, CHANNELS, async (visit) => {
+    for (const i of talking) if (clips[i] && parts[i]) await eachSound(clips[i], [parts[i]], RATE, CHANNELS, visit)
+  })
+}
+
 /** The linear gain that puts a track at MUSIC_LUFS, up or down. */
 export function soloMusicGain(trackLufs: number): number {
   if (!Number.isFinite(trackLufs)) return 0
@@ -498,9 +507,16 @@ export async function renderMontage(
         if (voice) {
           // Under his voice, as in a talking video, dipping while he talks -
           // quieter than in a talking video of his: he says what to do, and
-          // every word has to be heard (his ask, 2026-11-08).
-          const gain = musicGain(loudness, VOICE_LUFS, 'low')
-          if (gain > 0) bed = new MusicBed(channels, RATE, Math.round(musicLength * RATE), gain, VOICE_LUFS)
+          // every word has to be heard (his ask, 2026-11-08). Under his voice
+          // as loud as it really is in this video's clips: they are kept as
+          // they are, and a clip the Cutter cut and cleaned is far louder than
+          // one kept as filmed - against a voice taken to be -20, the music
+          // under the cut ones was nearly gone (his report, 2026-11-29: one
+          // talking head format's music "very, very low", the other's fine).
+          const heard = await voiceLoudness(clips, parts, voiceAll).catch(() => -Infinity)
+          const voiceLufs = Number.isFinite(heard) ? Math.min(-8, Math.max(-32, heard)) : VOICE_LUFS
+          const gain = musicGain(loudness, voiceLufs, 'low')
+          if (gain > 0) bed = new MusicBed(channels, RATE, Math.round(musicLength * RATE), gain, voiceLufs)
           else musicFailed = 'the track is silent'
         } else {
           const gain = soloMusicGain(loudness)

@@ -3,6 +3,16 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## A talking head batch's music under his voice as loud as it really is
+- His report (2026-11-29): in his GoDaddy Trader Z2 batch, talking head 2's music "very, very low", talking head 1's
+  fine. A talking batch video keeps his clips' own sound as it is, and set the song 14 LU under a voice taken to be
+  -20 LUFS, whatever it really was. Clips the Cutter cut and cleaned come out near -14: the music sat some 20 LU under
+  them and was nearly gone; clips kept as filmed are quieter, so the music under them sounded right.
+- Now his voice is measured in the clips that keep their sound in each video (the parts that play), and the song set
+  14 LU under that - as quiet against his voice as he asked for (2026-11-08), the same in every format
+  (`montageRender.voiceLoudness`). The dip while he talks follows the real voice too. Videos already made keep their
+  sound; the next ones get it.
+
 ## Every clip of a batch video watched for lag, the whole way
 - His report (2026-11-29, after the fix below): "some are still a little laggy". His server and Ilyan's were both on
   the fixed version (e9a4cd0) and no video made since reported a stutter - but that check only watched the first
