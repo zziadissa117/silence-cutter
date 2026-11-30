@@ -59,7 +59,9 @@ export const SOUND_DB = { start: -6, min: -30, max: 6 } as const
  *  to the video's end (his ask, 2026-11-16: "make sure text/headlines/
  *  overlays can drag to the end in the timeline editor") - the edit screen
  *  stops each at the end of the video. */
-export const PICTURE_SECONDS = { min: 0.5, max: 3600, step: 0.5 } as const
+// As short as a tenth of a second (his ask, 2026-11-30: "I can't do these
+// micro adjustments ... I cannot end it exactly where I want").
+export const PICTURE_SECONDS = { min: 0.1, max: 3600, step: 0.5 } as const
 /** A video plays to its end, up to this long. */
 export const VIDEO_SECONDS_MAX = 60
 /** A sound plays to its end, up to this long: a song under a whole video. */

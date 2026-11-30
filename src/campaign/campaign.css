@@ -2545,3 +2545,32 @@ textarea.lines-input { resize: none; line-height: 1.35; overflow: hidden; }
 .batch-accounts-new { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .batch-accounts .linkbtn { white-space: normal; text-align: left; }
 .batch-accounts { min-width: 0; }
+
+/* The edit screen, steadier and plainer to work in (his ask, 2026-11-30: "make
+   it more like TikTok ... the overlay around the image a little bit thicker"). */
+.tl-clip.on::after { inset: -3px 0; border-width: 3px; border-radius: 6px; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.5), 0 0 12px rgb(255 255 255 / 0.35); }
+.tl-handle { width: 22px; }
+.tl-handle.start { left: -22px; }
+.tl-handle.end { right: -22px; }
+.tl-handle svg { width: 12px; height: 18px; stroke-width: 2.8; }
+.tl-bar.on { outline: 3px solid #fff; outline-offset: 1px; box-shadow: 0 0 12px rgb(255 255 255 / 0.35); }
+.tl-bar-end { width: 14px; }
+.tl-bar-end.start { left: -14px; }
+.tl-bar-end.end { right: -14px; }
+.cuts-pic-preview.editing, .cuts-text-hold.editing {
+  outline: 3px solid #fff; outline-offset: 3px; box-shadow: 0 0 0 6px rgb(0 0 0 / 0.25), 0 0 16px rgb(255 255 255 / 0.35);
+}
+/* Where Split cuts: the playhead as a yellow cut line with scissors on top. */
+.cuts .cuts-playhead.split-here, .cuts.tiktok .cuts-playhead.split-here { background: #ffd60a; width: 3px; box-shadow: 0 0 6px rgb(255 214 10 / 0.8); }
+.split-mark {
+  position: absolute; top: -14px; left: 50%; transform: translateX(-50%); width: 24px; height: 24px; border-radius: 50%;
+  display: grid; place-items: center; background: #ffd60a; box-shadow: 0 1px 4px rgb(0 0 0 / 0.5); pointer-events: none;
+}
+.split-mark svg { width: 15px; height: 15px; fill: none; stroke: #000; stroke-width: 2.2; stroke-linecap: round; }
+.tl-tool.on[aria-label="Split"], .cuts.tiktok .tl-tool.on[aria-label="Split"] { background: #ffd60a; color: #000; }
+/* Exact timing of what he tapped. */
+.timing-row { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
+.timing-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.timing-label { flex: 1 1 110px; min-width: 0; font-variant-numeric: tabular-nums; font-weight: 600; }
+.timing-row .icon-btn { width: 40px; height: 40px; min-height: 0; font-size: 20px; padding: 0; }
+.timing-row > .btn { align-self: flex-start; }

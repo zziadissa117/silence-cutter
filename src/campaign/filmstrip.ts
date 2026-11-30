@@ -26,10 +26,34 @@ export function stepFor(duration: number): number {
   return Math.max(0.25, Math.ceil((duration / MOST) * 100) / 100)
 }
 
-/** The frame nearest raw moment `t`. */
+/** The frame nearest raw moment `t` - or, while it hasn't come, the
+ *  nearest one that has (a few tiles alike, never a grey hole). */
 export function frameAt(strip: Filmstrip, t: number): string | null {
-  const n = Math.min(strip.frames.length - 1, Math.max(0, Math.round(t / strip.step)))
-  return strip.frames[n] ?? null
+  const { frames } = strip
+  const n = Math.min(frames.length - 1, Math.max(0, Math.round(t / strip.step)))
+  if (frames[n]) return frames[n]
+  for (let d = 1; d < 16; d++) {
+    if (frames[n - d]) return frames[n - d]
+    if (frames[n + d]) return frames[n + d]
+  }
+  return null
+}
+
+/** The order the frames are read in: every 8th across the whole recording
+ *  first, then every 4th, 2nd and the rest - so wherever he scrolls, the bar
+ *  already has pictures there (his report, 2026-11-30: scrolled fast, it
+ *  stayed grey). Each pass in time order, as the decoder reads best. */
+export function readOrder(count: number): number[][] {
+  const seen = new Set<number>()
+  return [8, 4, 2, 1].map((stride) => {
+    const pass: number[] = []
+    for (let n = 0; n < count; n += stride) {
+      if (seen.has(n)) continue
+      seen.add(n)
+      pass.push(n)
+    }
+    return pass
+  })
 }
 
 export function useFilmstrip(file: Blob | null, duration: number): Filmstrip {
@@ -54,18 +78,22 @@ export function useFilmstrip(file: Blob | null, duration: number): Filmstrip {
       const ctx = out.getContext('2d')
       if (!ctx) return
       let got: (string | null)[] = Array.from({ length: count }, () => null)
-      let n = 0
-      for await (const wrapped of sink.canvasesAtTimestamps(times)) {
-        if (!alive) return
-        if (wrapped) {
-          ctx.drawImage(wrapped.canvas as CanvasImageSource, 0, 0)
-          got[n] = out.toDataURL('image/jpeg', 0.6)
-        }
-        n++
-        // A few at a time: each update draws the bar again.
-        if (n % 12 === 0 || n === count) {
-          setFrames(got)
-          got = [...got]
+      let done = 0
+      for (const pass of readOrder(count)) {
+        let i = 0
+        for await (const wrapped of sink.canvasesAtTimestamps(pass.map((n) => times[n]))) {
+          if (!alive) return
+          const n = pass[i++]
+          if (wrapped) {
+            ctx.drawImage(wrapped.canvas as CanvasImageSource, 0, 0)
+            got[n] = out.toDataURL('image/jpeg', 0.6)
+          }
+          done++
+          // A few at a time: each update draws the bar again.
+          if (done % 12 === 0 || i === pass.length) {
+            setFrames(got)
+            got = [...got]
+          }
         }
       }
     })()

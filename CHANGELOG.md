@@ -3,6 +3,22 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## The edit screen's timeline keeps up, and overlays end exactly where he wants
+- His report (2026-11-30): scrolled fast, the clip bar stayed grey under the moving picture; it felt slow. The frames
+  on the bar were laid out again only once he stopped for a moment, so a fast scroll ran past them. Now they follow
+  his finger half a screen at a time, with a wider margin (`CutsEditor` `scrollChunk`). The bar's pictures are read
+  spread over the whole recording first (every 8th, then 4th, 2nd, the rest - `filmstrip.readOrder`), and a tile
+  whose picture hasn't come yet shows the nearest one that has, never a grey hole (`frameAt`).
+- Split is plain to see: with a clip tapped and the playhead on it, the playhead is a yellow cut line with scissors,
+  and the Split button lights up yellow.
+- What he taps is outlined thicker: the clip (3 px white with a glow, wider arrows), a bar, and a picture or words
+  on the video (a solid white frame instead of the thin dashed one).
+- Overlays to the exact moment (his ask the same day: "I can't do these micro adjustments ... it has to be in these
+  big chunks"): a bar's length is kept to the hundredth of a second (was the tenth) and can be as short as a tenth
+  (was half a second); near the side of the screen the timeline now creeps along instead of racing 16 px a frame,
+  so the end he drags stays under his finger. And under what he tapped: **Starts / Ends** with the exact time, a
+  frame earlier or later (‹ ›), **Start here** / **End here** at the playhead, and **Whole video**.
+
 ## The account he added stays added; the page never moves sideways
 - His report (2026-11-29): GoDaddy traderzi2 still showed one account on the Batch tab and in Campaigns. It had been
   saved with two (traderzi2 and mikeylikes_ai) at 16:20 - and at 16:31 a Save from a phone holding the older list

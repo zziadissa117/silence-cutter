@@ -140,10 +140,16 @@ export function edgeScroll(strip: HTMLElement | null, onScrolled: () => void) {
     if (!strip || stopped || Number.isNaN(x)) return
     const box = strip.getBoundingClientRect()
     const zone = Math.min(64, box.width * 0.15)
-    const speed = x < box.left + zone ? -(box.left + zone - x) / zone : x > box.right - zone ? (x - (box.right - zone)) / zone : 0
+    // Only in the last few pixels of the screen, and slow near them: it
+    // raced 16 px a frame as soon as his thumb came near the side, and the
+    // end he was setting jumped past where he wanted (2026-11-30).
+    const zoneOf = Math.min(36, box.width * 0.08)
+    const speed = x < box.left + zoneOf ? -(box.left + zoneOf - x) / zoneOf : x > box.right - zoneOf ? (x - (box.right - zoneOf)) / zoneOf : 0
+    void zone
     if (speed === 0) return
     const before = strip.scrollLeft
-    strip.scrollLeft = before + Math.max(-1, Math.min(1, speed)) * 16
+    const eased = Math.sign(speed) * Math.min(1, speed * speed)
+    strip.scrollLeft = before + eased * 9
     if (strip.scrollLeft === before) return
     onScrolled()
     frame = requestAnimationFrame(tick)
@@ -886,6 +892,15 @@ export function CutsEditor({
 
   const edges = useMemo(() => words.flatMap((w) => [w.start, w.end]), [words])
   const film = useFilmstrip(file, duration)
+  // Which half screen of the timeline his finger is on (onScroll).
+  const scrolledChunk = useRef<number | null>(null)
+  const [scrollChunk, setScrollChunk] = useState<number | null>(null)
+  // Playing moves the playhead itself: from then on its place counts.
+  useEffect(() => {
+    if (!playing) return
+    scrolledChunk.current = null
+    setScrollChunk(null)
+  }, [playing])
   const inPart = partAt(keep, t)
   const total = keptLength(keep)
 
@@ -1002,6 +1017,14 @@ export function CutsEditor({
     if (playingRef.current) return
     const s = strip.current
     if (!s) return
+    // The frames and marks follow his finger at once, half a screen at a
+    // time - not only once he stops: scrolled fast, the bar was left grey
+    // under the moving picture (his report, 2026-11-30).
+    const at = Math.floor(Math.max(0, s.scrollLeft / pxRef.current) / Math.max(viewWidth / 2 / pxRef.current, 0.01))
+    if (at !== scrolledChunk.current) {
+      scrolledChunk.current = at
+      setScrollChunk(at)
+    }
     const k = keepRef.current
     let to = sourceAt(k, Math.max(0, s.scrollLeft / pxRef.current))
     // Past the last frame: on it.
@@ -1736,7 +1759,8 @@ export function CutsEditor({
         seconds = Math.min(longest, o.seconds - (out - out0))
       }
       const at = Math.round(sourceAt(k, out) * 100) / 100
-      const next = { ...o, at, seconds: Math.round(seconds * 10) / 10 }
+      // To the hundredth: where his finger stops, not the nearest tenth.
+      const next = { ...o, at, seconds: Math.round(seconds * 100) / 100 }
       setOverlays((list) => list.map((x) => (x.id === id ? next : x)).sort((a, b) => a.at - b.at))
     }
     const up = () => {
@@ -1819,9 +1843,11 @@ export function CutsEditor({
   // screen, so they are laid out again only as he moves on - not on every
   // scroll. In seconds of the video, as the timeline shows it.
   const chunk = Math.max(viewWidth / 2 / px, 0.01)
-  const around = Math.floor(outT / chunk)
-  const marksFrom = Math.max(0, (around - 2) * chunk)
-  const marksTo = Math.min(total, (around + 3) * chunk)
+  // Playing, the playhead's place; scrolled by hand, where his finger has
+  // taken it (which runs ahead of the time shown, set when he stops).
+  const around = playing || scrollChunk === null ? Math.floor(outT / chunk) : scrollChunk
+  const marksFrom = Math.max(0, (around - 3) * chunk)
+  const marksTo = Math.min(total, (around + 4) * chunk)
   // The rows: the headline, then each thing he put on, where it comes up.
   const bars: Bar[] = [
     ...(headlineLayout && headline
@@ -2157,7 +2183,20 @@ export function CutsEditor({
             </div>
           </div>
         </div>
-        <span className="cuts-playhead" aria-hidden />
+        {/* With a clip tapped and the playhead on it, the line is where Split
+            cuts: drawn as the cut, with scissors (his ask, 2026-11-30: "make
+            the split more visible"). */}
+        <span className={`cuts-playhead${clipTapped !== null && partAt(keep, t) === clipTapped ? ' split-here' : ''}`} aria-hidden>
+          {clipTapped !== null && partAt(keep, t) === clipTapped ? (
+            <span className="split-mark">
+              <svg viewBox="0 0 24 24">
+                <circle cx="6" cy="18" r="2.5" />
+                <circle cx="6" cy="6" r="2.5" />
+                <path d="M8 7.5 20 17M8 16.5 20 7" />
+              </svg>
+            </span>
+          ) : null}
+        </span>
       </div>
 
       {clipTapped !== null && speedOpen ? (
@@ -2216,7 +2255,9 @@ export function CutsEditor({
             <ToolButton label="Back" onClick={() => setSelected(null)} icon={<path d="M15 5l-7 7 7 7" />} />
             <ToolButton
               label="Split"
-              // At the playhead, which has to be on the clip he tapped.
+              // At the playhead, which has to be on the clip he tapped - lit
+              // up when it is, so the cut is plain to see.
+              active={partAt(keep, t) === clipTapped}
               disabled={partAt(keep, t) !== clipTapped}
               onClick={() => change(splitAt(keep, tRef.current))}
               icon={
@@ -2401,6 +2442,16 @@ export function CutsEditor({
               {isVideo(selectedPicture) ? ' Plays without its sound.' : ''}
             </p>
           )}
+          {/* Exact timing, without dragging (his ask, 2026-11-30: "I can't do
+              these micro adjustments"): from or to the playhead, the whole
+              video, and a frame at a time. */}
+          <TimingRow
+            o={selectedPicture}
+            keep={keep}
+            playhead={outT}
+            longest={longestFor(selectedPicture)}
+            onChange={(patch) => updatePicture(selectedPicture.id, patch)}
+          />
           <div className="actions-row">
             <button type="button" className="btn small danger" onClick={() => removePicture(selectedPicture.id)}>
               Delete {kindOf(selectedPicture).toLowerCase()}
@@ -2556,5 +2607,55 @@ export function CutsEditor({
         </div>
       ) : null}
     </section>
+  )
+}
+
+
+/** A frame of the video, for nudging an overlay's start or end. */
+const FRAME_SECONDS = 1 / 30
+
+/** An overlay's start and end set exactly: at the playhead, over the whole
+ *  video, or a frame earlier or later (TikTok's precision without dragging). */
+function TimingRow({
+  o,
+  keep,
+  playhead,
+  longest,
+  onChange,
+}: {
+  o: ManualPicture
+  keep: Range[]
+  playhead: number
+  longest: number
+  onChange: (patch: Partial<ManualPicture>) => void
+}) {
+  const total = keptLength(keep)
+  const start = outputTime(keep, o.at)
+  const end = Math.min(total, start + o.seconds)
+  const put = (from: number, to: number) => {
+    const a = Math.min(Math.max(0, from), Math.max(0, total - PICTURE_SECONDS.min))
+    const b = Math.min(total, Math.max(a + PICTURE_SECONDS.min, to))
+    onChange({ at: Math.round(sourceAt(keep, a) * 1000) / 1000, seconds: Math.round(Math.min(longest, b - a) * 1000) / 1000 })
+  }
+  return (
+    <div className="timing-row">
+      <div className="timing-line">
+        <span className="timing-label">Starts {formatPrecise(start)}</span>
+        <button type="button" className="btn small icon-btn" aria-label="Start a frame earlier" onClick={() => put(start - FRAME_SECONDS, end)}>‹</button>
+        <button type="button" className="btn small icon-btn" aria-label="Start a frame later" onClick={() => put(start + FRAME_SECONDS, end)}>›</button>
+        <button type="button" className="btn small" disabled={playhead >= end} onClick={() => put(playhead, end)}>Start here</button>
+      </div>
+      <div className="timing-line">
+        <span className="timing-label">Ends {formatPrecise(end)}</span>
+        <button type="button" className="btn small icon-btn" aria-label="End a frame earlier" onClick={() => put(start, end - FRAME_SECONDS)}>‹</button>
+        <button type="button" className="btn small icon-btn" aria-label="End a frame later" onClick={() => put(start, end + FRAME_SECONDS)}>›</button>
+        <button type="button" className="btn small" disabled={playhead <= start} onClick={() => put(start, playhead)}>End here</button>
+      </div>
+      {longest >= total ? (
+        <button type="button" className="btn small" onClick={() => put(0, total)}>
+          Whole video
+        </button>
+      ) : null}
+    </div>
   )
 }
