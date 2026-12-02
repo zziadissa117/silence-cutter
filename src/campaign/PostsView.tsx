@@ -734,7 +734,9 @@ function dayTitle(date: string | null): { name: string; date: string } {
  *  itself - it sat as "1 video going up" for days with no word of why and
  *  no way to stop it (Ilyan's Vugola video, 2026-12-02). */
 export function needsHim(item: Pick<Sending, 'entry' | 'now'>): boolean {
-  return Boolean(item.entry.stuck) || (!item.now && item.entry.tries >= 3 && Boolean(item.entry.error))
+  // No signal is not his to act on: it goes when there is (the line says so).
+  const error = item.entry.error ?? ''
+  return Boolean(item.entry.stuck) || (!item.now && item.entry.tries >= 3 && error !== '' && !/^No connection/i.test(error))
 }
 
 /** A video that can't go up until he does something - its copy gone from

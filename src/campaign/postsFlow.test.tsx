@@ -125,6 +125,15 @@ describe('the Posts screen', () => {
     expect([...onTheWay().querySelectorAll('button')].map((b) => b.textContent)).toEqual(expect.arrayContaining(['Try again', 'Stop sending']))
   })
 
+  it("a video the server keeps turning away is shown on its own with why, not hidden in the line (Ilyan, 2026-12-02)", async () => {
+    const { needsHim } = await import('./PostsView')
+    const failing = { entry: { error: 'The server could not take the video. Trying again.', tries: 3 }, now: false } as unknown as Sending
+    expect(needsHim(failing)).toBe(true)
+    expect(needsHim({ ...failing, now: true })).toBe(false)
+    expect(needsHim(outgoing[1])).toBe(false)
+    expect(needsHim(outgoing[2])).toBe(true)
+  })
+
   it('opens the line to show each one', async () => {
     await act(async () => (onTheWay().querySelector('button[aria-expanded="false"]') as HTMLButtonElement).click())
     expect(onTheWay().textContent).toContain('IMG_2.mp4')
