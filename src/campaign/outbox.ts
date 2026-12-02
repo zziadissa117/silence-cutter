@@ -15,6 +15,7 @@ import { PostingError, finishSend, listPosts, postAction, putPart, startSend, ty
 import { deleteSend, loadSendVideo, loadSends, saveSend, saveSendVideo, updateSend, type SendEntry } from './store'
 import { SERVER_MODE } from './serverFlag'
 import { within } from '../media/within'
+import { report } from '../report'
 
 const DIR = 'posting'
 /** A copy with no post to show for it any more is let go after this. */
@@ -247,6 +248,8 @@ async function pump(): Promise<void> {
           const tries = entry.tries + 1
           // Only what can't pass by itself is his to act on.
           await updateSend(entry.key, { error: said, tries, stuck: error instanceof PostingError && !error.later })
+          // Said once it keeps failing, so the reason can be seen from here.
+          if (tries === 3 || tries === 10) report({ kind: 'check', phase: 'send-failing', message: `${entry.campaign.name} · ${entry.meta.fileName} · try ${tries}: ${said}` })
           progress.delete(entry.key)
           // Tried again by itself: soon, then less often.
           const wait = [5, 15, 30, 60, 120, 300][Math.min(tries - 1, 5)] * 1000

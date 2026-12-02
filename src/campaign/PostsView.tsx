@@ -729,20 +729,31 @@ function dayTitle(date: string | null): { name: string; date: string } {
   return { name: dayLabel(date), date: '' }
 }
 
+/** A video to show him on its own: one that can't go up until he does
+ *  something, or one that has failed again and again while it is tried by
+ *  itself - it sat as "1 video going up" for days with no word of why and
+ *  no way to stop it (Ilyan's Vugola video, 2026-12-02). */
+export function needsHim(item: Pick<Sending, 'entry' | 'now'>): boolean {
+  return Boolean(item.entry.stuck) || (!item.now && item.entry.tries >= 3 && Boolean(item.entry.error))
+}
+
 /** A video that can't go up until he does something - its copy gone from
- *  the phone, signed out: what is wrong, and his two ways out. */
+ *  the phone, signed out - or that keeps failing: what is wrong, and his two
+ *  ways out. */
 function SendingRow({ item, onRemove }: { item: Sending; onRemove: () => void }) {
   const { entry } = item
+  const retrying = !entry.stuck
   return (
     <li className="post">
       <div className="post-head">
         <span className="dot bad" aria-hidden />
         <span className="post-title">{entry.campaign.name}</span>
-        <span className="post-when">Not sent</span>
+        <span className="post-when">{retrying ? `Tried ${entry.tries} times` : 'Not sent'}</span>
       </div>
       <div className="post-line bad">
         {entry.meta.fileName}: {entry.error}
       </div>
+      {retrying ? <div className="hint">Still tried again by itself - or stop it if you don't need it.</div> : null}
       <div className="post-actions">
         <button type="button" className="btn small" onClick={() => void retryStuck(entry.key)}>
           Try again
@@ -1158,11 +1169,13 @@ export function PostsView({
         <ul className="posts-list on-the-way">
           {/* What he has to act on, one by one; the rest is one line. */}
           {sendingNow
-            .filter((item) => item.entry.stuck)
+            .filter((item) => needsHim(item))
             .map((item) => (
               <SendingRow key={item.entry.key} item={item} onRemove={() => void forgetSend(item.entry.key)} />
             ))}
-          <OnTheWay sending={sendingNow.filter((item) => !item.entry.stuck)} working={working} />
+          {sendingNow.some((item) => !needsHim(item)) || working.length > 0 ? (
+            <OnTheWay sending={sendingNow.filter((item) => !needsHim(item))} working={working} />
+          ) : null}
         </ul>
       ) : null}
 

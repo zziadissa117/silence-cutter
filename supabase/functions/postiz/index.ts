@@ -143,6 +143,7 @@ import {
 } from './trial.ts'
 import { attachMove, summarise, type AttachMove } from './attach.ts'
 import { mergeAccounts } from './accountsMerge.ts'
+import { rangeStream } from './rangeStream.ts'
 import { createdAround, isCreatedAround, sentDate } from './created.ts'
 import { cleanMode, pickRecaption, recaptionMode } from './recaption.ts'
 import { batchLeftNote, batchRoom, cleanLimits, firstDayWithRoom, heldNote, releasable, split, usedOn, type Limits, type PostAccount } from './limits.ts'
@@ -2062,24 +2063,10 @@ async function serveVideo(req: Request, url: URL): Promise<Response> {
   }
   const status = range ? 206 : 200
   if (req.method === 'HEAD') return new Response(null, { status, headers })
-  let next = Math.floor(from / PART_BYTES)
-  const last = Math.floor(to / PART_BYTES)
-  const stream = new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      if (next > last) {
-        controller.close()
-        return
-      }
-      const { data: blob, error } = await db.storage.from(BUCKET).download(partPath(post, next))
-      if (error || !blob) {
-        controller.error(new Error(`part ${next} is missing`))
-        return
-      }
-      const start = next * PART_BYTES
-      const bytes = new Uint8Array(await blob.arrayBuffer())
-      controller.enqueue(bytes.subarray(Math.max(0, from - start), Math.min(bytes.length, to - start + 1)))
-      next++
-    },
+  // Each part's bytes passed straight through from storage (rangeStream.ts).
+  const stream = rangeStream(from, to, PART_BYTES, async (part, a, b) => {
+    const { data: signed } = await db.storage.from(BUCKET).createSignedUrl(partPath(post, part), 60)
+    return signed?.signedUrl ? await fetch(signed.signedUrl, { headers: { Range: `bytes=${a}-${b}` } }) : null
   })
   return new Response(stream, { status, headers })
 }

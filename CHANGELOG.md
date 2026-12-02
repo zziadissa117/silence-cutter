@@ -3,6 +3,19 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Ilyan's "1 video going up" for Vugola, and the server falling over with it
+- His report (2026-12-02): Posts said 1 video going up for Vugola, for days, and other things broke at the same
+  time. From the server's logs: the posting function ran out of memory ("Memory limit exceeded", 05:43) while his
+  Posts screen loaded several video previews at once - each one made the function read whole 8 MB pieces of the
+  video into memory - and every crash took the requests running beside it down with it (the 500s at 05:43-05:51,
+  his video's own send among them). His phone kept retrying the video and showed only "going up".
+- The server now passes a preview's bytes straight through from storage, only the bytes the player asks for,
+  never a whole piece in memory (`postiz/rangeStream.ts`, `serveVideo`).
+- A video that has failed 3 times now shows on its own on the Posts screen with what went wrong, **Try again** and
+  **Stop sending**, instead of hiding in "going up"; it is still tried again by itself. The phone reports it
+  (check `send-failing`) so the reason can be seen from here.
+- Needs deploying: run ./deploy-server.sh
+
 ## A slow zoom-in on him in reaction videos, his pick per format
 - His ask (2026-12-02): "for reaction videos ... some slow zoom-ins ... choose to have a slow zoom-in sometimes".
 - A reaction format's card, under its clips of him: **Slow zoom-in on you - Off / Sometimes / Every video**.
