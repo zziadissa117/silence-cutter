@@ -477,6 +477,8 @@ export async function makeMontage(
     windows?: boolean[]
     /** The first clip is a batch reaction: it always pushes in slowly. */
     reactionFirst?: boolean
+    /** His slow zoom-in on the reaction, for this video (BatchFormat.slowZoom). */
+    slowZoom?: boolean
     /** Where he put the hook's headline for the batch format (HookPlace.tsx). */
     headlinePlace?: HeadlinePlace | null
     /** A talking batch: the reaction keeps his voice (montageRender). */
@@ -526,6 +528,7 @@ export async function makeMontage(
       formula: extra.formula ?? null,
       windows: extra.windows,
       reactionFirst: extra.reactionFirst,
+      ...(extra.slowZoom !== undefined ? { slowZoom: extra.slowZoom } : {}),
       headlinePlace: extra.headlinePlace ?? null,
       voice: extra.voice,
       voiceAll: extra.voiceAll,

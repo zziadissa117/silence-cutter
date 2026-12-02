@@ -196,6 +196,7 @@ import { defaultEffects } from './defaultEffects'
 import { picturesHeard, type PictureChoice } from './skipPictures'
 import { talksIn } from './reaction'
 import { SettingsView } from './SettingsView'
+import { slowZoomFor } from './effects'
 import { SignIn } from './SignIn'
 import { dayWords, sortVideo } from './sort'
 import {
@@ -2356,6 +2357,12 @@ export function CampaignApp() {
               // product step plays the moment something happens in it - a
               // step with a single clip plays whole (stepPiece.playsWhole).
               reactionFirst: Boolean(next.montage.bank) && !trialLook,
+              // His slow zoom-in for this format: in every video, about every
+              // other one (decided by the video, the same each time), or never.
+              ...((): { slowZoom?: boolean } => {
+                const zoom = trialLook ? undefined : slowZoomFor(jobFormat?.slowZoom, next.id)
+                return zoom === undefined ? {} : { slowZoom: zoom }
+              })(),
               // Where he put the hook's headline for this format (HookPlace.tsx).
               headlinePlace: trialLook ? null : (jobFormat?.headlinePlace ?? null),
               brightness: trialLook?.brightness,

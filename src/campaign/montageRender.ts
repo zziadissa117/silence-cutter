@@ -32,7 +32,7 @@ import { createOutputSink } from '../media/outputSink'
 import { MAX_RECOVERIES } from '../media/recovery'
 import { MAX_CHANNELS, SAFE_SAMPLE_RATE, isSilenceCutSupported } from '../media/silenceCut'
 import { eachSound, openClip, usualFrame, writeWhole, type Clip } from './clipParts'
-import { framingAt, planMotion, randomFrom, reactionZoom, zoomPlace } from './effects'
+import { framingAt, planMotion, randomFrom, reactionZoom, slowZoom as slowZoomAt, zoomPlace } from './effects'
 import { ONLY_HOOK_ELSE } from './batch'
 import { CAPTION_LEAD, PHRASE_HOLD_SEC, captionAt, captionRanges, drawStyledCaption, type CaptionSize, type CaptionSpot, type CaptionStyle, type CaptionWord } from './captions'
 import { drawFormula, formulaPush, layoutFormula, type FormulaFit, type FormulaLayout } from './formulaOverlay'
@@ -202,6 +202,10 @@ export interface MontageRenderInput {
   /** The first clip is his reaction (a batch): it slowly pushes in for its
    *  whole length when the campaign's push-in is on (effects.reactionZoom). */
   reactionFirst?: boolean
+  /** His slow zoom-in on the reaction (BatchFormat.slowZoom): true - it
+   *  zooms in slowly and further, whatever the campaign's effects; false -
+   *  it stays still. Absent: the usual push with the campaign's push-in. */
+  slowZoom?: boolean
   /** Where he put the hook's headline for this batch format (HookPlace.tsx):
    *  drawn exactly there, not lowered. Only the hook's headline. */
   headlinePlace?: HeadlinePlace | null
@@ -418,7 +422,7 @@ export function liftMusic(channels: Float32Array[], gain: number, sampleRate: nu
 }
 
 export async function renderMontage(
-  { clips: files, look, headlineText, music, seed = '', formula = null, windows = [], reactionFirst = false, headlinePlace = null, titles = [], stepTexts = [], stepOverlays = [], voice = false, voiceAll = false, brightness = 0, keepLines = false, keepShape = false, shorterBy = 0, cutOut = null, beatDrop = null, rawFirst = false, joinTight, asGiven = [], mirrored = [], captions = null, speed = 1, reframe = null, tint = null }: MontageRenderInput,
+  { clips: files, look, headlineText, music, seed = '', formula = null, windows = [], reactionFirst = false, slowZoom, headlinePlace = null, titles = [], stepTexts = [], stepOverlays = [], voice = false, voiceAll = false, brightness = 0, keepLines = false, keepShape = false, shorterBy = 0, cutOut = null, beatDrop = null, rawFirst = false, joinTight, asGiven = [], mirrored = [], captions = null, speed = 1, reframe = null, tint = null }: MontageRenderInput,
   onProgress?: (fraction: number) => void,
 ): Promise<MontageRenderResult> {
   if (files.length === 0) throw new SilenceCutError('Add at least one clip.')
@@ -669,12 +673,18 @@ export async function renderMontage(
       // a campaign with no effects has none at all (his rule, 2026-11-03).
       const own = framingAt(motion, i, t - start, [])
       const pushes = look.effects.hookPush !== 'off'
+      // His own pick for the format wins (BatchFormat.slowZoom): a slow,
+      // clear zoom-in on him, or none at all.
       const framing =
-        i === 0 && formulaLayout && pushes
-          ? formulaPush(t - start, length)
-          : i === 0 && reactionFirst && pushes
-            ? { ...own, scale: Math.max(own.scale, reactionZoom(t - start, length)) }
-            : own
+        i === 0 && reactionFirst && slowZoom === true
+          ? { ...own, scale: Math.max(own.scale, slowZoomAt(t - start, length)) }
+          : i === 0 && reactionFirst && slowZoom === false
+            ? own
+            : i === 0 && formulaLayout && pushes
+              ? formulaPush(t - start, length)
+              : i === 0 && reactionFirst && pushes
+                ? { ...own, scale: Math.max(own.scale, reactionZoom(t - start, length)) }
+                : own
       // Mirrored: left and right swapped for this clip's picture only.
       const flip = Boolean(mirrored[i])
       if (flip) {

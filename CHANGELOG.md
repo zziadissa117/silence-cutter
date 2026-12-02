@@ -3,6 +3,16 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## A slow zoom-in on him in reaction videos, his pick per format
+- His ask (2026-12-02): "for reaction videos ... some slow zoom-ins ... choose to have a slow zoom-in sometimes".
+- A reaction format's card, under its clips of him: **Slow zoom-in on you - Off / Sometimes / Every video**.
+  Sometimes is about every other video (decided by the video itself, the same each time it is made); Every video is
+  all of them. The zoom goes steadily in over the whole reaction, further than the slight push-in before (18% against
+  8%), and comes whatever the campaign's effects say. Off keeps him still. Not touched yet: as before, the slight
+  push-in that comes with the campaign's push-in effect (`BatchFormat.slowZoom`, `effects.slowZoom`/`slowZoomFor`,
+  `montageRender` `slowZoom`).
+- Videos already made keep their look; the next ones follow the pick. The Cutter server makes them the same way.
+
 ## A new format copies another's steps, never its videos
 - His report (2026-12-02): a new format given "Same product as" another, then videos deleted in it - and they were
   gone from the main format too. It was put on the very same steps and clips. He wants the steps only: "the videos

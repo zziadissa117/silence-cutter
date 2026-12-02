@@ -2170,6 +2170,39 @@ export function BatchView({
    *  ask, 2026-11-14: a brand that doesn't want them repurposed): off unless
    *  he ticks it; then each goes in one video, and the format makes as many
    *  different videos as they allow. */
+  /** A reaction format's slow zoom-in on him (BatchFormat.slowZoom, his ask
+   *  2026-12-02): never, about every other video, or every video. */
+  const zoomBox = (formatId: string) => {
+    const format = formatList.find((x) => x.id === formatId)
+    if (!format) return null
+    const now = format.slowZoom ?? 'off'
+    const picks: { id: 'off' | 'some' | 'always'; label: string }[] = [
+      { id: 'off', label: 'Off' },
+      { id: 'some', label: 'Sometimes' },
+      { id: 'always', label: 'Every video' },
+    ]
+    return (
+      <div className="field zoom-pick">
+        <span className="label">Slow zoom-in on you</span>
+        <div className="seg full" role="radiogroup" aria-label="Slow zoom-in on you">
+          {picks.map((p) => (
+            <button key={p.id} type="button" role="radio" aria-checked={now === p.id} className={now === p.id ? 'active' : ''} onClick={() => changeFormat(formatId, { slowZoom: p.id })}>
+              {p.label}
+            </button>
+          ))}
+        </div>
+        <span className="hint">
+          {now === 'some'
+            ? 'About every other video slowly zooms in on you while you react.'
+            : now === 'always'
+              ? 'Every video slowly zooms in on you while you react.'
+              : format.slowZoom === undefined
+                ? 'Off - only the slight push-in that comes with the campaign\'s effects.'
+                : 'Off - you stay still while you react.'}
+        </span>
+      </div>
+    )
+  }
   const onceBox = (formatId: string, kind: 'reactions' | 'products') => {
     const format = formatList.find((x) => x.id === formatId)
     if (!format) return null
@@ -2243,6 +2276,7 @@ export function BatchView({
         <p className="hint warn-text">{songless.map((f) => f.name || formatLabel(f.kind)).join(', ')}: no song on - those videos will have no music.</p>
       ) : null}
       {formatId && (kind === 'reactions' || kind === 'products') && (role === undefined || (role === 'none' && kind === 'reactions')) ? onceBox(formatId, kind) : null}
+      {formatId && kind === 'reactions' && formatList.find((x) => x.id === formatId)?.kind === 'reaction' ? zoomBox(formatId) : null}
       {kind === 'music' && bank && songs.length > 0 ? (
         <label className="field">
           <span className="label">From the music bank</span>

@@ -179,6 +179,12 @@ export interface BatchFormat {
   /** Each of its product clips (or videos behind him) in one video only.
    *  With product steps, each step says it for itself (BatchStep.once). */
   productsOnce?: boolean
+  /** A reaction format's slow zoom-in on him (his ask, 2026-12-02: "slow
+   *  zoom-ins ... sometimes if I want to"): in about half its videos
+   *  ('some'), in every one ('always'), or never ('off') - whatever the
+   *  campaign's effects say. Absent: as before, the slight push-in that
+   *  comes with the campaign's push-in effect (effects.reactionZoom). */
+  slowZoom?: 'off' | 'some' | 'always'
   /** He shared it with everyone (batchShare.ts): the share's id, so sharing
    *  it again puts the new one in its place. */
   sharedAs?: string

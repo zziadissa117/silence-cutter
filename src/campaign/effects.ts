@@ -167,6 +167,25 @@ export function reactionZoom(t: number, seconds: number): number {
   return 1 + REACTION_ZOOM * easeInOut(seconds > 0 ? t / seconds : 1)
 }
 
+/** His slow zoom-in on a reaction (BatchFormat.slowZoom): further than the
+ *  usual push, still slow - steadily in over the whole clip. */
+export const SLOW_ZOOM = 0.18
+
+export function slowZoom(t: number, seconds: number): number {
+  return 1 + SLOW_ZOOM * easeInOut(seconds > 0 ? Math.min(1, t / seconds) : 1)
+}
+
+/** Whether video `seed` of a format with `mode` gets the slow zoom: about
+ *  every other one for 'some', always the same answer for the same video. */
+export function slowZoomFor(mode: 'off' | 'some' | 'always' | undefined, seed: string): boolean | undefined {
+  if (mode === undefined) return undefined
+  if (mode === 'off') return false
+  if (mode === 'always') return true
+  let h = 2166136261
+  for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619)
+  return (h >>> 0) % 2 === 0
+}
+
 /** Where to draw a frame of `width`×`height` so it is `framing.scale` times
  *  bigger and centred toward the face - and still covers the whole canvas. */
 export function placeFrame(framing: Framing, width: number, height: number): { x: number; y: number; width: number; height: number } {
