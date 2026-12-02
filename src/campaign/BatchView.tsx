@@ -163,6 +163,7 @@ import { MoneyRow, SplitLines } from './SplitLines'
 import { HookPlace } from './HookPlace'
 import { ShareFormatButton } from './ShareFormat'
 import { BatchAccounts } from './BatchAccounts'
+import { copySteps, separate, sharedWith } from './formatCopy'
 import type { SplitRole } from './splitScreen'
 import {
   carryOnEngineJob,
@@ -872,11 +873,43 @@ export function BatchView({
     )
     setOpenFormat(null)
   }
-  /** The product clips (or steps) of another format used in this one too. */
-  const shareProduct = (formatId: string, fromId: string) => {
-    if (!bank) return
-    const add = <T extends { formats?: string[] }>(x: T): T => (x.formats?.includes(fromId) && !x.formats.includes(formatId) ? { ...x, formats: [...x.formats, formatId] } : x)
-    keep({ ...bank, products: bank.products.map(add), ...(bank.steps ? { steps: bank.steps.map(add) } : {}) })
+  /** Steps copied on the phone (formatCopy.ts), then the bank as it is now
+   *  with them: a change he made while they were copied is kept. */
+  const copying = async (what: string, make: (b: BatchBank) => Promise<BatchBank>) => {
+    const start = bankRef.current
+    if (!start) return
+    setSaving(what)
+    try {
+      keep(await make(start))
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : String(error))
+    } finally {
+      setSaving(null)
+    }
+  }
+  /** Another format's product steps as this format's own - the steps only,
+   *  no videos: his own go in them, and a clip deleted here never leaves
+   *  the other format (his ask, 2026-12-02). */
+  const shareProduct = (formatId: string, fromId: string) => void copying('Copying the product steps…', (b) => copySteps(b, fromId, formatId))
+  /** A format still on another's steps (from before): its own steps now. */
+  const separateFormat = (formatId: string) => void copying('Giving it its own steps…', (b) => separate(b, formatId))
+  /** "Shares its steps with X": the button that gives it its own. */
+  const sharedRow = (f: BatchFormat) => {
+    if (!bank) return null
+    const shared = sharedWith(bank, f.id)
+    if (shared.steps + shared.products === 0) return null
+    const names = shared.others.map((id) => formatsOf(bank).find((x) => x.id === id)?.name ?? 'another format').join(', ')
+    return (
+      <div className="format-shared">
+        <span className="hint warn-text">
+          Its product {shared.steps > 0 ? 'steps and videos are' : 'videos are'} the same ones as {names}'s: a video deleted here is gone from {names} too.
+        </span>
+        <button type="button" className="btn small" disabled={saving !== null} onClick={() => separateFormat(f.id)}>
+          Give it its own steps
+        </button>
+        <span className="hint">The steps are copied without the videos - {names} keeps them - and you drop in new ones here.</span>
+      </div>
+    )
   }
 
   // The days the batch is still missing, up to AHEAD_DAYS ahead.
@@ -1540,10 +1573,10 @@ export function BatchView({
               </button>
             </div>
           ) : null}
-          {steps.length === 0 && others.length > 0 ? (
-            <select className="format-share" value="" aria-label="Use the product of another format" onChange={(e) => e.target.value && shareProduct(f.id, e.target.value)}>
-              <option value="">Same product as…</option>
-              {others.map((o) => (
+          {steps.length === 0 && others.some((o) => (bank?.steps ?? []).some((st) => st.formats?.includes(o.id))) ? (
+            <select className="format-share" value="" aria-label="Copy the product steps of another format" onChange={(e) => e.target.value && shareProduct(f.id, e.target.value)}>
+              <option value="">Copy the steps of…</option>
+              {others.filter((o) => (bank?.steps ?? []).some((st) => st.formats?.includes(o.id))).map((o) => (
                 <option key={o.id} value={o.id}>
                   {o.name}
                 </option>
@@ -1670,6 +1703,7 @@ export function BatchView({
           </div>
         </details>
 
+        {sharedRow(f)}
         {shareRow(f)}
         <div className="format-actions format-foot">
           <button type="button" className="btn small" onClick={() => changeFormat(f.id, { paused: !f.paused || undefined })}>
@@ -1756,6 +1790,7 @@ export function BatchView({
             <p className="hint">The song plays the whole way. Mark its beat drop under Music and the drop lands on the goal.</p>
           </div>
         </div>
+        {sharedRow(f)}
         {shareRow(f)}
         <div className="format-actions format-foot">
           <button type="button" className="btn small" onClick={() => changeFormat(f.id, { paused: !f.paused || undefined })}>
@@ -2082,10 +2117,10 @@ export function BatchView({
                       Product steps
                     </button>
                   ) : null}
-                  {others.length > 0 ? (
-                    <select className="format-share" value="" aria-label="Use the product of another format" onChange={(e) => e.target.value && shareProduct(f.id, e.target.value)}>
-                      <option value="">Same product as…</option>
-                      {others.map((o) => (
+                  {others.some((o) => (bank?.steps ?? []).some((st) => st.formats?.includes(o.id))) ? (
+                    <select className="format-share" value="" aria-label="Copy the product steps of another format" onChange={(e) => e.target.value && shareProduct(f.id, e.target.value)}>
+                      <option value="">Copy the steps of…</option>
+                      {others.filter((o) => (bank?.steps ?? []).some((st) => st.formats?.includes(o.id))).map((o) => (
                         <option key={o.id} value={o.id}>
                           {o.name}
                         </option>
@@ -2105,7 +2140,8 @@ export function BatchView({
               ) : null}
             </div>
 
-            {shareRow(f)}
+            {sharedRow(f)}
+        {shareRow(f)}
             <div className="format-actions format-foot">
               <button type="button" className="btn small" onClick={() => changeFormat(f.id, { paused: !f.paused || undefined })}>
                 {f.paused ? 'Start it again' : 'Pause'}

@@ -735,18 +735,24 @@ describe('one batch for the account, in formats', () => {
     expect((await savedBank()).steps?.[0].once).toBe(true)
   })
 
-  it('uses the product of another format with one pick', async () => {
-    storedBank = { ...bank, formats: [{ id: 'r', kind: 'reaction', name: 'Reaction' }, { id: 't', kind: 'talking', name: 'Talk' }], products: bank.products.map((p) => ({ ...p, formats: ['r'] })), reactions: bank.reactions.map((r) => ({ ...r, formats: ['r'] })) }
+  it("copies another format's product steps with one pick - the steps only, never its videos (his ask, 2026-12-02)", async () => {
+    const steps = [{ id: 's1', name: 'Open the app', formats: ['r'], files: [{ id: 'c1', name: 'IMG_1.mp4', type: 'video/mp4', size: 1, formats: ['r'] }], script: 'Open it' }]
+    storedBank = { ...bank, formats: [{ id: 'r', kind: 'talking', name: 'Main' }, { id: 't', kind: 'talking', name: 'Talk' }], steps, products: [], reactions: bank.reactions.map((r) => ({ ...r, formats: ['r'] })) }
     await show({})
     const talk = [...host.querySelectorAll('.format-head')][1] as HTMLButtonElement
     await act(async () => talk.click())
-    const pick = host.querySelector('select[aria-label="Use the product of another format"]') as HTMLSelectElement
+    const pick = host.querySelector('select[aria-label="Copy the product steps of another format"]') as HTMLSelectElement
     await act(async () => {
       pick.value = 'r'
       pick.dispatchEvent(new Event('change', { bubbles: true }))
     })
+    await act(async () => new Promise((r) => setTimeout(r, 0)))
     const saved = await savedBank()
-    expect(saved.products.every((p) => p.formats?.includes('t'))).toBe(true)
+    const own = saved.steps!.filter((st) => st.formats?.includes('t'))
+    expect(own).toHaveLength(1)
+    expect(own[0]).toMatchObject({ name: 'Open the app', script: 'Open it', files: [], formats: ['t'] })
+    // The main format keeps its step and its video.
+    expect(saved.steps!.find((st) => st.id === 's1')).toMatchObject({ formats: ['r'], files: steps[0].files })
   })
 
   it("a talking format's clips: every one listed in the order a video plays them, a tap opens it (his ask, 2026-11-15)", async () => {

@@ -3,6 +3,16 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## A new format copies another's steps, never its videos
+- His report (2026-12-02): a new format given "Same product as" another, then videos deleted in it - and they were
+  gone from the main format too. It was put on the very same steps and clips. He wants the steps only: "the videos
+  are going to be new ones I'm going to paste".
+- Now **Copy the steps of…** gives the new format its own copy of the other format's product steps - their names,
+  words, pictures (copied on the phone), caption scripts and rules - with no videos in them; he drops his own in.
+  The main format keeps its steps and videos as they are, whatever he deletes in the new one (`formatCopy.ts`).
+- A format already on another's steps (made before this) says so on its card, with **Give it its own steps**: the
+  same copy, without the videos; the other format keeps them.
+
 ## The edit screen's timeline keeps up, and overlays end exactly where he wants
 - His report (2026-11-30): scrolled fast, the clip bar stayed grey under the moving picture; it felt slow. The frames
   on the bar were laid out again only once he stopped for a moment, so a fast scroll ran past them. Now they follow
