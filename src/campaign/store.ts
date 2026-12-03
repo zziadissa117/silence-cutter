@@ -96,6 +96,9 @@ export interface StoredJob {
     music?: string
     /** No default effects on this video (its angle's own still apply). */
     noEffects?: boolean
+    /** No zooms on this video at all - the edit screen's Zooms switch (his ask,
+     *  2026-12-04: "sometimes we don't want any zooms"). */
+    noZooms?: boolean
     /** Picture ids left out of this video alone. */
     skipPictures?: string[]
     /** Its automatic pictures (the campaign's on their words, the picture

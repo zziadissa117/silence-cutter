@@ -3,6 +3,14 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Zooms on or off in the edit screen
+- His ask (2026-12-04): "in the timeline editor ... zooms, I can turn them on or off, because sometimes we don't want
+  any zooms".
+- The edit screen's toolbar has **Zooms on / Zooms off**, for that one video: off takes away every zoom - the punch
+  at the cuts, the push-in at the start, the punch on the brand's name - from its campaign's look and from Settings'
+  default effects; everything else (captions, headline, pictures, the logo's pop) stays. It is kept with the video
+  and used when it is made (`day.noZooms`, `effects.withoutZooms`, `CampaignApp.effectDefaults`).
+
 ## A teleprompter to test: a widget over the Camera app
 - His ask (2026-12-03): paste a script, "make a widget", and read it over the iPhone's own Camera app, scrolling at
   the right speed, very well divided. Step one, a test page: **/prompter.html** (no login).

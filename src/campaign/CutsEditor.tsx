@@ -615,6 +615,7 @@ export function CutsEditor({
   captionGrip,
   below,
   onCaptionsTool,
+  zooms,
   onState,
   control,
   headActions,
@@ -688,6 +689,9 @@ export function CutsEditor({
   /** The toolbar's Captions: opens the captions' sheet (CaptionSheet.tsx).
    *  Absent: it scrolls down to what is below. */
   onCaptionsTool?: () => void
+  /** The video's zooms on or off (his ask, 2026-12-04: "sometimes we don't
+   *  want any zooms"); absent where it has none to switch. */
+  zooms?: { on: boolean; onChange: (on: boolean) => void }
   /** Every change to the cuts and pictures, as it happens. */
   onState?: (keep: Range[], overlays: ManualPicture[], newFiles: Map<string, Blob>) => void
   control?: MutableRefObject<CutsControl | null>
@@ -2332,6 +2336,20 @@ export function CutsEditor({
                   <>
                     <rect x="3" y="5" width="18" height="14" rx="2" />
                     <path d="M7 12h4M13 12h4M7 15h10" />
+                  </>
+                }
+              />
+            ) : null}
+            {zooms ? (
+              <ToolButton
+                label={zooms.on ? 'Zooms on' : 'Zooms off'}
+                active={zooms.on}
+                onClick={() => zooms.onChange(!zooms.on)}
+                icon={
+                  <>
+                    <circle cx="10.5" cy="10.5" r="6" />
+                    <path d="M15 15l5 5" />
+                    {zooms.on ? <path d="M8 10.5h5M10.5 8v5" /> : <path d="M5 5l15 15" />}
                   </>
                 }
               />

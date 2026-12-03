@@ -28,6 +28,12 @@ export interface AngleEffects {
 
 export const NO_EFFECTS: AngleEffects = { cutPunch: 'off', hookPush: 'off', brandHit: 'off', logoPop: false }
 
+/** The effects with every zoom off - the punch at cuts, the push-in, the
+ *  punch on the brand - and the rest (the logo's pop) as they were. */
+export function withoutZooms(effects: AngleEffects): AngleEffects {
+  return { ...effects, cutPunch: 'off', hookPush: 'off', brandHit: 'off' }
+}
+
 /** Where zooms head: the middle of the frame, a little above centre - where
  *  he says his face usually is. */
 export const FACE = { x: 0.5, y: 0.4 } as const

@@ -196,7 +196,7 @@ import { defaultEffects } from './defaultEffects'
 import { picturesHeard, type PictureChoice } from './skipPictures'
 import { talksIn } from './reaction'
 import { SettingsView } from './SettingsView'
-import { slowZoomFor } from './effects'
+import { slowZoomFor, withoutZooms, type AngleEffects } from './effects'
 import { SignIn } from './SignIn'
 import { dayWords, sortVideo } from './sort'
 import {
@@ -498,6 +498,13 @@ export function CampaignApp() {
         return video ? videoFile(video) : null
       },
     }
+  }
+
+  /** Settings' default effects for a video: none when it was set to none,
+   *  and without their zooms when its Zooms switch is off. */
+  const effectDefaults = (job: Job): AngleEffects | null => {
+    if (job.day?.noEffects) return null
+    return job.day?.noZooms ? withoutZooms(defaultEffects()) : defaultEffects()
   }
 
   /** A reaction with no song - none picked, none on its angle - still gets
@@ -835,7 +842,7 @@ export function CampaignApp() {
       })()),
       ...(job.day?.noSpeech ? { musicOnly: true } : {}),
       clips,
-      defaults: job.day?.noEffects ? null : defaultEffects(),
+      defaults: effectDefaults(job),
       skipPictures: skipOf(job),
       bankIds: bankRef.current.map((b) => b.id),
       captionPosition: job.day?.captionPosition ?? defaultCaptionPosition(),
@@ -2111,11 +2118,13 @@ export function CampaignApp() {
         const trialLook = next.montage?.bank?.trial
         // The timeline editor, raw: only what he put on it by hand - none of
         // the campaign's look (rawEdit.ts).
-        const jobAngle = next.raw
+        let jobAngle = next.raw
           ? { ...blankAngle(ownAngle.id, ownAngle.name), general: ownAngle.general }
           : trialLook
             ? trialAngle(ownAngle, trialLook)
             : withHeadlineStyle(ownAngle, next.day?.headlineStyle ?? batchStyle)
+        // Zooms off for this video (the edit screen's Zooms switch).
+        if (next.day?.noZooms) jobAngle = { ...jobAngle, effects: withoutZooms(jobAngle.effects) }
         // A talking head with "Use edits in hooks" off: its hook plays as he
         // filmed it - nothing over it, no music under it; the music and the
         // headline start with the first product step (his ask, 2026-11-14).
@@ -2357,7 +2366,7 @@ export function CampaignApp() {
               // Settings' default effects: "if a campaign says no effects,
               // then there's not going to be any effects" (his rule,
               // 2026-11-03). Other clips videos keep Settings' defaults.
-              defaults: next.montage.bank || next.day?.noEffects ? null : defaultEffects(),
+              defaults: next.montage.bank ? null : effectDefaults(next),
               formula,
               // A batch: the reaction always zooms in slowly, and each
               // product step plays the moment something happens in it - a
@@ -2442,7 +2451,7 @@ export function CampaignApp() {
               await musicFor(next),
               {
                 seed: next.id,
-                defaults: next.day?.noEffects ? null : defaultEffects(),
+                defaults: effectDefaults(next),
                 captionPosition: next.day?.captionPosition ?? defaultCaptionPosition(),
                 captionSize: next.day?.captionSize ?? defaultCaptionSize(),
                 captionStyle: next.day?.captionStyle ?? defaultCaptionStyle(),
@@ -2471,7 +2480,7 @@ export function CampaignApp() {
               voiceRef.current,
               await musicFor(next),
               await clipsFor(next),
-              next.day?.noEffects ? null : defaultEffects(),
+              effectDefaults(next),
               skipOf(next),
               next.day?.captionPosition ?? defaultCaptionPosition(),
               next.noCut === true,
@@ -2505,7 +2514,7 @@ export function CampaignApp() {
               voiceRef.current,
               await clipsFor(next),
               next.noCut === true,
-              next.day?.noEffects ? null : defaultEffects(),
+              effectDefaults(next),
             ),
           )
         }
@@ -4671,7 +4680,7 @@ export function CampaignApp() {
     if (!plan || !campaign || !angle) return undefined
     // Only the logo: the pictures that come up by themselves are on the
     // edit screen's timeline as his own (editorOverlays).
-    const look = videoLook(campaign, angle, bankRef.current, job.day?.noEffects ? null : defaultEffects(), allPictureIds(angle))
+    const look = videoLook(campaign, angle, bankRef.current, effectDefaults(job), allPictureIds(angle))
     const at = wordMoments(plan, look)
     const items: PictureReview['items'] = [
       ...look.pictures.map((picture, i) => ({ key: `p:${picture.id}`, image: picture.image, at: at.pictures[i] ?? [], seconds: picture.seconds, place: picture })),
@@ -5212,6 +5221,16 @@ export function CampaignApp() {
           videoBank: videoBankChoices,
           loadVideo: bankVideoFile,
           headline: headlineEditFor(reviewJob),
+          // Zooms on or off for this one video; made again with Done.
+          zooms: {
+            on: !reviewJob.day?.noZooms,
+            onChange: (on) => {
+              const day = reviewJob.day ? { ...reviewJob.day, noZooms: on ? undefined : true } : undefined
+              if (!day) return
+              setJobs((js) => js.map((j) => (j.id === reviewJob.id ? { ...j, day } : j)))
+              void recordDay(reviewJob.id, day, { campaignId: reviewJob.campaignId, angleId: reviewJob.angleId, headlineText: reviewJob.headlineText })
+            },
+          },
         }}
         shown={review.shown.map((i) => review.all[i])}
         onKeep={(keep, before) => followCuts(reviewJob.id, keep, before)}
