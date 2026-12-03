@@ -3,8 +3,8 @@
 // come up in it (each to keep or leave out) - and, when it has a headline,
 // whether the hook (the first seconds, while the headline is up) gets
 // captions too. He sets them here, then goes on to the edit screen.
-// They used to sit in each video's row as well; there they were one more
-// thing to scroll past on every video.
+// The same fields are in the video's row, opened (his ask, 2026-12-04): set
+// there, Edit skips this screen and goes straight to the captions.
 //
 // Everything starts as it would be made - the angle's headline, look and
 // music - so with nothing to change it is one tap on. Checking several
@@ -17,6 +17,7 @@ import { ChevronLeft } from './icons'
 import type { Job } from './jobs'
 import { PictureToggles, VideoFields } from './JobRow'
 import type { Campaign, HeadlineStyle } from './look'
+import { firstLineHeadline } from './sort'
 import type { PictureChoice } from './skipPictures'
 
 const LAST_KEY = 'campaign.hookCaptions'
@@ -87,10 +88,10 @@ export function CheckQuestions({
       <button type="button" className="back" onClick={onCancel}>
         <ChevronLeft /> Videos
       </button>
-      <h2>{videos.length === 1 ? videos[0].name : `${videos.length} videos`}</h2>
+      <h2>{videos.length === 1 ? titleOf(videos[0]) : `${videos.length} videos`}</h2>
       {videos.map((job) => (
         <div key={job.id} className="group check-video">
-          {videos.length > 1 ? <div className="group-title">{job.name}</div> : null}
+          {videos.length > 1 ? <div className="group-title">{titleOf(job)}</div> : null}
           <VideoFields
             job={job}
             campaigns={campaigns}
@@ -128,4 +129,11 @@ export function CheckQuestions({
       </button>
     </section>
   )
+}
+
+/** A video by what he says in it, never by its file name (IMG_1256.mov) -
+ *  like its row in the list. */
+function titleOf(job: Job): string {
+  const plan = job.day?.plan
+  return (plan && !job.day?.noSpeech ? firstLineHeadline(plan.spoken ?? plan.words) : '') || job.name
 }

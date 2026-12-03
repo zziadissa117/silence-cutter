@@ -1,15 +1,16 @@
 // One video in the list: a dot for its state, its name, one line saying
 // where it is, and the one thing to do next - approve it, send it, try it
 // again. The rest (what it heard, what is joined on) opens on a tap, and
-// opens by itself when it needs him. Where it goes, its headline and music,
-// and the pictures it shows are asked on its Captions screen
-// (CheckQuestions) - in the row only for a video that has none.
+// opens by itself when it needs him. Opened, a video waiting for him is a
+// quick set-up: where it goes, its headline and look, music, pictures - also
+// asked on its Captions screen (CheckQuestions), which Edit skips once he
+// set it up here.
 //
 // Rows never move: the list stays in the order the videos were added, so
 // approving one does not slide the next under his thumb.
 
 import { LinesInput } from './LinesInput'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 import { keptLength } from './cuts'
 import { ChevronDown, CloseIcon } from './icons'
@@ -65,9 +66,6 @@ export function JobRow({
   sendTo,
   postingNote,
   onPickAccounts,
-  clips,
-  joinWith,
-  onJoin,
   suggestJoin,
   parts,
   behind = null,
@@ -112,11 +110,6 @@ export function JobRow({
   postingNote?: string
   /** Opens the campaign's posting set-up, where accounts are picked. */
   onPickAccounts?: () => void
-  /** What is joined onto a sorted video - its Add list. */
-  clips?: ReactNode
-  /** Other recordings this one can be joined with - it goes first. */
-  joinWith?: { id: string; label: string }[]
-  onJoin?: (otherId: string) => void
   /** A recording filmed right after this one, offered to be joined. */
   suggestJoin?: { name: string; onJoin: () => void; onDismiss: () => void }
   /** A joined video's recordings, and taking it apart again. */
@@ -307,9 +300,6 @@ export function JobRow({
               onMusic={onMusic}
               pictures={pictures}
               onSkipPicture={onSkipPicture}
-              clips={clips}
-              joinWith={joinWith}
-              onJoin={onJoin}
               parts={parts}
               onReaction={onReaction}
             />
@@ -420,7 +410,6 @@ export function JobRow({
             </>
           ) : null}
 
-          {title !== job.name ? <div className="hint">{job.name}</div> : null}
           {job.status === 'failed' || job.status === 'held' ? <div className="error">{job.error}</div> : null}
 
           {job.status === 'queued' || job.status === 'sorted' || job.status === 'held' || job.status === 'failed' || job.status === 'approved' ? (
@@ -505,9 +494,6 @@ function SortedDetails({
   onMusic,
   pictures,
   onSkipPicture,
-  clips,
-  joinWith,
-  onJoin,
   parts,
   onReaction,
 }: {
@@ -525,34 +511,28 @@ function SortedDetails({
   onMusic: (choice: string) => void
   pictures: PictureChoice[]
   onSkipPicture: (pictureId: string, skip: boolean) => void
-  clips?: ReactNode
-  joinWith?: { id: string; label: string }[]
-  onJoin?: (otherId: string) => void
   parts?: { names: string[]; onSplit: () => void }
 }) {
   const plan = job.day?.plan
   const kept = job.day?.keep ?? plan?.keep ?? []
-  const heard = (job.day?.plan?.words ?? []).map((w) => w.text.trim()).join(' ')
   // Sounds the cutter took out that could have been quiet words, or left that are long and wordless.
   const toCheck = (plan?.checks ?? []).filter((c) => c.kind !== 'noise').length
+  // Opened, the row is a quick set-up before Edit or Auto approve (his ask,
+  // 2026-12-04): where it goes, its headline and look, its music and its
+  // pictures - nothing else (no joining, no videos before/after, no file name).
   return (
     <>
-      {/* A reaction: what the model made up over the sound is not shown. */}
-      <div className="quote">{heard && !job.day?.noSpeech ? `"${heard.length > 160 ? `${heard.slice(0, 160)}…` : heard}"` : 'No words heard.'}</div>
-      {asked ? null : (
-        <VideoFields
-          job={job}
-          campaigns={campaigns}
-          onChoose={onChoose}
-          onHeadline={onHeadline}
-          onHeadlineDone={onHeadlineDone}
-          onHeadlineStyle={onHeadlineStyle}
-          onMusic={onMusic}
-        />
-      )}
+      <VideoFields
+        job={job}
+        campaigns={campaigns}
+        onChoose={onChoose}
+        onHeadline={onHeadline}
+        onHeadlineDone={onHeadlineDone}
+        onHeadlineStyle={onHeadlineStyle}
+        onMusic={onMusic}
+      />
       {job.day?.noSpeech && onReaction ? <ReactionFields job={job} onReaction={onReaction} /> : null}
-      {asked ? null : <PictureToggles pictures={pictures} skipped={job.day?.skipPictures} onSkip={onSkipPicture} />}
-      {clips}
+      <PictureToggles pictures={pictures} skipped={job.day?.skipPictures} onSkip={onSkipPicture} sayNone />
       {parts ? (
         <div className="cuts-row">
           <span className="facts">Joined from {parts.names.join(' + ')}</span>
@@ -560,21 +540,6 @@ function SortedDetails({
             Split apart
           </button>
         </div>
-      ) : null}
-      {joinWith && joinWith.length > 0 && onJoin ? (
-        <label className="field">
-          <span className="label">Join with another recording</span>
-          <select value="" onChange={(e) => e.target.value && onJoin(e.target.value)}>
-            <option value="" disabled>
-              It goes after this one…
-            </option>
-            {joinWith.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-        </label>
       ) : null}
       {onCuts ? (
         <div className="cuts-row">

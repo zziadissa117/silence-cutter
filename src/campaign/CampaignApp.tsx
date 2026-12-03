@@ -426,12 +426,6 @@ function withParts(ids: string[], jobs: Job[]): Set<string> {
   return out
 }
 
-/** The first few words heard in a recording, to tell recordings apart. */
-function firstWords(job: Job): string {
-  const words = (job.day?.plan?.words ?? []).map((w) => w.text.trim()).filter(Boolean)
-  return words.length > 0 ? `${words.slice(0, 6).join(' ')}${words.length > 6 ? '…' : ''}` : 'no words heard'
-}
-
 /** How long Make now waits for its videos to be queued before it lets go. */
 const RUSH_WAIT_MS = 2 * 60_000
 
@@ -3416,6 +3410,11 @@ export function CampaignApp() {
     if (failed > 0) parts.push(`${failed} failed`)
     return parts.join(' · ')
   }, [finished, jobs, listed])
+  // Videos he set up in their row (where it goes, headline, music,
+  // pictures): Edit goes straight to the captions, not the questions he
+  // already answered there (his ask, 2026-12-04).
+  const [setUp, setSetUp] = useState<ReadonlySet<string>>(() => new Set())
+  const markSetUp = (id: string) => setSetUp((s) => (s.has(id) ? s : new Set(s).add(id)))
   // Only the videos that need him are rows (his pick, 2026-12-03); the
   // ones being made or done fold into one quiet line he can open.
   const [seeAll, setSeeAll] = useState(false)
@@ -4394,19 +4393,25 @@ export function CampaignApp() {
                 campaigns={campaigns ?? []}
                 onApprove={() => approve([job.id])}
                 behind={job.status === 'queued' ? behindLine : null}
-                onCheck={captionsOn || !talkingIn(job) ? () => startCheck([job.id]) : undefined}
-                onCuts={talkingIn(job) && !captionsOn ? () => setCutting({ id: job.id }) : undefined}
-                onMusic={(choice) => setMusic(job.id, choice)}
-                onHeadlineStyle={(style) => setHeadlineStyle(job.id, style)}
-                pictures={picturesFor(job)}
-                onSkipPicture={(pictureId, skip) => setSkipPicture(job.id, pictureId, skip)}
-                clips={clipsField(job)}
-                joinWith={
-                  joinable(job)
-                    ? listed.filter((o) => o.id !== job.id && joinable(o)).map((o) => ({ id: o.id, label: `${o.name} · "${firstWords(o)}"` }))
+                onCheck={
+                  captionsOn || !talkingIn(job)
+                    ? () => (setUp.has(job.id) && job.day?.plan ? setReviewing([job.id]) : startCheck([job.id]))
                     : undefined
                 }
-                onJoin={(otherId) => joinVideos(job.id, otherId)}
+                onCuts={talkingIn(job) && !captionsOn ? () => setCutting({ id: job.id }) : undefined}
+                onMusic={(choice) => {
+                  markSetUp(job.id)
+                  setMusic(job.id, choice)
+                }}
+                onHeadlineStyle={(style) => {
+                  markSetUp(job.id)
+                  setHeadlineStyle(job.id, style)
+                }}
+                pictures={picturesFor(job)}
+                onSkipPicture={(pictureId, skip) => {
+                  markSetUp(job.id)
+                  setSkipPicture(job.id, pictureId, skip)
+                }}
                 suggestJoin={
                   joinPairs.has(job.id)
                     ? {
@@ -4421,8 +4426,14 @@ export function CampaignApp() {
                     ? { names: job.day.parts.map((id) => jobs.find((j) => j.id === id)?.name ?? ''), onSplit: () => splitVideo(job.id) }
                     : undefined
                 }
-                onChoose={(campaignId, angleId) => chooseFor(job.id, campaignId, angleId)}
-                onHeadline={(text) => setHeadline(job.id, text)}
+                onChoose={(campaignId, angleId) => {
+                  markSetUp(job.id)
+                  chooseFor(job.id, campaignId, angleId)
+                }}
+                onHeadline={(text) => {
+                  markSetUp(job.id)
+                  setHeadline(job.id, text)
+                }}
                 onHeadlineDone={() => saveHeadline(job.id)}
                 onRetry={() => startHeld(job.id)}
                 onRemove={() => removeJob(job.id)}

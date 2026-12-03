@@ -172,15 +172,18 @@ async function row(onCheck?: () => void, onCuts?: () => void, onApprove: () => v
 }
 
 describe("a video's row", () => {
-  it('leaves where it goes, the headline, music, effects and Edit cuts to its Captions screen', async () => {
+  it('opened, is a quick set-up: where it goes, headline, music, pictures - no joining, no file name', async () => {
     await row(() => {}, () => {})
     expect(button('Edit')).toBeDefined()
-    expect(host.textContent).not.toContain('Goes to')
-    expect(host.textContent).not.toContain('Music')
+    expect(host.textContent).toContain('Goes to')
+    expect(host.textContent).toContain('Headline')
+    expect(host.textContent).toContain('Music')
+    expect(host.textContent).toContain('No pictures come up')
     expect(host.textContent).not.toContain('Effects')
+    expect(host.textContent).not.toContain('Join with another recording')
+    expect(host.textContent).not.toContain('.mov')
     expect(button('Edit cuts')).toBeUndefined()
     expect(button('Check cuts')).toBeUndefined()
-    expect(host.textContent).toContain('"hi"')
   })
 
   it('keeps them for a video with no Captions screen, but never Effects', async () => {

@@ -3,6 +3,15 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## A video's row: a quick set-up, and Edit knows if he used it
+- His ask (2026-12-04): the opened row was "slop" - joining, videos before/after, the heard words, the file name.
+  Now, opened, a video waiting for him shows only **Goes to**, **Headline** with White box / Outline / Snapchat,
+  **Music** and **Pictures in this video** (a reaction keeps its clip words; a joined video keeps Split apart).
+- Touch any of them there and **Edit** goes straight to the captions page; touch nothing and Edit opens the usual
+  questions screen first (campaign, music, pictures). `CampaignApp` `setUp`/`markSetUp`, `JobRow` `SortedDetails`.
+- No file names (IMG_1256.mov) on the row or the questions screen: a video is called by its first line
+  (`CheckQuestions.titleOf`). Join clips (Videos -> More ways) and the "filmed right before - Join them" hint stay.
+
 ## Teleprompter test: the widget opens on the tap
 - His test (2026-12-04): Start widget only played the video - "The request is not triggered by user
   activation". The page waited for the video to start before asking for the floating window, and Safari forgets
