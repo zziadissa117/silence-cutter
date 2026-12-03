@@ -1030,3 +1030,15 @@ after `retireOld` rejects the old post (unschedules in Postiz) - unless it alrea
 posted, in which case a notice says the edit goes out as a new post. No server
 change: reuses the `reject` action. Not yet covered: reaction/montage/batch videos,
 and excluding a single bank picture from one video.
+
+## Two of you (batch format `twin`)
+
+Two takes from a locked tripod - him on the left, then him on the right - made into one conversation.
+Dropped takes are read once (`twinDrop.readTake`: side by face position, words via `talkCaptions.talkWords`
+kept on `BankFile.captions`, script match + `captionScript.fitToScript`, `filmedAt`, a tiny room picture,
+`autoSync` lag) and paired (`twin.pairTakes`, kept on `BatchFormat.pairs`). `formatBank` gives the paired
+left takes as the format's clips (once each) and `videoOf` adds `twin.right`. `twinRender` builds the
+conversation (`twin.pairTurns` + `twin.conversation`: per-shot source spans for each side), composites the
+halves at `seamColumn` with a soft join and brightness match, mixes only the talking side's voice under the
+song, and draws captions (phrases per turn), headline, his texts and overlays. The Cutter server makes them
+like any batch video (the right takes travel in `bank.reactions`).

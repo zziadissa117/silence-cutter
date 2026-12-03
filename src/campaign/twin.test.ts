@@ -40,7 +40,7 @@ describe('two of you: his turns', () => {
     const turn = { start: 0, end: 4, words: [...line(0, 'a b'), ...line(0.9, 'c'), ...line(3, 'd')] }
     const pieces = piecesOf(turn, 10)
     expect(pieces).toHaveLength(2)
-    expect(pieces[0].from).toBeCloseTo(0 - 0.12 < 0 ? 0 : -0.12)
+    expect(pieces[0].from).toBe(0)
   })
 })
 
@@ -103,8 +103,8 @@ describe('two of you: the picture', () => {
   it('joins the halves where the backgrounds match', () => {
     const w = 100
     const h = 10
-    const a = new Array(w * h).fill(100)
-    const b = new Array(w * h).fill(100)
+    const a = Array.from({ length: w * h }, () => 100)
+    const b = Array.from({ length: w * h }, () => 100)
     // Him on the left in one, on the right in the other; the wall between matches.
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < 45; x++) a[y * w + x] = 30

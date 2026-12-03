@@ -3,6 +3,28 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Two of you: a batch format of him talking to himself
+- His ask (2026-12-04): his "two of me" videos - tripod locked, one take standing on the left, one on the right,
+  each pausing and reacting while the other talks, overlaid by hand - made by the batch, 60 for December.
+- Batch tab -> + Add a format -> **Two of you**. One button, **Drop all your takes**: each take is read once - the
+  side he is on (his face across the frame, MediaPipe face landmarker), his words (heard once, kept on the clip so
+  his Cutter server has them), which of his pasted scripts it is (captions take its spelling), when it was filmed,
+  a tiny picture of the room, and its sync when saved from an app (autoSync). Each left take is paired with the
+  right take filmed after it, same script and room; the card lists the pairs ("N pairs -> N videos") and any take
+  left alone with why (and a tap to say it is the other side).
+- Each video is one pair, each take used once, the left talking first. His turns in each take are found at his long
+  pauses, fitted to how long the other side talks in them; the conversation goes left, right, left... with no dead
+  air: each side plays its own take, the side about to talk leading straight into its turn, the side that just
+  talked playing on (slower when its quiet stretch is short). The two halves join softly where the backgrounds
+  match best, the right take's brightness brought to the left's; only the side talking is heard, the song under
+  it; captions (phrases never across the two of him), the headline, his own words and pictures over it.
+- `twin.ts` (turns, `conversation`, `seamColumn`, `pairTakes`), `twinRender.ts`, `pipeline.makeTwin`, `twinDrop.ts`,
+  `batch.ts` kind `twin` (`BatchFormat.scripts/pairs/texts/overlays`, `BankFile.role` left/right, `filmedAt`,
+  `script`, `look`, `pictureLag`, `formatBank` twin branch), `batchRun.videoOf` `twin.right`, `CampaignApp` render
+  branch, `BatchView.twinBody`. Shared formats share its scripts and texts, never his takes.
+- Rendered here in Chrome for Testing (his Cutter server's browser) on stand-in takes: 40 s from two 30 s takes,
+  sides alternating, join and captions right. Not yet on a real left/right pair of his, nor on an iPhone.
+
 ## Captions no longer go French on English with a French accent
 - His report (2026-12-04): Ilyan's captions sometimes came out in French. His reports showed the language check
   calling 5 English clips French while only half sure (French 0.46-0.63), then Whisper writing his English out

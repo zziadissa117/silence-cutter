@@ -171,12 +171,12 @@ export function loudness(mono: Float32Array, rate: number, start: number): Serie
   return { t: v.map((_, i) => start + (i + 0.5) * HOP), v }
 }
 
-interface Landmarker {
+export interface Landmarker {
   detectForVideo(frame: TexImageSource, timestamp: number): { faceLandmarks: { x: number; y: number }[][] }
   close(): void
 }
 
-async function openLandmarker(): Promise<Landmarker> {
+export async function openLandmarker(): Promise<Landmarker> {
   const { FilesetResolver, FaceLandmarker } = await import('@mediapipe/tasks-vision')
   const engine = await FilesetResolver.forVisionTasks(ENGINE)
   const errors: string[] = []

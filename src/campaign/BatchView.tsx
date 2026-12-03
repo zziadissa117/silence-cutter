@@ -87,6 +87,7 @@ import { ClipViewer } from './ClipViewer'
 import { describeClip } from './clipCheck'
 import { report as reportProblem } from '../report'
 import { filmingOf } from './filming'
+import { pairsOf, readTake } from './twinDrop'
 import { shortNumber } from './analytics'
 import {
   assumedLook,
@@ -511,6 +512,8 @@ export function BatchView({
     }
   }, [reactionIds, posts.length]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** The two of you format whose own words and pictures are being placed. */
+  const [twinTexts, setTwinTexts] = useState<string | null>(null)
   const keep = (next: BatchBank) => {
     setBank(next)
     bankRef.current = next
@@ -1804,6 +1807,203 @@ export function BatchView({
     )
   }
 
+  /** Two of you (twin.ts): his takes dropped in all at once - each read for
+   *  its side, words, script, filming time and sync (twinDrop.readTake) -
+   *  then paired again, a left take with the right one filmed after it. */
+  const addTwinTakes = async (formatId: string, files: File[]) => {
+    const problemPicking = pickArrived(files)
+    if (problemPicking) {
+      setProblem(problemPicking)
+      return
+    }
+    setProblem(null)
+    setNotice(null)
+    const skipped: string[] = []
+    try {
+      for (const [i, file] of files.entries()) {
+        const fp = await fingerprint(file)
+        if ((bankRef.current?.reactions ?? []).some((r) => r.fp === fp)) {
+          skipped.push(file.name)
+          continue
+        }
+        const of = files.length > 1 ? ` (${i + 1} of ${files.length})` : ''
+        setSaving(`Keeping ${file.name} on this phone${of}…`)
+        const id = crypto.randomUUID()
+        await saveBankFile(id, file)
+        const seconds = (await filmingOf(file)).seconds
+        const clip: BankFile = { id, name: file.name, type: file.type || 'video/mp4', size: file.size, fp, formats: [formatId], ...(seconds ? { seconds } : {}) }
+        const before = bankRef.current
+        if (!before) break
+        keep({ ...before, reactions: [...before.reactions, clip] })
+        const scripts = formatsOf(before).find((x) => x.id === formatId)?.scripts ?? []
+        const read = await readTake(clip, file, { names: campaign.brandWords ?? [], scripts, onStep: (what) => setSaving(`${file.name}${of}: ${what}…`) }).catch((error: unknown) => {
+          setProblem(`${file.name}: ${error instanceof Error ? error.message : String(error)}`)
+          return {}
+        })
+        const latest = bankRef.current
+        if (!latest) break
+        keep({ ...latest, reactions: latest.reactions.map((r) => (r.id === id ? { ...r, ...read } : r)) })
+        repairTwin(formatId)
+      }
+    } finally {
+      setSaving(null)
+      if (skipped.length > 0) setNotice(`${skipped.join(', ')} ${skipped.length === 1 ? 'is' : 'are'} in already.`)
+    }
+  }
+
+  /** The format's pairs worked out again from its takes as they are now. */
+  const repairTwin = (formatId: string) => {
+    const latest = bankRef.current
+    const format = latest ? formatsOf(latest).find((x) => x.id === formatId) : undefined
+    if (!latest || !format) return
+    const { pairs } = pairsOf(format, latest.reactions)
+    keep({ ...latest, formats: formatsOf(latest).map((x) => (x.id === formatId ? { ...x, pairs } : x)) })
+  }
+
+  /** A take he says is on the other side. */
+  const flipTake = (formatId: string, id: string) => {
+    const latest = bankRef.current
+    if (!latest) return
+    keep({ ...latest, reactions: latest.reactions.map((r) => (r.id === id ? { ...r, role: r.role === 'left' ? 'right' : 'left' } : r)) })
+    repairTwin(formatId)
+  }
+
+  /** A two of you format, open: his takes in pairs, his scripts, what goes
+   *  on screen. */
+  const twinBody = (f: BatchFormat) => {
+    if (!bank) return null
+    const takes = bank.reactions.filter((r) => r.formats?.includes(f.id))
+    const byId = (id: string) => takes.find((t) => t.id === id)
+    const { alone } = pairsOf(f, bank.reactions)
+    const pairs = f.pairs ?? []
+    const unread = takes.filter((t) => t.role !== 'left' && t.role !== 'right')
+    const scripts = f.scripts ?? []
+    const scriptName = (n: number | null | undefined) => (n === null || n === undefined ? '' : `Script ${n + 1}`)
+    const changeScripts = (next: string[]) => changeFormat(f.id, { scripts: next })
+    const step = { id: `twin-${f.id}`, name: f.name, files: takes.filter((t) => t.role === 'left').slice(0, 1), texts: f.texts, overlays: f.overlays } as BatchStep
+    return (
+      <div className="format-body">
+        <label className="field">
+          <span className="label">Name</span>
+          <input type="text" value={f.name} maxLength={60} aria-label="Format name" onChange={(e) => changeFormat(f.id, { name: e.target.value })} />
+        </label>
+        <p className="hint tip">
+          Tripod in one place. Film the whole script standing on the left - pause and react while the other you talks - then the same script on the right. Drop all your takes in at once: the Cutter tells the sides apart, pairs each left take with the right one filmed after it, and makes one video per pair, the left talking first.
+        </p>
+        <div className="format-section">
+          <div className="format-section-title">Your takes</div>
+          <div className="bank-head">
+            <span className="group-title">
+              {pairs.length} pair{pairs.length === 1 ? '' : 's'} → {pairs.length} video{pairs.length === 1 ? '' : 's'}
+            </span>
+            <VideoPicker className="btn small primary" label="Drop all your takes" onFiles={(files) => void addTwinTakes(f.id, files)}>
+              Drop all your takes
+            </VideoPicker>
+          </div>
+          {pairs.length > 0 ? (
+            <ul className="twin-pairs">
+              {pairs.map((p, i) => {
+                const l = byId(p.left)
+                const r = byId(p.right)
+                return (
+                  <li key={`${p.left}-${p.right}`} className="twin-pair">
+                    <span className="twin-num">{i + 1}</span>
+                    <span className="twin-names">
+                      <span>Left · {l?.name ?? '?'}</span>
+                      <span>Right · {r?.name ?? '?'}</span>
+                    </span>
+                    <span className="hint">{scriptName(l?.script)}</span>
+                    <span className="twin-ok" aria-label="Paired">✓</span>
+                  </li>
+                )
+              })}
+            </ul>
+          ) : null}
+          {alone.length > 0 || unread.length > 0 ? (
+            <ul className="twin-pairs alone">
+              {[...unread.map((t) => ({ id: t.id, why: "couldn't tell which side you are on" })), ...alone].map(({ id, why }) => {
+                const t = byId(id)
+                if (!t) return null
+                return (
+                  <li key={id} className="twin-pair">
+                    <span className="twin-names">
+                      <span>
+                        {t.role === 'left' ? 'Left' : t.role === 'right' ? 'Right' : '?'} · {t.name}
+                      </span>
+                      <span className="hint warn-text">Not paired: {why}</span>
+                    </span>
+                    <button type="button" className="btn small" onClick={() => flipTake(f.id, id)}>
+                      {t.role === 'left' ? "It's a right take" : t.role === 'right' ? "It's a left take" : 'Left'}
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          ) : null}
+        </div>
+        <div className="format-section">
+          <div className="format-section-title">Your scripts</div>
+          <p className="hint tip">Optional. Paste each script once: takes are matched to theirs, and the captions take its spelling - nothing to check.</p>
+          {scripts.map((text, i) => (
+            <label className="field" key={i}>
+              <span className="label">Script {i + 1}</span>
+              <textarea
+                value={text}
+                rows={3}
+                aria-label={`Script ${i + 1}`}
+                onChange={(e) => changeScripts(scripts.map((x, k) => (k === i ? e.target.value : x)))}
+              />
+            </label>
+          ))}
+          <button type="button" className="linkbtn" onClick={() => changeScripts([...scripts, ''])}>
+            + Add a script
+          </button>
+        </div>
+        <div className="format-section">
+          <div className="format-section-title">On screen</div>
+          <div className="format-box">
+            <div className="setting">
+              <div className="setting-text">
+                <span className="row-name">Headline</span>
+                <span className="row-line">{f.noHeadline ? 'Off: no words on top.' : 'On top, the whole video.'}</span>
+              </div>
+              <input type="checkbox" className="switch" checked={!f.noHeadline} aria-label="Headline" onChange={(e) => changeFormat(f.id, { noHeadline: e.target.checked ? undefined : true })} />
+            </div>
+            {f.noHeadline ? null : <FormatHeadlines format={f} shared={bank.headlines.length} onSave={(headlines) => changeFormat(f.id, { headlines })} />}
+            {hookPlaceRow(f)}
+            <CaptionHeight value={f.captionY} onChange={(y) => changeFormat(f.id, { captionY: y })} />
+            <button type="button" className="btn small" disabled={step.files.length === 0} onClick={() => setTwinTexts(f.id)}>
+              {f.texts?.length || f.overlays?.length ? 'Your words and pictures on it' : 'Add your own words or pictures'}
+            </button>
+            <p className="hint">Your voice on whichever side talks, the song under it.</p>
+          </div>
+          {twinTexts === f.id ? (
+            <StepTexts
+              step={step}
+              look={angle.headline}
+              talking
+              onSave={({ texts, overlays }) => {
+                changeFormat(f.id, { texts: texts ?? [], overlays })
+                setTwinTexts(null)
+              }}
+              onClose={() => setTwinTexts(null)}
+            />
+          ) : null}
+        </div>
+        {sharedRow(f)}
+        {shareRow(f)}
+        <div className="format-actions format-foot">
+          <button type="button" className="btn small" onClick={() => changeFormat(f.id, { paused: !f.paused || undefined })}>
+            {f.paused ? 'Start it again' : 'Pause'}
+          </button>
+          <button type="button" className="linkbtn danger" onClick={() => removeFormat(f)}>
+            Take out this format
+          </button>
+        </div>
+      </div>
+    )
+  }
+
   /** His "Share with everyone" (ShareFormat.tsx): the format on every
    *  login's Settings, Shared formats. */
   const shareRow = (f: BatchFormat) =>
@@ -1847,6 +2047,8 @@ export function BatchView({
           <span className="hint">
             {vary
               ? `${sub.reactions.length} hook${sub.reactions.length === 1 ? '' : 's'} × ${bodies} bod${bodies === 1 ? 'y' : 'ies'}`
+              : f.kind === 'twin'
+                ? `${sub.twin?.pairs.length ?? 0} pair${sub.twin?.pairs.length === 1 ? '' : 's'} of takes`
               : f.kind === 'split'
                 ? `${sub.reactions.length} reaction${sub.reactions.length === 1 ? '' : 's'} · ${steps[0]?.files.length ?? 0} match${steps[0]?.files.length === 1 ? '' : 'es'} · ${steps[1]?.files.length ?? 0} at the computer · ${steps[2]?.files.length ?? 0} product`
                 : `${sub.reactions.length} clip${sub.reactions.length === 1 ? '' : 's'} of you · ${products}`}
@@ -1863,7 +2065,9 @@ export function BatchView({
             </span>
           ) : null}
         </button>
-        {open && f.kind === 'split' ? (
+        {open && f.kind === 'twin' ? (
+          twinBody(f)
+        ) : open && f.kind === 'split' ? (
           splitBody(f)
         ) : open && f.kind === 'talking' ? (
           talkBody(f, sub, steps, others)
