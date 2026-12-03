@@ -3,6 +3,15 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Captions no longer go French on English with a French accent
+- His report (2026-12-04): Ilyan's captions sometimes came out in French. His reports showed the language check
+  calling 5 English clips French while only half sure (French 0.46-0.63), then Whisper writing his English out
+  in French ("vous allez probablement goutner sur GTA 6"). Every real French video has scored 0.78-0.99.
+- Bug fix in frozen `media/speechLanguage.ts` (`languageFromScores`), the smallest change: French now also needs
+  the model to give French at least 0.7 (`FRENCH_AT_LEAST`), besides beating English as before. What can differ:
+  a video the model is under 0.7 sure is French is captioned in English - real French videos so far (0.78+)
+  stay French. Nothing else about the cut or captions changes.
+
 ## Sync checked by itself for a video saved from TikTok
 - His ask (2026-12-04): a recording saved from TikTok gets its lips lined up with its voice before it is made;
   one straight from the Camera app never does, so it takes no longer. Told apart by the tags the Camera app writes

@@ -23,6 +23,17 @@ describe('telling English from French', () => {
     expect(languageFromScores(row(2, 2.2), tokens).language).toBe('en')
   })
 
+  it("is English for an accent the model is only half sure of - Ilyan's clips; French when it is really French", () => {
+    // Chances for English, French and the rest, as the model gave them.
+    const odds = (en: number, fr: number) => [0, Math.log(en), Math.log(fr), Math.log(Math.max(1e-6, 1 - en - fr)), -50]
+    for (const [en, fr] of [[0.03, 0.461], [0.341, 0.608], [0.187, 0.625], [0.285, 0.542], [0.267, 0.594]]) {
+      expect(languageFromScores(odds(en, fr), tokens).language).toBe('en')
+    }
+    for (const [en, fr] of [[0.002, 0.994], [0.086, 0.864], [0.168, 0.78]]) {
+      expect(languageFromScores(odds(en, fr), tokens).language).toBe('fr')
+    }
+  })
+
   it('is English when the scores make no sense', () => {
     expect(languageFromScores([0, NaN, NaN], tokens).language).toBe('en')
   })

@@ -30,6 +30,11 @@ export const LANGUAGE_SAMPLE_SEC = 30
 /** French only when the model is this sure of it against English - a French
  *  accent on English words is still English. */
 const FRENCH_OVER_ENGLISH = 0.6
+/** ...and only when the model gives French itself at least this much: an
+ *  English take with a French accent read as French at 0.46-0.63 and its
+ *  English words were written out in French (Ilyan's clips, 2026-12-03);
+ *  every real French video has scored 0.78 or more. */
+const FRENCH_AT_LEAST = 0.7
 
 /** The language, from the model's scores for its next token after "start of
  *  transcript": each language token's chance against the others, French
@@ -47,7 +52,7 @@ export function languageFromScores(
   const p = (id: number) => Math.exp(Number(row[id]) - top) / sum
   const en = p(tokens.en)
   const fr = p(tokens.fr)
-  const language = fr / (fr + en) > FRENCH_OVER_ENGLISH ? 'fr' : 'en'
+  const language = fr >= FRENCH_AT_LEAST && fr / (fr + en) > FRENCH_OVER_ENGLISH ? 'fr' : 'en'
   return { language, en: Math.round(en * 1000) / 1000, fr: Math.round(fr * 1000) / 1000 }
 }
 
