@@ -2211,7 +2211,13 @@ export function CampaignApp() {
           const rest = await montageClips(next)
           // A talking head with Music off: no song - videos planned before he
           // switched it too (BatchFormat.noMusic).
-          const track = jobFormat?.kind === 'talking' && jobFormat.noMusic ? null : await montageMusic(next)
+          const noMusic = jobFormat?.kind === 'talking' && jobFormat.noMusic
+          const track = noMusic ? null : await montageMusic(next)
+          // A reaction with no song in its batch (or its Variations) had its
+          // own sound muted and nothing in its place - it came out silent
+          // (his friend's Trybe variations, 2026-12-03): with no song, each
+          // clip keeps its own sound.
+          const ownSound = !track && !keepsVoice && Boolean(next.montage.bank) && !next.montage.bank?.trial
           // A talking head batch: what he says, heard once per clip
           // (talkCaptions.ts), drawn over it - unless captions are off.
           let said: CaptionWord[] = []
@@ -2407,12 +2413,12 @@ export function CampaignApp() {
                 : {}),
               // A Trial reel keeps its clip's shape: horizontal stays horizontal.
               keepShape: Boolean(trialLook),
-              voice: keepsVoice,
+              voice: keepsVoice || ownSound,
               // A talking head: his product steps come edited, with him
               // talking over them - each plays whole, with its sound, its
               // step's name over it (his ask, 2026-11-08). Otherwise each
               // step plays its moment, muted under the music.
-              voiceAll: keepsVoice,
+              voiceAll: keepsVoice || ownSound,
               windows: stepped && !keepsVoice ? [false, ...stepped.map((s) => !playsWhole(stepOf(s)))] : undefined,
               titles,
               stepTexts: ownTexts,

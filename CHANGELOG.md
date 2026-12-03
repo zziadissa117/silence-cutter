@@ -3,6 +3,14 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## A reaction video with no song keeps its clips' own sound, not silence
+- His report (2026-12-03): his friend's Trybe videos in Variations came out with no sound at all. A reaction video
+  (batch or Variations) mutes its clips' own sound and plays only the format's song - and Variations keep their own
+  bank, so with no song added there, every video was silent.
+- Now a reaction video with no song keeps each clip's own sound instead (`CampaignApp` `ownSound` -> montageRender
+  `voice`/`voiceAll`). With a song, nothing changes: the song alone, as before. Videos already made stay silent -
+  make them again.
+
 ## Ilyan's "1 video going up" for Vugola, and the server falling over with it
 - His report (2026-12-02): Posts said 1 video going up for Vugola, for days, and other things broke at the same
   time. From the server's logs: the posting function ran out of memory ("Memory limit exceeded", 05:43) while his
