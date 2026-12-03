@@ -39,7 +39,7 @@ import type { CampaignPlan } from './plan'
 import type { Guess } from './sort'
 import { SERVER_MODE } from './serverFlag'
 
-export type JobPhase = 'reading' | 'model' | 'listening' | 'cutting' | 'joining' | 'cutout' | 'sending'
+export type JobPhase = 'reading' | 'model' | 'listening' | 'syncing' | 'cutting' | 'joining' | 'cutout' | 'sending'
 
 export interface StoredJob {
   id: string

@@ -25,6 +25,7 @@ import { healthAdvice, healthLine, mediaHealth } from './mediaProbe'
 import { lostPick, pickArrived, pickQuiet, pickSaved, whenPickGoesWrong } from '../pickWatch'
 import { report } from '../report'
 import { IN_SYNC, measureLipSync, type LipSync } from './lipSync'
+import { autoPictureLag } from './autoSync'
 import { typedBack } from './captionFixes'
 import { reportStorage } from './storageReport'
 import { UPDATE_READY_EVENT, UpdateBanner, reloadIntoUpdate, updateDownloaded } from '../UpdateBanner'
@@ -296,7 +297,7 @@ const MAX_INTERRUPTIONS = 2
  *  the speech model (plan.ts ALIGN_LOADING_MS): more patience there, or a
  *  slow load counted as the phone stuck and restarted the page for nothing. */
 const MODEL_STALL_MS = 180_000
-const stallLimit = (phase: JobPhase) => (phase === 'model' || phase === 'listening' ? MODEL_STALL_MS : STALL_MS)
+const stallLimit = (phase: JobPhase) => (phase === 'model' || phase === 'listening' || phase === 'syncing' ? MODEL_STALL_MS : STALL_MS)
 
 
 /** The campaign and angle last used, so the page opens on them. */
@@ -1002,7 +1003,8 @@ export function CampaignApp() {
     const cut = plan && job.day?.keep ? { ...plan, keep: job.day.keep } : plan
     // Fix sync's measure goes with the plan - to make() here, or in the
     // order to his Cutter server - so the picture meets his voice there too.
-    return cut && job.day?.pictureLag ? { ...cut, pictureLag: job.day.pictureLag } : cut
+    // 0: checked and left as filmed - not checked again on the server.
+    return cut && job.day?.pictureLag !== undefined ? { ...cut, pictureLag: job.day.pictureLag } : cut
   }
 
   /** Every word still in the video once it is cut: the ones he checked, or
@@ -2458,11 +2460,22 @@ export function CampaignApp() {
             ),
           )
         } else if (plan) {
+          // Saved from an app (TikTok), not the Camera app: his lips are
+          // lined up with his voice before it is made, once (autoSync.ts).
+          let synced = plan
+          if (next.day && next.day.pictureLag === undefined && !next.raw) {
+            setPhase('syncing', 0)
+            const lag = await autoPictureLag(file, next.name)
+            const day = { ...next.day, pictureLag: lag }
+            void recordDay(next.id, day)
+            setJobs((js) => js.map((j) => (j.id === next.id && j.day ? { ...j, day: { ...j.day, pictureLag: lag } } : j)))
+            if (lag) synced = { ...plan, pictureLag: lag }
+          }
           setPhase('cutting', 0)
           result = await watched(
             make(
               file,
-            plan,
+            synced,
             jobCampaign,
             // Where he moved the headline in the edit screen.
             ((placed) => {

@@ -37,7 +37,8 @@ export interface ListenOrder {
 export interface MakeOrder {
   id: string
   fileId: string
-  plan: CampaignPlan
+  /** With `pictureLag` once its sync was checked (autoSync.ts, Fix sync). */
+  plan: CampaignPlan & { pictureLag?: number }
   campaignId: string
   angleId: string
   headlineStyle?: HeadlineStyle

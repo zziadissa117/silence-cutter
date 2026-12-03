@@ -3,6 +3,18 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Sync checked by itself for a video saved from TikTok
+- His ask (2026-12-04): a recording saved from TikTok gets its lips lined up with its voice before it is made;
+  one straight from the Camera app never does, so it takes no longer. Told apart by the tags the Camera app writes
+  into every video (com.apple.quicktime.make / model); TikTok's saved files carry none. The Cutter's own camera
+  (REC ...) is skipped too.
+- On the phone the video's row says "Lining your lips up with your voice" for about a minute, then it is made with
+  the picture moved when it was clearly off (Fix sync's same measure and rules); on his Cutter server the same
+  happens there. Checked once: the result is kept on the video (`day.pictureLag`, 0 = fine), so Edit again doesn't
+  check again; Fix sync still measures afresh.
+- `autoSync.ts` (`needsSyncCheck`, `autoPictureLag`), `CampaignApp` make step (phase `syncing`), `serverTalk.runMake`,
+  `planFor` passes 0 along. A `check`/`lip sync` report says what each check found.
+
 ## Fix sync: a video whose voice and lips came out apart, made again in sync
 - His report (2026-12-04): two of three videos had his voice off his lips. Measured on his VAZA recording: the
   TikTok-saved original itself has his voice 0.25-0.35 s before his lips (TikTok delays the picture when filming

@@ -37,6 +37,7 @@ const WORKING: Record<Job['phase'], string> = {
   reading: 'Reading the sound',
   model: 'Getting the speech model',
   listening: 'Listening',
+  syncing: 'Lining your lips up with your voice (saved from an app)',
   cutting: 'Making it',
   joining: 'Putting the parts together',
   cutout: 'Cutting you out - once per reaction',

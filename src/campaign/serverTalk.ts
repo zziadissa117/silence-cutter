@@ -10,6 +10,7 @@
 // making took 23 s for one and 108 s for five - making uses every core, so
 // it is the number of cores, not the order, that sets how long it takes.
 
+import { autoPictureLag } from './autoSync'
 import { withHeadlinePlace, withHeadlineStyle, type AngleMusic } from './look'
 import { findSong, songFile } from './musicBank'
 import { queueSend } from './outbox'
@@ -128,9 +129,12 @@ async function runMake(order: MakeOrder): Promise<void> {
   }
   const videos = await Promise.all(order.byHand.videos.map(async (v) => ({ picture: v.picture, file: await fileOf(v.fileId).catch(() => null) })))
   const sounds = await Promise.all((order.byHand.sounds ?? []).map(async (v) => ({ picture: v.picture, file: v.fileId ? await fileOf(v.fileId).catch(() => null) : null })))
+  // Saved from an app (TikTok): his lips lined up with his voice first,
+  // unless the phone already checked it (autoSync.ts).
+  const pictureLag = order.plan.pictureLag ?? (await autoPictureLag(file, order.send.fileName))
   const result = await make(
     file,
-    order.plan,
+    pictureLag ? { ...order.plan, pictureLag } : order.plan,
     campaign,
     angle,
     bank,

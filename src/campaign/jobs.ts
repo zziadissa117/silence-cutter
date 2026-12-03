@@ -161,6 +161,7 @@ export const PHASE_LABEL: Record<JobPhase, string> = {
   reading: 'reading the audio',
   model: 'getting the speech model',
   listening: 'listening for words',
+  syncing: 'lining your lips up with your voice',
   cutting: 'cutting and adding the look',
   joining: 'putting the parts together',
   cutout: 'cutting you out of the background',
