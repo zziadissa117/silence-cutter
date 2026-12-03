@@ -78,8 +78,9 @@ export function JobRow({
   /** Why a waiting video has not started: what is being made before it
    *  ("after the batch video being made"). */
   behind?: string | null
+  /** Auto approve, once he says yes: made as it was heard, no check. */
   onApprove: () => void
-  /** With captions on, a sorted video is approved by checking its captions. */
+  /** Edit: its usual check - where it goes, music, pictures, captions. */
   onCheck?: () => void
   /** Opens the video's cuts to fix by hand before it is made - absent for
    *  a reaction he doesn't talk in, which is kept whole. */
@@ -198,17 +199,26 @@ export function JobRow({
     if (!(await shareVideo(sharable))) setShareFailed(true)
   }
 
+  // Two choices for a video waiting for him (his ask, 2026-12-03): Edit -
+  // the usual check (where it goes, music, pictures, captions) - or Auto
+  // approve, "I trust the Cutter": made as it was heard, then waiting in
+  // Posts like any other, where Edit again still works.
+  const edit = onCheck ?? onCuts
+  const autoApprove = () => {
+    if (window.confirm('Are you sure you want to approve this video without editing it?')) onApprove()
+  }
   const action =
     job.status === 'sorted' ? (
-      onCheck ? (
-        <button type="button" className="btn small" onClick={onCheck}>
-          {job.day?.captions ? 'Captions' : 'Check captions'}
+      <>
+        {edit ? (
+          <button type="button" className="btn small" onClick={edit}>
+            Edit
+          </button>
+        ) : null}
+        <button type="button" className="btn small primary" onClick={autoApprove}>
+          Auto approve
         </button>
-      ) : (
-        <button type="button" className="btn small" onClick={onApprove}>
-          Approve
-        </button>
-      )
+      </>
     ) : job.status === 'done' && file && job.url ? (
       hasShareSheet() ? (
         <button type="button" className="btn small" disabled={!sharable} onClick={() => void send()}>
@@ -254,7 +264,7 @@ export function JobRow({
             </span>
           ) : null}
         </button>
-        {action ? <div className="vrow-action">{action}</div> : null}
+        {action ? <div className={`vrow-action${job.status === 'sorted' ? ' two' : ''}`}>{action}</div> : null}
       </div>
 
       {suggestJoin ? (

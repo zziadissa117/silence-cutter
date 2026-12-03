@@ -262,7 +262,13 @@ html, body { overflow-x: clip; overscroll-behavior-x: none; max-width: 100%; }
 .vrow-line.bad { color: var(--bad); }
 .vrow-chevron { color: var(--muted); display: flex; transition: transform 200ms var(--ease-press); }
 .vrow.open .vrow-chevron { transform: rotate(180deg); }
-.vrow-action { flex: none; }
+.vrow-action { flex: none; display: flex; gap: 8px; }
+.vrow-top:has(.vrow-action.two) { flex-wrap: wrap; }
+.vrow-action.two { flex: 1 0 100%; padding-bottom: 12px; }
+.vrow-action.two .btn { flex: 1; }
+.vlist-rest { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 0; border: 0; border-bottom: 1px solid var(--rule); background: none; color: var(--muted); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.vlist-rest .grow { flex: 1; }
+.vlist-rest .see { color: var(--accent); font-weight: 600; }
 .vrow .bar { margin: 0 0 12px 22px; }
 .vrow-details { display: flex; flex-direction: column; gap: 12px; padding: 0 0 16px 22px; }
 .vrow-details .linkbtn { align-self: flex-start; }
@@ -2576,3 +2582,6 @@ textarea.lines-input { resize: none; line-height: 1.35; overflow: hidden; }
 .timing-row > .btn { align-self: flex-start; }
 .format-shared { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 8px 0; }
 .zoom-pick { margin-top: 10px; }
+.spin-dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--edge); border-top-color: var(--accent); flex: none; }
+@media (prefers-reduced-motion: no-preference) { .spin-dot { animation: spin-dot 1s linear infinite; } }
+@keyframes spin-dot { to { transform: rotate(1turn); } }

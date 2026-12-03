@@ -3416,6 +3416,17 @@ export function CampaignApp() {
     if (failed > 0) parts.push(`${failed} failed`)
     return parts.join(' · ')
   }, [finished, jobs, listed])
+  // Only the videos that need him are rows (his pick, 2026-12-03); the
+  // ones being made or done fold into one quiet line he can open.
+  const [seeAll, setSeeAll] = useState(false)
+  const needsHimNow = (j: Job) => j.status === 'sorted' || j.status === 'failed' || j.status === 'held'
+  const background = useMemo(() => listed.filter((j) => !needsHimNow(j)), [listed])
+  const shownJobs = seeAll ? listed : listed.filter(needsHimNow)
+  const backgroundLine = useMemo(() => {
+    const made = background.filter((j) => j.status === 'done').length
+    const making = background.length - made
+    return [making > 0 ? `${making} being made` : null, made > 0 ? `${made} done` : null].filter(Boolean).join(' · ')
+  }, [background])
   const shareAll = useMemo(
     () => finished.map((j) => new File([j.result!.blob], outputName(j.name, j.label), { type: 'video/mp4' })),
     [finished],
@@ -4348,15 +4359,20 @@ export function CampaignApp() {
             <span className="hint">{summary}</span>
             <div className="summary-actions">
               {sorted.length > 1 ? (
-                captionsOn && sorted.some(talkingIn) ? (
-                  <button type="button" className="btn small primary" onClick={() => checkAll()}>
-                    Check {sorted.length}
+                <>
+                  <button type="button" className="btn small" onClick={() => checkAll()}>
+                    Edit {sorted.length}
                   </button>
-                ) : (
-                  <button type="button" className="btn small primary" onClick={() => approve(sorted.map((j) => j.id))}>
-                    Approve {sorted.length}
+                  <button
+                    type="button"
+                    className="btn small primary"
+                    onClick={() => {
+                      if (window.confirm(`Are you sure you want to approve these ${sorted.length} videos without editing them?`)) approve(sorted.map((j) => j.id))
+                    }}
+                  >
+                    Auto approve {sorted.length}
                   </button>
-                )
+                </>
               ) : null}
               {canShareAll && !shareAllFailed ? (
                 <button
@@ -4370,7 +4386,7 @@ export function CampaignApp() {
             </div>
           </div>
           <ul className="vlist">
-            {listed.map((job) => (
+            {shownJobs.map((job) => (
               <JobRow
                 key={job.id}
                 job={job}
@@ -4378,7 +4394,7 @@ export function CampaignApp() {
                 campaigns={campaigns ?? []}
                 onApprove={() => approve([job.id])}
                 behind={job.status === 'queued' ? behindLine : null}
-                onCheck={captionsOn && talkingIn(job) ? () => startCheck([job.id]) : undefined}
+                onCheck={captionsOn || !talkingIn(job) ? () => startCheck([job.id]) : undefined}
                 onCuts={talkingIn(job) && !captionsOn ? () => setCutting({ id: job.id }) : undefined}
                 onMusic={(choice) => setMusic(job.id, choice)}
                 onHeadlineStyle={(style) => setHeadlineStyle(job.id, style)}
@@ -4434,6 +4450,13 @@ export function CampaignApp() {
               />
             ))}
           </ul>
+          {background.length > 0 ? (
+            <button type="button" className="vlist-rest" aria-expanded={seeAll} onClick={() => setSeeAll((v) => !v)}>
+              {background.some((j) => j.status !== 'done') ? <span className="spin-dot" aria-hidden /> : null}
+              <span className="grow">{seeAll ? backgroundLine : `${backgroundLine} in the background`}</span>
+              <span className="see">{seeAll ? 'Hide ‹' : 'See ›'}</span>
+            </button>
+          ) : null}
           {listed.some((j) => j.status === 'done' || j.status === 'failed') ? (
             <button type="button" className="linkbtn" onClick={clearFinished}>
               Clear finished

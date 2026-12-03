@@ -3,6 +3,17 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Videos list: Edit or Auto approve, and only what needs him
+- His ask (2026-12-04, option B5 of the designs): a video waiting for him has two buttons, no others. **Edit**
+  opens its usual check (where it goes, music, pictures, then captions - `startCheck`, now for a video with no
+  talking too). **Auto approve** asks "Are you sure you want to approve this video without editing it?" and
+  then approves it as it was heard (`approve`): made, then into Posts like any other, where Edit again still
+  works. With several waiting, the top has **Edit N** and **Auto approve N** (asked once for all).
+- The list shows only the videos that need him (to check, failed, stopped); the ones being made or done fold
+  into one line - "3 being made · 2 done in the background · See ›" - that opens the whole list.
+- `JobRow.tsx` (`action`, `.vrow-action.two`), `CampaignApp.tsx` (`needsHimNow`, `background`, `seeAll`),
+  `campaign.css`. Nothing about how videos are cut, made or sent changes.
+
 ## The teleprompter test, from inside the Cutter
 - His ask (2026-12-04): put the teleprompter where it would live, as a demo to try - kept if he likes it, taken out
   if not. More now has **Teleprompter · test**, which opens the test page (`prompter.html`); the page has

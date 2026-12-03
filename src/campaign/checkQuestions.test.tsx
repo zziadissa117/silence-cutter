@@ -143,7 +143,7 @@ describe('the questions Captions asks', () => {
   })
 })
 
-async function row(onCheck?: () => void, onCuts?: () => void) {
+async function row(onCheck?: () => void, onCuts?: () => void, onApprove: () => void = () => {}) {
   await act(async () =>
     root.render(
       <ul>
@@ -151,7 +151,7 @@ async function row(onCheck?: () => void, onCuts?: () => void) {
           job={sorted()}
           label="Inflow"
           campaigns={[campaign]}
-          onApprove={() => {}}
+          onApprove={onApprove}
           onCheck={onCheck}
           onCuts={onCuts}
           onMusic={() => {}}
@@ -174,7 +174,7 @@ async function row(onCheck?: () => void, onCuts?: () => void) {
 describe("a video's row", () => {
   it('leaves where it goes, the headline, music, effects and Edit cuts to its Captions screen', async () => {
     await row(() => {}, () => {})
-    expect(button('Check captions')).toBeDefined()
+    expect(button('Edit')).toBeDefined()
     expect(host.textContent).not.toContain('Goes to')
     expect(host.textContent).not.toContain('Music')
     expect(host.textContent).not.toContain('Effects')
@@ -189,5 +189,22 @@ describe("a video's row", () => {
     expect(host.textContent).toContain('Music')
     expect(host.textContent).not.toContain('Effects')
     expect(button('Edit cuts')).toBeDefined()
+  })
+
+  it('has two choices: Edit opens its check, Auto approve asks first', async () => {
+    const onCheck = vi.fn()
+    const onApprove = vi.fn()
+    await row(onCheck, undefined, onApprove)
+    const top = [...host.querySelectorAll('.vrow-action button')].map((b) => b.textContent)
+    expect(top).toEqual(['Edit', 'Auto approve'])
+    await act(async () => button('Edit')!.click())
+    expect(onCheck).toHaveBeenCalled()
+    const ask = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
+    await act(async () => button('Auto approve')!.click())
+    expect(onApprove).not.toHaveBeenCalled()
+    await act(async () => button('Auto approve')!.click())
+    expect(ask).toHaveBeenCalledWith('Are you sure you want to approve this video without editing it?')
+    expect(onApprove).toHaveBeenCalledTimes(1)
+    ask.mockRestore()
   })
 })
