@@ -24,6 +24,7 @@ import { describeVideo, traceLine, traceReset, traceStarted } from './renderTrac
 import { healthAdvice, healthLine, mediaHealth } from './mediaProbe'
 import { lostPick, pickArrived, pickQuiet, pickSaved, whenPickGoesWrong } from '../pickWatch'
 import { report } from '../report'
+import { IN_SYNC, measureLipSync, type LipSync } from './lipSync'
 import { typedBack } from './captionFixes'
 import { reportStorage } from './storageReport'
 import { UPDATE_READY_EVENT, UpdateBanner, reloadIntoUpdate, updateDownloaded } from '../UpdateBanner'
@@ -220,6 +221,7 @@ import {
   markJobSent,
   markMade,
   peekMadeBatch,
+  loadRecording,
   type PendingJob,
   postKeyOf,
   reopenBatchJob,
@@ -995,9 +997,12 @@ export function CampaignApp() {
   }, [])
 
 
-  const planFor = (job: Job): CampaignPlan | undefined => {
+  const planFor = (job: Job): (CampaignPlan & { pictureLag?: number }) | undefined => {
     const plan = job.day?.plan
-    return plan && job.day?.keep ? { ...plan, keep: job.day.keep } : plan
+    const cut = plan && job.day?.keep ? { ...plan, keep: job.day.keep } : plan
+    // Fix sync's measure goes with the plan - to make() here, or in the
+    // order to his Cutter server - so the picture meets his voice there too.
+    return cut && job.day?.pictureLag ? { ...cut, pictureLag: job.day.pictureLag } : cut
   }
 
   /** Every word still in the video once it is cut: the ones he checked, or
@@ -2891,6 +2896,63 @@ export function CampaignApp() {
     setShowPosts(false)
     setTab('videos')
     setReviewing([restored.id])
+  }
+
+  /** Fix sync, on a post in Posts (his ask, 2026-12-04): his lips are read
+   *  against his voice in the recording - only now, never on every video -
+   *  and when the picture is clearly late (or early) the video is made again
+   *  with it moved, replacing the post. Nothing else about it changes. */
+  const [syncing, setSyncing] = useState<string | null>(null)
+  const fixSync = async (postKey: string) => {
+    if (syncing) return
+    const jobId = jobOfPostKey(postKey)
+    const goingOut = goingOutJobs(lastPosts())
+    if (await peekMadeBatch(jobId, goingOut)) {
+      setNotice('Fix sync is for your talking videos - this is a batch video.')
+      return
+    }
+    const recording = await loadRecording(jobId)
+    if (!recording) {
+      setNotice(`This video's recording is no longer on the phone (it is kept until the post goes out, and ${EDIT_WINDOW_MS / 3_600_000} hours after).`)
+      void refreshEditable()
+      return
+    }
+    setSyncing(postKey)
+    setNotice('Checking your lips against your voice - about a minute. Keep the Cutter open.')
+    let measured: LipSync
+    try {
+      measured = await measureLipSync(recording)
+    } catch (error) {
+      const why = error instanceof Error ? error.message : String(error)
+      report({ kind: 'fallback', phase: 'lip sync', message: why })
+      setNotice(`Couldn't check the sync: ${why}. Try again, or use Edit again.`)
+      return
+    } finally {
+      setSyncing(null)
+    }
+    const ms = Math.round(Math.abs(measured.lag) * 1000)
+    report({ kind: 'check', phase: 'lip sync', message: `picture ${measured.lag >= 0 ? 'behind' : 'ahead of'} the voice by ${ms} ms · fit ${measured.score.toFixed(2)} (${measured.atZero.toFixed(2)} as filmed) · face seen ${Math.round(measured.seen * 100)}%${measured.sure ? '' : ' · not sure'}` })
+    if (!measured.sure) {
+      setNotice("Couldn't see your mouth clearly enough to tell, so the video stays as it is.")
+      return
+    }
+    if (Math.abs(measured.lag) < IN_SYNC) {
+      setNotice(`Your lips and voice are already together (${ms} ms apart), so the video stays as it is.`)
+      return
+    }
+    const reopened = await reopenJob(jobId, postKey, goingOut)
+    if (!reopened?.day) {
+      setNotice(`This video's recording is no longer on the phone (it is kept until the post goes out, and ${EDIT_WINDOW_MS / 3_600_000} hours after).`)
+      void refreshEditable()
+      return
+    }
+    const restored = restoredJob(reopened)
+    const day = { ...reopened.day, approved: true, pictureLag: Math.round(measured.lag * 100) / 100 }
+    setJobs((js) => [{ ...restored, status: 'approved', day }, ...js.filter((j) => j.id !== restored.id)])
+    void recordDay(restored.id, day, { campaignId: restored.campaignId, angleId: restored.angleId, headlineText: restored.headlineText })
+    holdWhileRemade(postKey)
+    void refreshEditable()
+    setNotice(`Your voice was ${ms} ms ${measured.lag >= 0 ? 'ahead of' : 'behind'} your lips. Making it again in sync - it replaces this post in Posts.`)
   }
 
   /** The post being made again leaves Posts at once (remaking), and if it was
@@ -5345,7 +5407,7 @@ export function CampaignApp() {
       />
     ) : campaigns === null ? null : tab === 'posts' ? (
       posting ? (
-        <PostsView campaigns={campaigns} editable={editable} onEditAgain={(key) => void editAgain(key)} remaking={remaking} />
+        <PostsView campaigns={campaigns} editable={editable} onEditAgain={(key) => void editAgain(key)} onFixSync={(key) => void fixSync(key)} syncing={syncing} remaking={remaking} />
       ) : (
         <section className="screen">
           <div className="screen-head">
@@ -5591,7 +5653,7 @@ export function CampaignApp() {
               </button>
             </div>
             {tab === 'posts' ? (
-              <PostsView campaigns={campaigns} editable={editable} onEditAgain={(key) => void editAgain(key)} remaking={remaking} newPost={false} />
+              <PostsView campaigns={campaigns} editable={editable} onEditAgain={(key) => void editAgain(key)} onFixSync={(key) => void fixSync(key)} syncing={syncing} remaking={remaking} newPost={false} />
             ) : (
               <TrialView
                 campaigns={campaigns}

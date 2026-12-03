@@ -199,7 +199,8 @@ export function headlineFor(angle: Angle, plan: CampaignPlan, given: string): st
 /** Cuts and brands a video that has already been listened to. */
 export async function make(
   file: Blob,
-  plan: CampaignPlan,
+  /** With `pictureLag` when Fix sync measured his picture late (lipSync.ts). */
+  plan: CampaignPlan & { pictureLag?: number },
   campaign: Campaign,
   angle: Angle,
   bank: BankPicture[],
@@ -278,6 +279,7 @@ export async function make(
     file,
     {
       keep: middle.keep,
+      ...(plan.pictureLag ? { pictureLag: plan.pictureLag } : {}),
       look,
       headlineText,
       logoMoments: moments.logo,

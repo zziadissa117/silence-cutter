@@ -76,6 +76,9 @@ export type Job = {
     /** No zooms on this video at all - the edit screen's Zooms switch (his ask,
      *  2026-12-04: "sometimes we don't want any zooms"). */
     noZooms?: boolean
+    /** Fix sync (lipSync.ts): seconds his picture runs behind his voice in
+     *  the recording; made with the picture taken that much later. */
+    pictureLag?: number
     /** Picture ids left out of this video alone. */
     skipPictures?: string[]
     /** Its automatic pictures (the campaign's on their words, the picture

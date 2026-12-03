@@ -14,7 +14,7 @@
 // Rows never move under his thumb: each list keeps its order while he is on
 // the screen, and a post only changes list when he acts on it.
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 
 import { shortNumber } from './analytics'
 import { dayLabel } from './batch'
@@ -178,6 +178,10 @@ export function Watch({ post }: { post: ServerPost }) {
 
 /** One post waiting for him: its caption to read (or paste), its time, and
  *  the button that lets it go. */
+/** Fix sync on a post (CampaignApp.fixSync): his lips read against his
+ *  voice, the video made again in sync. `syncing` is the post being checked. */
+const FixSync = createContext<{ onFixSync?: (key: string) => void; syncing: string | null }>({ syncing: null })
+
 /** Opens the video's cuts, captions and music again, while its recording is
  *  still on the phone. A post that already went out says a new one is needed. */
 function EditAgain({
@@ -198,13 +202,35 @@ function EditAgain({
   const minutes = Math.ceil(left / 60_000)
   const label = minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes}m`
   return (
+    <>
+      <button
+        type="button"
+        className="linkbtn"
+        title={out ? 'Already posted: editing makes a new post.' : 'Replaces this post.'}
+        onClick={() => onEdit(post.key)}
+      >
+        {out ? `Edit as new post · ${label} left` : 'Edit again'}
+      </button>
+      <FixSyncButton post={post} />
+    </>
+  )
+}
+
+/** "Fix sync": only on a post that hasn't gone out - a talking video whose
+ *  voice and lips came out apart (a TikTok recording with an effect). */
+function FixSyncButton({ post }: { post: ServerPost }) {
+  const { onFixSync, syncing } = useContext(FixSync)
+  if (!onFixSync || !stillToGoOut(post)) return null
+  const mine = syncing === post.key
+  return (
     <button
       type="button"
       className="linkbtn"
-      title={out ? 'Already posted: editing makes a new post.' : 'Replaces this post.'}
-      onClick={() => onEdit(post.key)}
+      disabled={syncing !== null}
+      title="Reads your lips against your voice and makes the video again in sync."
+      onClick={() => onFixSync(post.key)}
     >
-      {out ? `Edit as new post · ${label} left` : 'Edit again'}
+      {mine ? 'Checking the sync…' : 'Fix sync'}
     </button>
   )
 }
@@ -847,6 +873,8 @@ export function PostsView({
   onBack,
   editable,
   onEditAgain,
+  onFixSync,
+  syncing = null,
   remaking = [],
   newPost = true,
 }: {
@@ -858,6 +886,9 @@ export function PostsView({
   onBack?: () => void
   editable: Record<string, number>
   onEditAgain: (key: string) => void
+  /** Fix sync on a post, and the post being checked. */
+  onFixSync?: (key: string) => void
+  syncing?: string | null
   /** Post keys he is making again: not shown until the new version replaces them. */
   remaking?: string[]
 }) {
@@ -1072,6 +1103,7 @@ export function PostsView({
   const canStop = stoppable(posts)
 
   return (
+    <FixSync.Provider value={{ onFixSync, syncing }}>
     <section className="screen posts">
       {onBack ? (
         <button type="button" className="back" onClick={onBack}>
@@ -1281,5 +1313,6 @@ export function PostsView({
       </>
       )}
     </section>
+    </FixSync.Provider>
   )
 }

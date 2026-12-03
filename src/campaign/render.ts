@@ -113,6 +113,11 @@ function joinPlanes(pieces: readonly Float32Array[][]): Float32Array[] {
 
 export interface CampaignRenderInput {
   keep: Range[]
+  /** Fix sync (lipSync.ts): seconds the recording's picture runs behind his
+   *  voice - each frame is taken this much later, so his lips meet his
+   *  words. The cut, captions and sound stay on his voice's clock. 0: as
+   *  filmed. */
+  pictureLag?: number
   look: VideoLook
   /** The headline for this video - the look's, or what he changed it to for
    *  this batch. Empty for none. */
@@ -255,6 +260,7 @@ export async function renderCampaignCut(
     overlays: handVideos = [],
     sounds: handSounds = [],
     motion: graphics,
+    pictureLag = 0,
   }: CampaignRenderInput,
   onProgress?: (fraction: number) => void,
 ): Promise<CampaignRenderResult> {
@@ -665,7 +671,12 @@ export async function renderCampaignCut(
     }
 
     traceStep('making the frames')
-    videoFrames = new RangeReader(inTimestampOrder(new VideoSampleSink(videoTrack).samples(spanStart, spanEnd)))
+    // Fix sync: the picture read `pictureLag` later and its frames
+    // relabelled back onto his voice's clock (0: exactly as before).
+    const pictureFrom = (from: number) =>
+      new RangeReader(inTimestampOrder(relabelled(new VideoSampleSink(videoTrack).samples(from + pictureLag, spanEnd + pictureLag), -pictureLag)))
+    const pictureKeyAt = async (t: number) => (await keyAt(videoPackets, t + pictureLag)) - pictureLag
+    videoFrames = pictureFrom(spanStart)
     audioFrames = new RangeReader(inTimestampOrder(new AudioSampleSink(audioTrack).samples(spanStart, spanEnd)))
     // On an iPhone the video decoder can give up partway through a long 4K
     // video ("Decoder failure") - drawing every frame onto the canvas keeps
@@ -803,7 +814,7 @@ export async function renderCampaignCut(
       const partStart = join.begin(edges[index].fadeIn)
       const audioShift = partStart - start
       placeSounds(index, audioShift)
-      const [videoFrom, audioFrom] = await Promise.all([keyAt(videoPackets, start), keyAt(audioPackets, start)])
+      const [videoFrom, audioFrom] = await Promise.all([pictureKeyAt(start), keyAt(audioPackets, start)])
 
       await Promise.all([
         (async () => {
@@ -1016,7 +1027,7 @@ export async function renderCampaignCut(
               }
               // The frames ran out before the part's end, with no error: the
               // decoder stopped. Never held frozen - picked up again.
-              if (stoppedEarly(seen, from, end, videoLength)) throw new StoppedEarly(Math.max(seen, from))
+              if (stoppedEarly(seen, from, end, videoLength - pictureLag)) throw new StoppedEarly(Math.max(seen, from))
               return
             } catch (error) {
               if (!decoderGaveUp(error)) throw asRenderError(error)
@@ -1033,8 +1044,8 @@ export async function renderCampaignCut(
                 await pause(500)
               }
               from = Math.max(start, lastWritten)
-              videoFrames = new RangeReader(inTimestampOrder(new VideoSampleSink(videoTrack).samples(from, spanEnd)))
-              decodeFrom = await keyAt(videoPackets, from)
+              videoFrames = pictureFrom(from)
+              decodeFrom = await pictureKeyAt(from)
             }
           }
         })(),
@@ -1176,4 +1187,12 @@ export function playedFor(channels: Float32Array[], seconds: number, sampleRate:
     for (let i = 0; i < Math.min(fade, length); i++) out[length - 1 - i] *= i / fade
     return out
   })
+}
+
+/** Frames moved on the clock by `by` seconds (Fix sync); as they are at 0. */
+async function* relabelled(frames: AsyncIterable<VideoSample>, by: number): AsyncGenerator<VideoSample> {
+  for await (const frame of frames) {
+    if (by !== 0) frame.setTimestamp(frame.timestamp + by)
+    yield frame
+  }
 }

@@ -3,6 +3,22 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Fix sync: a video whose voice and lips came out apart, made again in sync
+- His report (2026-12-04): two of three videos had his voice off his lips. Measured on his VAZA recording: the
+  TikTok-saved original itself has his voice 0.25-0.35 s before his lips (TikTok delays the picture when filming
+  with an effect); the Cutter copied it faithfully (within a frame at 19 points). Not a Cutter change.
+- **Fix sync** in Posts, beside Edit again, on a post that hasn't gone out - only when he taps it, never on every
+  video (his call). The Cutter reads how open his mouth is on each frame of three 8-second stretches of the
+  recording (MediaPipe face landmarker, the cut-out's engine; model `public/models/face_landmarker.task`, not
+  precached), lines it up with his voice's loudness, and when it is sure and over 70 ms off, makes the video
+  again with the picture taken that much later - the cut, captions and sound unchanged - replacing the post.
+  In sync already, or his face not seen well enough: says so and leaves the video alone.
+- Measured here in Chrome for Testing on his real recording: 0.32 s found; a copy corrected by hand read 0.01 s
+  (left alone); made by the Cutter as before 0.31 s, with Fix sync -0.01 s. About a minute to read on a computer.
+- `lipSync.ts` (`measureLipSync`, `bestLag`, `isSure`), `render.ts` `pictureLag` (0: exactly as before),
+  `pipeline.make` (`plan.pictureLag`), `CampaignApp.fixSync`/`planFor` (`day.pictureLag`, also sent to his Cutter
+  server in the plan), `PostsView` `FixSyncButton`. A `check`/`lip sync` report says what each check found.
+
 ## A video's row: a quick set-up, and Edit knows if he used it
 - His ask (2026-12-04): the opened row was "slop" - joining, videos before/after, the heard words, the file name.
   Now, opened, a video waiting for him shows only **Goes to**, **Headline** with White box / Outline / Snapchat,
