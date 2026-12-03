@@ -51,10 +51,10 @@ export function MoreView({
     },
     { tab: 'settings', icon: <SettingsIcon />, hue: 230, name: 'Settings', line: 'Posting, people, server, defaults' },
   ]
-  const leave = async () => {
+  const leave = async (to = '/#cut') => {
     const warning = await workToLose().catch(() => null)
     if (warning && !window.confirm(warning)) return
-    window.location.href = '/#cut'
+    window.location.href = to
   }
   return (
     <section className="screen more">
@@ -93,6 +93,20 @@ export function MoreView({
             <span className="row-text">
               <span className="row-name">Cut only</span>
               <span className="row-line">Just take the silences out</span>
+            </span>
+            <ChevronRight />
+          </button>
+        </li>
+        {/* The teleprompter, a test for now (his ask, 2026-12-04: "if I
+            don't like it, we can remove it"): prompter.html. */}
+        <li>
+          <button type="button" className="row-link" onClick={() => void leave('/prompter.html')}>
+            <span className="more-icon" style={{ ['--hue' as string]: '200' }}>
+              <MotionIcon />
+            </span>
+            <span className="row-text">
+              <span className="row-name">Teleprompter · test</span>
+              <span className="row-line">Your script in a small window over the Camera app</span>
             </span>
             <ChevronRight />
           </button>

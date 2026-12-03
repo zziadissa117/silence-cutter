@@ -3,6 +3,11 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## The teleprompter test, from inside the Cutter
+- His ask (2026-12-04): put the teleprompter where it would live, as a demo to try - kept if he likes it, taken out
+  if not. More now has **Teleprompter · test**, which opens the test page (`prompter.html`); the page has
+  **‹ Back to the Cutter**.
+
 ## Zooms on or off in the edit screen
 - His ask (2026-12-04): "in the timeline editor ... zooms, I can turn them on or off, because sometimes we don't want
   any zooms".
