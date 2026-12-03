@@ -77,7 +77,9 @@ export function packFormat(bank: BatchBank, format: BatchFormat, campaignName: s
     files: clipsGo ? step.files.filter(product) : [],
     heard: undefined,
   }))
-  const { paused: _paused, dropCut: _c, dropCaptions: _p, dropZoom: _z, dropMirror: _m, ...rest } = format
+  // Two of you: his scripts and texts go; which of his takes go together,
+  // and his pictures over it, don't.
+  const { paused: _paused, dropCut: _c, dropCaptions: _p, dropZoom: _z, dropMirror: _m, pairs: _pairs, overlays: _overlays, ...rest } = format
   return {
     campaignName,
     format: { ...rest, ...(!format.headlines?.length && bank.headlines.length > 0 ? { headlines: [...bank.headlines] } : {}) },

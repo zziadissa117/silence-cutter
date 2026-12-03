@@ -321,6 +321,8 @@ export interface MontageParts {
     /** Split screen (splitScreen.ts, splitRender.ts): `steps` are the match
      *  clip, him at the computer and the product; its lines and amount. */
     split?: SplitLook
+    /** Two of you: the right take that goes with this left one. */
+    twin?: { right: BankFile }
     /** The campaign's product showcase in steps (batch.ts BatchStep): one
      *  clip per step, in order, each playing the moment something happens in
      *  it (stepPiece.ts). `product` is then the first step's clip. Videos

@@ -84,6 +84,8 @@ export interface BatchVideo {
   /** Split screen (splitScreen.ts): `steps` are the match, the computer clip
    *  and the product; these are its lines and its amount. */
   split?: SplitLook
+  /** Two of you: the right take that goes with this left one. */
+  twin?: { right: BankFile }
   /** The product showcase in steps: one clip each, in order, with the
    *  step's name (its words over the clip, batch.stepTitle). */
   steps?: { file: BankFile; name?: string }[]
@@ -238,6 +240,8 @@ export function runSlots({
  *  needed: without one the videos have no words on them. */
 export function missingFor(bank: BatchBank): string[] {
   if (bank.layout === 'trial') return trialMissing(bank)
+  // Two of you: a pair is all a video needs.
+  if (bank.twin) return bank.twin.pairs.length > 0 ? [] : ['a left take and the right take filmed after it']
   // Formats: missing only when not one of them can make a video - then what
   // the first one waiting is missing, by its name.
   const formats = liveFormats(bank)
@@ -371,6 +375,12 @@ export function videoOf(
     music: green ? null : byId(bank.music, pick.music),
     ...(green ? { greenScreen: bank.corner ?? DEFAULT_CORNER } : {}),
     ...(bank.split ? { split: { lines: bank.split.lines, amount: moneyLine(seed, bank.split.money) } } : {}),
+    ...((): { twin?: { right: BankFile } } => {
+      // Two of you: the right take paired with this left one.
+      const pair = bank.twin?.pairs.find((p) => p.left === pick.reaction)
+      const right = pair ? bank.twin!.rights.find((r) => r.id === pair.right) : undefined
+      return right ? { twin: { right } } : {}
+    })(),
     ...(onFormula
       ? { headline: formulaText(onFormula, line), formula: { left: onFormula.left, right: onFormula.right, line, ...(says === 'headlines' ? { plain: true } : {}) } }
       : { headline: pick.headline }),

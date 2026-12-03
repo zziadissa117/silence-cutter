@@ -140,7 +140,8 @@ import {
 } from './look'
 import { postKind } from './postKind'
 import { forgetSend, keepVoiceOnly, queueSend, replaceNow, sending, startSending, watchSending } from './outbox'
-import { headlineFor, listen, make, makeCampaignVideo, makeGreenScreen, makeMontage, makeReaction, makeSongCopy, makeSplit, plainCut, type CampaignResult, type PopSettings } from './pipeline'
+import { headlineFor, listen, make, makeCampaignVideo, makeGreenScreen, makeMontage, makeReaction, makeSongCopy, makeSplit,
+  makeTwin, plainCut, type CampaignResult, type PopSettings } from './pipeline'
 import { makeCutout } from './cutout'
 import { popCue, posterOf, useVideoBank, videoFile, type BankVideo } from './videoBank'
 import { wordMoments } from './moments'
@@ -2156,6 +2157,65 @@ export function CampaignApp() {
           if (!track) throw new SilenceCutError("This copy's song is no longer on this phone. Remove it, and the batch makes another.")
           setPhase('cutting', 0)
           result = await watched(makeSongCopy(file, track, copy.talks, (p) => setPhase('cutting', p)))
+        } else if (next.montage?.bank?.twin) {
+          // Two of you: his left take and his right take talking to each
+          // other (twinRender.ts) - each heard once, the words kept.
+          const twin = next.montage.bank.twin
+          const leftClip = batchBank?.reactions.find((r) => r.id === next.montage!.bank!.reaction.id) ?? next.montage.bank.reaction
+          const rightClip = batchBank?.reactions.find((r) => r.id === twin.right.id) ?? twin.right
+          const rightFile = await bankFileOf(rightClip)
+          const heard = async (clip: BankFile, blob: Blob) => {
+            if (!keptWords(clip)) setPhase('listening', 0)
+            return drawnWords(
+              await watched(
+                talkWords(clip, blob, {
+                  settings: next.settings,
+                  names: jobCampaign.brandWords ?? [],
+                  onModel: (p) => setPhase('model', p),
+                  onListen: (p) => setPhase('listening', p),
+                }),
+              ),
+              bareRef.current,
+            )
+          }
+          const leftWords = await heard(leftClip, file)
+          const rightWords = await heard(rightClip, rightFile)
+          const track = await montageMusic(next)
+          const overlays = (
+            await Promise.all(
+              (jobFormat?.overlays ?? []).map(async (o) => {
+                const blob = await loadBankFile(o.file).catch(() => null)
+                return blob ? { file: blob, type: o.file.type, place: o.place } : null
+              }),
+            )
+          ).filter((o): o is NonNullable<typeof o> => o !== null)
+          setPhase('cutting', 0)
+          result = await watched(
+            makeTwin(
+              {
+                left: file,
+                right: rightFile,
+                leftWords,
+                rightWords,
+                ...(leftClip.pictureLag ? { leftLag: leftClip.pictureLag } : {}),
+                ...(rightClip.pictureLag ? { rightLag: rightClip.pictureLag } : {}),
+                music: track,
+                headlineText: hookText,
+                headlinePlace: jobFormat?.headlinePlace ?? null,
+                captions: captionsRef.current
+                  ? {
+                      position: jobFormat?.captionY ?? defaultCaptionPosition(),
+                      ...batchCaptionLook(jobFormat, batchBank, { style: defaultCaptionStyle(), size: defaultCaptionSize() }),
+                    }
+                  : null,
+                texts: (jobFormat?.texts ?? []).filter((t) => t.text.trim()).map((t) => ({ text: t.text, place: t.place, ...(t.style ? { style: t.style } : {}) })),
+                overlays,
+              },
+              jobCampaign,
+              jobAngle,
+              (p) => setPhase('cutting', p),
+            ),
+          )
         } else if (next.montage?.bank?.split && next.montage.bank.steps?.length === 3) {
           // Split screen: him on top, the match then the product under him.
           const [under, desk, product] = await Promise.all(next.montage.bank.steps.map((s) => bankFileOf(s.file)))
@@ -3634,6 +3694,7 @@ export function CampaignApp() {
           ...(v.formula ? { formula: v.formula } : {}),
           ...(v.greenScreen ? { greenScreen: v.greenScreen } : {}),
           ...(v.split ? { split: v.split } : {}),
+          ...(v.twin ? { twin: v.twin } : {}),
           ...(v.steps ? { steps: v.steps } : {}),
           ...(v.headlineStyle ? { headlineStyle: v.headlineStyle } : {}),
           ...(v.trial ? { trial: v.trial } : {}),

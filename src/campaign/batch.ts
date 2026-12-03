@@ -9,6 +9,7 @@
 // itself. What was made is kept, so the next batch carries on where this
 // one left off.
 
+import type { TwinSide } from './twin'
 import { DEFAULT_MONEY, hookReactions, splitSteps, type MoneyRange, type SplitLine, type SplitRole } from './splitScreen'
 import type { CaptionSize, CaptionStyle, CaptionWord } from './captions'
 import type { ClipSource } from './dropQueue'
@@ -93,8 +94,19 @@ export interface BankFile {
   made?: number
   /** A split screen format's clip (splitScreen.ts): a match clip under his
    *  reaction ('under', kept with the products) or him at the computer
-   *  ('desk', kept with his clips). Absent: the reaction / the product. */
-  role?: SplitRole
+   *  ('desk', kept with his clips). Absent: the reaction / the product.
+   *  Two of you (twin.ts): the side he stands on in this take. */
+  role?: SplitRole | TwinSide
+  /** When it was filmed (ms, the file's own date): a two-of-you left take
+   *  goes with the right take filmed after it. */
+  filmedAt?: number
+  /** Two of you: which of the format's scripts it follows (null: none). */
+  script?: number | null
+  /** Two of you: a tiny grey picture of it, to tell rooms apart. */
+  look?: number[]
+  /** Fix sync, for a take saved from an app (autoSync.ts): its picture this
+   *  much later. */
+  pictureLag?: number
 }
 
 /** What one kind of video in a batch is: his silent reaction then the
@@ -102,7 +114,7 @@ export interface BankFile {
  *  in a corner over the product (his ask, 2026-11-06: "reaction format,
  *  talking head format, green screen format" - all in the one batch of the
  *  account, several of each when the angles differ). */
-export type FormatKind = 'reaction' | 'talking' | 'greenscreen' | 'split'
+export type FormatKind = 'reaction' | 'talking' | 'greenscreen' | 'split' | 'twin'
 
 export interface BatchFormat {
   id: string
@@ -120,6 +132,14 @@ export interface BatchFormat {
   lines?: SplitLine[]
   /** Split screen: the range its "+$" amounts are drawn from. */
   money?: MoneyRange
+  /** Two of you: his scripts (up to a few), each take matched to one. */
+  scripts?: string[]
+  /** Two of you: each left take with its right take (twin.pairTakes), one
+   *  video each. */
+  pairs?: { left: string; right: string }[]
+  /** Two of you: his own words and pictures/videos over the whole video. */
+  texts?: StepText[]
+  overlays?: StepOverlay[]
   /** Where he put the hook's headline on its videos, dragged and pinched on
    *  a phone screen (HookPlace.tsx, his ask 2026-11-28). Absent: the
    *  campaign's spot, a little lower, as always. */
@@ -202,6 +222,7 @@ export const FORMAT_KINDS: { kind: FormatKind; label: string; hint: string }[] =
   { kind: 'reaction', label: 'Reaction', hint: 'You react without a word, then the product. Music only.' },
   { kind: 'talking', label: 'Talking head', hint: 'You talk to the camera - your voice kept with captions, music under it - then the product.' },
   { kind: 'greenscreen', label: 'Green screen', hint: 'The product plays full screen, you cut out of your background in a corner.' },
+  { kind: 'twin', label: 'Two of you', hint: 'Two takes from one tripod - you on the left, then you on the right - talking to each other. Each pair makes one video.' },
   { kind: 'split', label: 'Split screen', hint: 'You on top, the match then the product under you. Money pops up on the goal, the steps written in the middle.' },
 ]
 
@@ -293,6 +314,8 @@ export interface BatchBank {
   corner?: { side: 'left' | 'right'; sizePct: number }
   /** A split screen format's bank (formatBank): its lines and money range. */
   split?: { lines: SplitLine[]; money: MoneyRange }
+  /** Two of you (a format's own bank only): its pairs, and its right takes. */
+  twin?: { pairs: { left: string; right: string }[]; rights: BankFile[] }
   /** On the engine: the batch it is making now, to follow. */
   engineJob?: string
   /** The campaign's product showcase in order (Set order): each step its own
@@ -911,6 +934,33 @@ export function withSongFormat(song: BankFile, formatId: string, on: boolean, al
  *  with the batch's headlines, looks, music and progress. */
 export function formatBank(bank: BatchBank, format: BatchFormat): BatchBank {
   const mine = inFormat(format.id)
+  if (format.kind === 'twin') {
+    // Each left take with its right take: the left as "his clip", used once;
+    // the right goes with it (videoOf), never mixed with another.
+    const clips = bank.reactions.filter(mine)
+    const ids = new Set(clips.map((c) => c.id))
+    const pairs = (format.pairs ?? []).filter((p) => ids.has(p.left) && ids.has(p.right))
+    const lefts = new Set(pairs.map((p) => p.left))
+    const rights = clips.filter((c) => pairs.some((p) => p.right === c.id))
+    return {
+      ...bank,
+      layout: 'after',
+      reactions: clips.filter((c) => lefts.has(c.id)).map((c) => ({ ...c, talks: true })),
+      // The mixer needs a product: one stands in, the same for every video.
+      products: rights.slice(0, 1),
+      steps: undefined,
+      twin: { pairs, rights },
+      reactionsOnce: true,
+      productsOnce: undefined,
+      ...(format.noHeadline ? { headlines: [], looks: undefined, hook: undefined, headlineStyles: undefined, headlineStyle: undefined, formula: undefined } : {}),
+      formula: undefined,
+      music: songsOf(bank.music, format.id),
+      ...(format.headlines?.length && !format.noHeadline ? { headlines: format.headlines } : {}),
+      ...(format.noMusic ? { music: [] } : {}),
+      voice: undefined,
+      formats: [],
+    }
+  }
   if (format.kind === 'split') {
     // His reactions, the match clips under them, him at the computer and the
     // product: one of each in every video, as three steps after the reaction.
