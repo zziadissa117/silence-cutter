@@ -10,6 +10,7 @@
 // whole day listens to every video, sorts them, waits for his approval, and
 // only then makes each - without listening again.
 
+import { renderTwin, type TwinInput } from './twinRender'
 import { DEFAULT_POP_POSITION, POP_SIZE, type PopPosition } from './popVideo'
 import type { Voices } from './voiceProfile'
 import type { AngleEffects } from './effects'
@@ -621,6 +622,34 @@ export async function makeSplit(
     headline: input.headlineText.trim(),
     notHeard: [],
     said: '',
+    montage: {
+      seconds: [rendered.totalSec],
+      music: input.music && !rendered.musicFailed ? input.music.name : null,
+      ...(rendered.musicFailed ? { musicFailed: rendered.musicFailed } : {}),
+    },
+  }
+}
+
+/** A "two of you" video: his left take and his right take talking to each
+ *  other (twinRender.ts). */
+export async function makeTwin(
+  input: Omit<TwinInput, 'look'>,
+  campaign: Campaign,
+  angle: Angle,
+  onRenderProgress?: (fraction: number) => void,
+): Promise<CampaignResult> {
+  const rendered = await renderTwin({ ...input, look: videoLook(campaign, angle, [], null) }, onRenderProgress)
+  return {
+    blob: rendered.blob,
+    storedAs: rendered.storedAs,
+    originalDurationSec: rendered.totalSec,
+    newDurationSec: rendered.totalSec,
+    cuts: 0,
+    logoAt: [],
+    picturesAt: [],
+    headline: input.headlineText.trim(),
+    notHeard: [],
+    said: rendered.conversation.words.map((w) => w.text.trim()).filter(Boolean).join(' '),
     montage: {
       seconds: [rendered.totalSec],
       music: input.music && !rendered.musicFailed ? input.music.name : null,
