@@ -3,6 +3,17 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## A variation's clips no longer go silent when their sound is the iPhone's second track
+- His friend's variation (2026-12-03, the video sent): sound for 20 s, then nothing at all from 20.6 s to 57.4 s -
+  whole clips in the middle silent - then sound again at the end. The clips are 4K iPhone recordings; a newer iPhone
+  keeps more than one sound track in such a video (Spatial Audio, which the browser can't decode, before the ordinary
+  stereo one), and only the first was ever tried. When it couldn't be decoded, the slow way (the whole 4K file read
+  at once) failed too, with nothing said - and the clip played silent.
+- Now each clip's sound is the first of its tracks the phone can decode (`clipParts.readableSound`, in `openClip`,
+  used by every batch and variation video). A clip with sound the phone can't decode, and the slow way failing, are
+  both reported now (check / fallback `clip sound`), so a silent clip is never a mystery again.
+- Make the variations again after updating; the ones already made keep their silence.
+
 ## A reaction video with no song keeps its clips' own sound, not silence
 - His report (2026-12-03): his friend's Trybe videos in Variations came out with no sound at all. A reaction video
   (batch or Variations) mutes its clips' own sound and plays only the format's song - and Variations keep their own

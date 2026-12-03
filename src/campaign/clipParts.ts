@@ -120,17 +120,28 @@ export async function usualFrame(video: InputVideoTrack, from: number): Promise<
   return gaps.length ? [...gaps].sort((a, b) => a - b)[Math.floor(gaps.length / 2)] : 1 / 30
 }
 
+/** The clip's sound track this phone can decode. A newer iPhone's video can
+ *  hold more than one - Spatial Audio first, which the browser can't decode,
+ *  then ordinary stereo - and only the first was ever tried: his friend's 4K
+ *  clips came out silent in the middle of a variation (2026-12-03). */
+export async function readableSound(input: Input): Promise<{ track: InputAudioTrack | null; any: boolean; codecs: string[] }> {
+  const tracks = await input.getAudioTracks().catch(() => [] as InputAudioTrack[])
+  for (const track of tracks) if (await track.canDecode().catch(() => false)) return { track, any: true, codecs: [] }
+  const codecs = await Promise.all(tracks.map((t) => t.getCodecParameterString().catch(() => null).then((c) => c ?? String(t.codec ?? '?'))))
+  return { track: null, any: tracks.length > 0, codecs }
+}
+
 /** Opens a clip, or says in plain words why it can't be used. The caller
  *  disposes `input`. */
 export async function openClip(file: Blob, which: string): Promise<Clip> {
   const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS })
   try {
-    const [video, audio] = await Promise.all([input.getPrimaryVideoTrack(), input.getPrimaryAudioTrack()])
+    const [video, sound] = await Promise.all([input.getPrimaryVideoTrack(), readableSound(input)])
+    const audio = sound.track
     if (!video) throw new SilenceCutError(`The ${which} clip has no picture in it.`)
     if (!(await video.canDecode())) {
       throw new SilenceCutError(`This browser can't read the ${which} clip's format. Try saving it again from Photos.`)
     }
-    const soundReadable = audio ? await audio.canDecode() : false
     const [width, height, shownFrom, duration] = await Promise.all([
       video.getDisplayWidth(),
       video.getDisplayHeight(),
@@ -139,7 +150,12 @@ export async function openClip(file: Blob, which: string): Promise<Clip> {
     ])
     if (!(duration > shownFrom)) throw new SilenceCutError(`The ${which} clip is empty.`)
     const first = await steadyStart(video, shownFrom, duration)
-    return { input, video, audio: soundReadable ? audio : null, hasSound: Boolean(audio), file, width, height, first, duration }
+    if (!audio && sound.any) {
+      // Its sound can only be read the slow way (soundOf), if at all: said,
+      // so a clip that comes out silent is never a mystery.
+      report({ kind: 'check', phase: 'clip sound', message: `${file instanceof File ? file.name : which}: no sound track this phone can decode (${sound.codecs.join(', ')}) - read with the audio decoder instead` })
+    }
+    return { input, video, audio, hasSound: sound.any, file, width, height, first, duration }
   } catch (error) {
     input.dispose()
     throw error
@@ -182,6 +198,7 @@ export function soundOf(clip: Clip, rate: number): Promise<AudioBuffer | null> {
         return await context.decodeAudioData(await clip.file.arrayBuffer())
       } catch (error) {
         console.warn("A clip's sound couldn't be read either way:", error)
+        report({ kind: 'fallback', phase: 'clip sound', message: `${clip.file instanceof File ? clip.file.name : 'a clip'} (${Math.round((clip.file?.size ?? 0) / 1e6)} MB): its sound couldn't be read either way, so it plays silent - ${error instanceof Error ? error.message : String(error)}` })
         return null
       }
     })()
