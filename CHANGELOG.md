@@ -3,6 +3,14 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Teleprompter test: the widget opens on the tap
+- His test (2026-12-04): Start widget only played the video - "The request is not triggered by user
+  activation". The page waited for the video to start before asking for the floating window, and Safari forgets
+  the tap across that wait. Now the window is asked for in the same instant as the tap (iPhone's own
+  `webkitSetPresentationMode` first, then the standard one), and the button only lights up once the video is
+  loaded. If it still can't open, the page says to tap the video's own two-squares button or swipe home while it
+  plays (`autopictureinpicture`). `src/prompter/main.ts`, `prompter.html`.
+
 ## Videos list: Edit or Auto approve, and only what needs him
 - His ask (2026-12-04, option B5 of the designs): a video waiting for him has two buttons, no others. **Edit**
   opens its usual check (where it goes, music, pictures, then captions - `startCheck`, now for a video with no

@@ -151,8 +151,17 @@ async function make() {
     if (url) URL.revokeObjectURL(url)
     url = URL.createObjectURL(new Blob([buffer], { type: 'video/mp4' }))
     video.src = url
-    said.textContent = `Ready - ${timed.length} lines, ${Math.round(end)} s. Tap Start widget.`
-    widget.disabled = false
+    // The widget can only be asked for once the video is loaded, so the
+    // button waits for that here - never after the tap.
+    video.addEventListener(
+      'loadedmetadata',
+      () => {
+        said.textContent = `Ready - ${timed.length} lines, ${Math.round(end)} s. Tap Start widget.`
+        widget.disabled = false
+      },
+      { once: true },
+    )
+    video.load()
   } catch (error) {
     said.textContent = `It couldn't be made: ${error instanceof Error ? error.message : String(error)}`
   } finally {
@@ -183,17 +192,33 @@ if ('mediaSession' in navigator) {
   set('nexttrack', () => jump(1))
 }
 
-widget.addEventListener('click', () => void startWidget())
+// The widget is asked for in the same instant as the tap, before anything
+// is waited on: Safari forgets the tap across an await ("The request is not
+// triggered by user activation" - his test, 2026-12-04, when play() was
+// awaited first).
+widget.addEventListener('click', startWidget)
 
-async function startWidget() {
+function startWidget() {
+  const v = video as HTMLVideoElement & { webkitSetPresentationMode?: (mode: string) => void; webkitSupportsPresentationMode?: (mode: string) => boolean }
+  const failed = (error: unknown) => {
+    said.textContent = `The widget couldn't open (${error instanceof Error ? error.message : String(error)}). Tap the small two-squares button on the video itself, or swipe home while it plays.`
+  }
   try {
     video.currentTime = 0
-    await video.play()
-    const v = video as HTMLVideoElement & { webkitSetPresentationMode?: (mode: string) => void; webkitSupportsPresentationMode?: (mode: string) => boolean }
-    if (document.pictureInPictureEnabled && typeof video.requestPictureInPicture === 'function') await video.requestPictureInPicture()
-    else if (v.webkitSupportsPresentationMode?.('picture-in-picture')) v.webkitSetPresentationMode!('picture-in-picture')
-    else said.textContent = "This browser can't float the video. Open this page in Safari on your iPhone."
+    if (v.webkitSupportsPresentationMode?.('picture-in-picture') && v.webkitSetPresentationMode) {
+      // iPhone Safari: its own way, which never waits.
+      v.webkitSetPresentationMode('picture-in-picture')
+      video.play().catch(failed)
+    } else if (document.pictureInPictureEnabled && typeof video.requestPictureInPicture === 'function') {
+      const asked = video.requestPictureInPicture()
+      video.play().catch(failed)
+      asked.catch(failed)
+    } else {
+      said.textContent = "This browser can't float the video. Open this page in Safari on your iPhone."
+      return
+    }
+    said.textContent = 'Widget open - swipe home and open the Camera app.'
   } catch (error) {
-    said.textContent = `The widget couldn't open: ${error instanceof Error ? error.message : String(error)}`
+    failed(error)
   }
 }
