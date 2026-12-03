@@ -3,6 +3,18 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## A teleprompter to test: a widget over the Camera app
+- His ask (2026-12-03): paste a script, "make a widget", and read it over the iPhone's own Camera app, scrolling at
+  the right speed, very well divided. Step one, a test page: **/prompter.html** (no login).
+- The script is cut into short lines where he would pause - sentence ends, commas, before "and"/"but"/"so" - never
+  across two sentences, never a word or two left alone (`prompter/lines.ts`). Prepare makes it into a real video on
+  the phone (a 3-2-1, then the line being said big and bright, the next dimmed below, a bar along the bottom), at the
+  speed set; Start widget plays it in a Picture-in-Picture window. A page's own drawing stops when Safari is left -
+  a video doesn't, so it keeps scrolling over the Camera app. Pause/play on the window stop and start it; its
+  skip buttons, where the phone shows them, go a line back or on (`prompter/main.ts`).
+- Not part of the Cutter yet: once it works on his iPhone, the script goes in the Cutter and the speed comes from
+  how fast he talks in his videos.
+
 ## A variation's clips no longer go silent when their sound is the iPhone's second track
 - His friend's variation (2026-12-03, the video sent): sound for 20 s, then nothing at all from 20.6 s to 57.4 s -
   whole clips in the middle silent - then sound again at the end. The clips are 4K iPhone recordings; a newer iPhone

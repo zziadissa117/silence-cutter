@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/ugc-roadmap-180.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#05070b" />
+    <title>Teleprompter</title>
+    <style>
+      :root { color-scheme: dark; }
+      html, body { margin: 0; background: #05070b; color: #fff; font: 16px -apple-system, system-ui, sans-serif; overflow-x: clip; }
+      main { max-width: 560px; margin: 0 auto; padding: 20px 16px 60px; display: flex; flex-direction: column; gap: 14px; }
+      h1 { font-size: 28px; margin: 4px 0 0; }
+      p { margin: 0; color: #a1a1aa; line-height: 1.4; }
+      textarea { width: 100%; box-sizing: border-box; min-height: 180px; padding: 12px; border-radius: 12px; border: 1px solid #2c2c2e; background: #111114; color: #fff; font: inherit; font-size: 16px; }
+      label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
+      .row { display: flex; align-items: center; gap: 10px; }
+      input[type=range] { flex: 1; }
+      button { height: 52px; border: 0; border-radius: 14px; background: #2c2c2e; color: #fff; font: inherit; font-size: 17px; font-weight: 700; }
+      button.go { background: linear-gradient(180deg, #8b7cff, #6d5cf6); }
+      button:disabled { opacity: 0.45; }
+      video { width: 100%; border-radius: 12px; background: #000; }
+      .seg { display: flex; gap: 6px; }
+      .seg button { flex: 1; height: 42px; font-size: 15px; }
+      .seg button.on { background: #6d5cf6; }
+      #said { min-height: 1.4em; }
+      ol { margin: 0; padding-left: 22px; color: #d4d4d8; line-height: 1.5; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Teleprompter</h1>
+      <p>Test: paste a script, tap Prepare, then Start widget. Then swipe home and open the Camera app - the script keeps scrolling in a small window over it.</p>
+      <label>
+        Your script
+        <textarea id="script"></textarea>
+      </label>
+      <label>
+        Speed <span id="speedSaid"></span>
+        <div class="row"><span>Slower</span><input id="speed" type="range" min="100" max="230" step="5" /><span>Faster</span></div>
+      </label>
+      <div class="seg" role="radiogroup" aria-label="Widget shape">
+        <button type="button" data-shape="wide">Wide</button>
+        <button type="button" data-shape="tall">Tall</button>
+      </div>
+      <button id="prepare" type="button" class="go">Prepare</button>
+      <p id="said"></p>
+      <video id="video" muted playsinline controls autopictureinpicture></video>
+      <button id="widget" type="button" class="go" disabled>Start widget</button>
+      <p><b>On the widget:</b> pause / play stops and starts the script. If the ⏪ ⏩ buttons show, they go back or forward one line. Drag it anywhere, pinch it bigger or smaller.</p>
+      <ol id="lines"></ol>
+    </main>
+    <script type="module" src="/src/prompter/main.ts"></script>
+  </body>
+</html>

@@ -62,6 +62,8 @@ export default defineConfig({
       input: {
         main: here('./index.html'),
         campaign: here('./campaign.html'),
+        // The teleprompter test (src/prompter): a page of its own, no login.
+        prompter: here('./prompter.html'),
       },
       // The AAC encoder only the Cutter server needs (serverMode.ts), in a
       // file of its own that a phone never fetches or keeps.
