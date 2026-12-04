@@ -512,6 +512,16 @@ export function BatchView({
     }
   }, [reactionIds, posts.length]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Two of you: each format's pairs worked out again from its takes as they
+  // are - so takes already in pair up by the rules as they are now (his
+  // report, 2026-12-04: a left and a right that never paired).
+  useEffect(() => {
+    if (!bank) return
+    const stale = formatsOf(bank).filter((f) => f.kind === 'twin' && JSON.stringify(pairsOf(f, bank.reactions).pairs) !== JSON.stringify(f.pairs ?? []))
+    if (stale.length === 0) return
+    keep({ ...bank, formats: formatsOf(bank).map((f) => (stale.includes(f) ? { ...f, pairs: pairsOf(f, bank.reactions).pairs } : f)) })
+  }, [bank]) // eslint-disable-line react-hooks/exhaustive-deps
+
   /** The two of you format whose own words and pictures are being placed. */
   const [twinTexts, setTwinTexts] = useState<string | null>(null)
   /** Its takes being read as they are dropped in. */

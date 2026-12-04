@@ -3,6 +3,15 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Two of you: a left and a right always pair, whichever was filmed first
+- His report (2026-12-04): one left take and one right take - "Not in a video: no right take filmed after it".
+  The pairing only took a right take filmed after the left one; his right take was earlier.
+- Now each left take goes with the right take filmed closest to it in time, before or after, closest pairs first
+  (`twin.pairTakes`); the same-place check only refuses a really different room (his own body is in the picture,
+  on one side or the other, which made two takes of one tripod look further apart than they are). A take left
+  alone says plainly why: no right take yet / every right take already has its partner / not the same script or
+  place. Takes already in the bank pair up again by these rules as soon as the Batch tab opens.
+
 ## What a phone loses comes back from the login: posting, voices, server
 - His report (2026-12-04): after being signed out and signing in again his campaigns were there, but posting, his
   keys and his voice had to be set up again. Two causes: the posting function answered "no-profile" when it

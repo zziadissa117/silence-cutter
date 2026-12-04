@@ -155,8 +155,27 @@ describe('two of you: which takes go together', () => {
       { left: 'L3', right: 'R3' },
     ])
     expect(alone).toEqual([
-      { id: 'L4', why: 'no right take filmed after it' },
-      { id: 'R3x', why: 'no left take before it' },
+      { id: 'R3x', why: 'no left take filmed in the same place' },
+      { id: 'L4', why: 'no right take filmed in the same place' },
     ])
+  })
+
+  it('pairs one left and one right whichever was filmed first (his report, 2026-12-04)', () => {
+    const takes = [
+      { id: 'R', side: 'right' as const, at: 1, script: null },
+      { id: 'L', side: 'left' as const, at: 2, script: null },
+    ]
+    expect(pairTakes(takes)).toEqual({ pairs: [{ left: 'L', right: 'R' }], alone: [] })
+  })
+
+  it('says plainly what a take is missing', () => {
+    expect(pairTakes([{ id: 'L', side: 'left', at: 1 }]).alone[0].why).toBe('no right take yet')
+    const two = pairTakes([
+      { id: 'L1', side: 'left', at: 1 },
+      { id: 'L2', side: 'left', at: 3 },
+      { id: 'R', side: 'right', at: 2 },
+    ])
+    expect(two.pairs).toHaveLength(1)
+    expect(two.alone[0].why).toMatch(/already has its partner/)
   })
 })

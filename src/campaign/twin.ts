@@ -311,35 +311,46 @@ const lookApart = (a?: readonly number[], b?: readonly number[]) => {
   return s / a.length
 }
 
-/** Rooms further apart than this are not one tripod set-up. */
-const OTHER_PLACE = 40
+/** Rooms further apart than this are not one tripod set-up - only a really
+ *  different place: his own body is in the picture, on one side or the other. */
+const OTHER_PLACE = 80
 
-/** Each left take with the right take filmed after it - the same script and
- *  the same place - he films script 1 on the left, then on the right, then
- *  script 2... Each take in one pair at most. */
+/** Each left take with the right take filmed closest to it in time - before
+ *  or after (his report, 2026-12-04: one left and one right said "no right
+ *  take filmed after it"; he can film either side first) - the same script
+ *  when both are known, the same place. The closest pairs are made first;
+ *  each take is in one pair at most. */
 export function pairTakes(takes: readonly Take[]): Pairing {
-  const sorted = [...takes].sort((a, b) => a.at - b.at)
+  const lefts = takes.filter((t) => t.side === 'left')
+  const rights = takes.filter((t) => t.side === 'right')
+  const fits = (l: Take, r: Take) => (l.script == null || r.script == null || l.script === r.script) && lookApart(l.look, r.look) <= OTHER_PLACE
+  const candidates = lefts
+    .flatMap((l) => rights.filter((r) => fits(l, r)).map((r) => ({ l, r, gap: Math.abs(r.at - l.at) })))
+    .sort((a, b) => a.gap - b.gap || a.l.at - b.l.at)
   const used = new Set<string>()
   const pairs: { left: string; right: string }[] = []
-  const alone: { id: string; why: string }[] = []
-  for (const left of sorted.filter((t) => t.side === 'left')) {
-    const after = sorted.filter((t) => t.side === 'right' && !used.has(t.id) && t.at >= left.at)
-    const fits = (r: Take) =>
-      (left.script == null || r.script == null || left.script === r.script) && lookApart(left.look, r.look) <= OTHER_PLACE
-    const right = after.find(fits)
-    if (right) {
-      used.add(right.id)
-      used.add(left.id)
-      pairs.push({ left: left.id, right: right.id })
-    } else {
-      alone.push({
-        id: left.id,
-        why: after.length === 0 ? 'no right take filmed after it' : after.some((r) => lookApart(left.look, r.look) <= OTHER_PLACE) ? 'no right take of the same script after it' : 'no right take in the same place after it',
-      })
-    }
+  for (const { l, r } of candidates) {
+    if (used.has(l.id) || used.has(r.id)) continue
+    used.add(l.id)
+    used.add(r.id)
+    pairs.push({ left: l.id, right: r.id })
   }
-  for (const t of sorted) {
-    if (t.side === 'right' && !used.has(t.id)) alone.push({ id: t.id, why: 'no left take before it' })
+  pairs.sort((a, b) => (takes.find((t) => t.id === a.left)?.at ?? 0) - (takes.find((t) => t.id === b.left)?.at ?? 0))
+  const alone: { id: string; why: string }[] = []
+  for (const t of [...takes].sort((a, b) => a.at - b.at)) {
+    if (used.has(t.id)) continue
+    const all = t.side === 'left' ? rights : lefts
+    const others = all.filter((o) => !used.has(o.id))
+    const otherName = t.side === 'left' ? 'right' : 'left'
+    const why =
+      all.length === 0
+        ? `no ${otherName} take yet`
+        : others.length === 0
+          ? `every ${otherName} take already has its partner - drop in one more ${otherName} take`
+          : others.some((o) => lookApart(t.look, o.look) <= OTHER_PLACE)
+            ? `no ${otherName} take of the same script`
+            : `no ${otherName} take filmed in the same place`
+    alone.push({ id: t.id, why })
   }
   return { pairs, alone }
 }
