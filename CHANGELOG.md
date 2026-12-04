@@ -3,6 +3,16 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Two of you: the side listening is never slowed down
+- His report (2026-12-04): one side "kind of slows down for a second before talking". While one side talks
+  the other shows him listening, from the pause he left in his take; when that pause was shorter than the
+  other's line it was played slower (down to 0.35x) - and when far too short, started earlier into his last
+  words, his mouth moving with no sound.
+- Now it always plays at the speed it was filmed (`twin.listening` gives stretches, each 1x; the conversation
+  cuts a shot wherever either side jumps). A pause too short is filled with his other quiet moments of the
+  same take, the nearest first (`twin.quietOf`: between his lines and long pauses inside them), never with
+  him talking; leading into his own line, the real lead-in still comes last. A pause long enough is as before.
+
 ## Two of you: the script decides the whole video
 - His ask (2026-12-04): the script is not only for the captions. He pastes the whole script, a line each -
   "LEFT: 2027 was the worst." / "RIGHT: 2027 was the best." ... - and it decides who talks first, the order

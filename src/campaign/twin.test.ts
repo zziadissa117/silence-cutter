@@ -80,11 +80,29 @@ describe('two of you: the conversation', () => {
     for (let i = 1; i < made.words.length; i++) expect(made.words[i].start).toBeGreaterThanOrEqual(made.words[i - 1].start)
   })
 
-  it('plays a short listening stretch slower, never past its own talking', () => {
+  it('plays the listening side at the speed it was filmed, never slower (his ask, 2026-12-04)', () => {
     for (const shot of made.shots) {
       const listener = shot.speaker === 'left' ? shot.right : shot.left
-      expect(listener.to - listener.from).toBeGreaterThan(0)
-      expect((listener.to - listener.from) / shot.length).toBeLessThanOrEqual(1.0001)
+      expect(listener.to - listener.from).toBeCloseTo(shot.length, 6)
+    }
+  })
+
+  it('fills a pause too short with his other quiet moments - never him talking with no sound', () => {
+    // The right take paused only 0.5 s where the left's long line goes.
+    const l = [...line(0.5, 'one two three four five six seven eight nine ten'), ...line(8, 'again')]
+    const r = [...line(1, 'yes'), ...line(1.9, 'no'), ...line(9, 'fine then')]
+    const turns = { left: splitTurns(l, 2), right: splitTurns(r, 3) }
+    const talk = conversation({ turns: turns.left, length: 12 }, { turns: turns.right, length: 12 }, [
+      { side: 'right', index: 0 },
+      { side: 'left', index: 0 },
+      { side: 'right', index: 1 },
+      { side: 'left', index: 1 },
+      { side: 'right', index: 2 },
+    ])
+    const rightWords = turns.right.flatMap((t) => t.words)
+    for (const shot of talk.shots.filter((s) => s.speaker === 'left')) {
+      expect(shot.right.to - shot.right.from).toBeCloseTo(shot.length, 6)
+      for (const w of rightWords) expect(shot.right.to <= w.start + 1e-6 || shot.right.from >= w.end - 1e-6).toBe(true)
     }
   })
 })

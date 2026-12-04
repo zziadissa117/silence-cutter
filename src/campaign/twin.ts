@@ -20,9 +20,8 @@ export interface Turn {
   words: CaptionWord[]
 }
 
-/** A stretch of a take, played over `length` seconds of the video - slower
- *  than filmed when `to - from` is shorter (a side listening a bit longer
- *  than it did when filmed). */
+/** A stretch of a take, played at the speed it was filmed (`to - from` is
+ *  the shot's length). */
 export interface Span {
   from: number
   to: number
@@ -59,8 +58,6 @@ export const INNER = 0.6
 const TURN_GAP_MIN = 0.45
 /** A pause inside a turn at least this long is a turn of the other side's. */
 const LONG_PAUSE = 1.0
-/** Listening footage is never played slower than this; below it, held. */
-const SLOWEST = 0.35
 
 /** His words in a take cut into `count` turns at the `count - 1` longest
  *  pauses. */
@@ -220,19 +217,35 @@ export function conversation(left: Side, right: Side, order: readonly Talk[] = a
     // from where it stopped talking - each side jumps once a round.
     const leadsIn = live[turnNo + 1]?.side === otherSide && side === live[0].side
     const listen = listening(other, earlier ? other.turns[earlier.index]! : null, later ? other.turns[later.index]! : null, leadsIn, total)
+    // The listening side's stretches, one after another, each at real
+    // speed: a shot ends wherever either side jumps.
+    const listenAt = (into: number): { k: number; off: number } => {
+      let k = 0
+      let off = into
+      while (k < listen.length - 1 && off >= listen[k].to - listen[k].from - 1e-9) {
+        off -= listen[k].to - listen[k].from
+        k++
+      }
+      return { k, off }
+    }
     let done = 0
     for (const piece of pieces) {
       const length = piece.to - piece.from
-      const span = {
-        from: listen.from + ((listen.to - listen.from) * done) / total,
-        to: listen.from + ((listen.to - listen.from) * (done + length)) / total,
-      }
-      shots.push({ at, length, speaker: side, left: side === 'left' ? piece : span, right: side === 'right' ? piece : span, ...(talk.screen ? { screen: true } : {}) })
       for (const w of turn.words) {
         if (w.start < piece.from - 1e-6 || w.start >= piece.to) continue
         const shift = at - piece.from
         words.push({ ...w, start: w.start + shift, end: Math.min(at + length, w.end + shift) })
         turnOfWord.push(turnNo)
+      }
+      let used = 0
+      while (used < length - 1e-9) {
+        const { k, off } = listenAt(done + used)
+        const part = Math.min(length - used, listen[k].to - listen[k].from - off)
+        const step = part > 1e-9 ? part : length - used
+        const talking = { from: piece.from + used, to: piece.from + used + step }
+        const span = { from: listen[k].from + off, to: listen[k].from + off + step }
+        shots.push({ at: at + used, length: step, speaker: side, left: side === 'left' ? talking : span, right: side === 'right' ? talking : span, ...(talk.screen ? { screen: true } : {}) })
+        used += step
       }
       at += length
       done += length
@@ -241,27 +254,72 @@ export function conversation(left: Side, right: Side, order: readonly Talk[] = a
   return { shots, words, turnOfWord, length: at }
 }
 
-/** What the other side shows while this one talks for `seconds`: leading
- *  into its own line `coming` when it talks next (ending right where that
- *  line starts), else playing on from the end of its line `before`. Played
- *  slower when it is short, never below SLOWEST: then it starts earlier,
- *  into the end of what it said. */
-function listening(other: Side, before: Turn | null, coming: Turn | null, leadsIn: boolean, seconds: number): Span {
+/** Quiet stretches shorter than this aren't used to fill. */
+const SHORTEST_QUIET = 0.25
+
+/** Every stretch of a take where that side isn't talking, a little air
+ *  kept around his words. */
+export function quietOf(side: Side): Span[] {
+  const turns = side.turns.filter((t): t is Turn => t !== null).sort((a, b) => a.start - b.start)
+  const out: Span[] = []
+  let from = 0
+  for (const turn of turns) {
+    const to = Math.max(0, turn.start - LEAD)
+    if (to - from >= SHORTEST_QUIET) out.push({ from, to })
+    // Long pauses inside a line are quiet too.
+    for (let i = 1; i < turn.words.length; i++) {
+      const gapFrom = turn.words[i - 1].end + TAIL
+      const gapTo = turn.words[i].start - LEAD
+      if (gapTo - gapFrom >= SHORTEST_QUIET) out.push({ from: gapFrom, to: gapTo })
+    }
+    from = Math.max(from, turn.end + TAIL)
+  }
+  if (side.length - from >= SHORTEST_QUIET) out.push({ from, to: side.length })
+  return out
+}
+
+/** What the other side shows while this one talks for `seconds`, always at
+ *  the speed it was filmed (his ask, 2026-12-04: never slowed down): the
+ *  stretch leading into its own line `coming` when it talks next (ending
+ *  right where that line starts), else playing on from the end of its line
+ *  `before`. When that pause was too short, other quiet moments of the same
+ *  take - the nearest first - fill the rest, so it never shows him talking
+ *  with no sound. */
+function listening(other: Side, before: Turn | null, coming: Turn | null, leadsIn: boolean, seconds: number): Span[] {
+  let main: Span
   if (leadsIn && coming) {
     const end = Math.max(0, coming.start - LEAD)
     const quietFrom = Math.min(end, before ? before.end + TAIL : 0)
-    const room = end - quietFrom
-    if (room >= seconds) return { from: end - seconds, to: end }
-    if (room >= seconds * SLOWEST) return { from: quietFrom, to: end }
-    return { from: Math.max(0, end - seconds * SLOWEST), to: end }
+    main = { from: Math.max(quietFrom, end - seconds), to: end }
+  } else {
+    const last = before ?? other.turns.filter((t): t is Turn => t !== null).pop() ?? null
+    const start = last ? Math.min(other.length, last.end + TAIL) : 0
+    const until = coming ? Math.max(start, coming.start - LEAD) : other.length
+    main = { from: start, to: Math.min(until, start + seconds) }
   }
-  const last = before ?? other.turns.filter((t): t is Turn => t !== null).pop() ?? null
-  const start = last ? Math.min(other.length, last.end + TAIL) : 0
-  const until = coming ? Math.max(start, coming.start - LEAD) : other.length
-  const room = until - start
-  if (room >= seconds) return { from: start, to: start + seconds }
-  if (room >= seconds * SLOWEST) return { from: start, to: until }
-  return { from: start, to: Math.min(other.length, start + seconds * SLOWEST) }
+  const have = Math.max(0, main.to - main.from)
+  if (have >= seconds - 1e-9) return [main]
+  // The rest from his other quiet moments, the nearest first; round again
+  // when the take has too few.
+  const near = (q: Span) => Math.min(Math.abs(q.to - main.from), Math.abs(q.from - main.to))
+  const others = quietOf(other)
+    .filter((q) => q.to <= main.from + 1e-6 || q.from >= main.to - 1e-6)
+    .sort((a, b) => near(a) - near(b))
+  const pool = others.length > 0 ? others : have > SHORTEST_QUIET ? [main] : [{ from: 0, to: Math.min(other.length, Math.max(SHORTEST_QUIET, seconds)) }]
+  const extra: Span[] = []
+  let need = seconds - have
+  for (let i = 0; need > 1e-9 && i < 1000; i++) {
+    const q = pool[i % pool.length]
+    const take = Math.min(need, q.to - q.from)
+    if (take <= 1e-9) break
+    // The end of a stretch before the main one (it leads into it), the
+    // start of one after it.
+    extra.push(q.to <= main.from + 1e-6 ? { from: q.to - take, to: q.to } : { from: q.from, to: q.from + take })
+    need -= take
+  }
+  const parts = have > 1e-9 ? [main] : []
+  // Leading into its line: the main stretch last, so it still flows into it.
+  return leadsIn && coming ? [...extra, ...parts] : [...parts, ...extra]
 }
 
 /** Where the two halves meet: the column between the two of him where both
