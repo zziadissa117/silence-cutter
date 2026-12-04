@@ -97,8 +97,8 @@ export interface BankFile {
    *  ('desk', kept with his clips). Absent: the reaction / the product.
    *  Two of you (twin.ts): the side he stands on in this take. */
   role?: SplitRole | TwinSide
-  /** When it was filmed (ms, the file's own date): a two-of-you left take
-   *  goes with the right take filmed after it. */
+  /** When it was filmed (ms, the file's own date): two of you lists the
+   *  left and right takes filmed together first. */
   filmedAt?: number
   /** Two of you: which of the format's scripts it follows (null: none). */
   script?: number | null
@@ -139,8 +139,8 @@ export interface BatchFormat {
   money?: MoneyRange
   /** Two of you: his scripts (up to a few), each take matched to one. */
   scripts?: string[]
-  /** Two of you: each left take with its right take (twin.pairTakes), one
-   *  video each. */
+  /** Two of you: every left take with every right take of its script and
+   *  place (twin.pairTakes) - each pairing one video, made once. */
   pairs?: { left: string; right: string }[]
   /** Two of you: his own words and pictures/videos over the whole video. */
   texts?: StepText[]
@@ -323,6 +323,10 @@ export interface BatchBank {
   split?: { lines: SplitLine[]; money: MoneyRange }
   /** Two of you (a format's own bank only): its pairs, and its right takes. */
   twin?: { pairs: { left: string; right: string }[]; rights: BankFile[] }
+  /** Only these clip-of-him + product pairings, each in one video ever -
+   *  whatever its headline or song - and none once all are made (Two of you:
+   *  every left take with every right take, each pair once). */
+  onlyPairs?: { left: string; right: string }[]
   /** On the engine: the batch it is making now, to follow. */
   engineJob?: string
   /** The campaign's product showcase in order (Set order): each step its own
@@ -945,8 +949,9 @@ export function withSongFormat(song: BankFile, formatId: string, on: boolean, al
 export function formatBank(bank: BatchBank, format: BatchFormat): BatchBank {
   const mine = inFormat(format.id)
   if (format.kind === 'twin') {
-    // Each left take with its right take: the left as "his clip", used once;
-    // the right goes with it (videoOf), never mixed with another.
+    // Every left take with every right take of its script and place (twin.
+    // pairTakes): the left as "his clip", the right as the product, and each
+    // pairing in one video only.
     const clips = bank.reactions.filter(mine)
     const ids = new Set(clips.map((c) => c.id))
     const pairs = (format.pairs ?? []).filter((p) => ids.has(p.left) && ids.has(p.right))
@@ -956,11 +961,13 @@ export function formatBank(bank: BatchBank, format: BatchFormat): BatchBank {
       ...bank,
       layout: 'after',
       reactions: clips.filter((c) => lefts.has(c.id)).map((c) => ({ ...c, talks: true })),
-      // The mixer needs a product: one stands in, the same for every video.
-      products: rights.slice(0, 1),
+      // The right takes are the mixer's "products": each left with each
+      // right, every pairing once (onlyPairs).
+      products: rights,
       steps: undefined,
       twin: { pairs, rights },
-      reactionsOnce: true,
+      onlyPairs: pairs,
+      reactionsOnce: undefined,
       productsOnce: undefined,
       ...(format.noHeadline ? { headlines: [], looks: undefined, hook: undefined, headlineStyles: undefined, headlineStyle: undefined, formula: undefined } : {}),
       formula: undefined,
@@ -1148,7 +1155,7 @@ const REMEMBERED = 5_000
 
 /** What a bank's videos are mixed from: the reactions, the product - one
  *  list, or one per step - the hooks and the tracks (none: one empty). */
-type MixBank = Pick<BatchBank, 'reactions' | 'products' | 'headlines' | 'music' | 'layout' | 'steps' | 'formula' | 'useBest' | 'favour' | 'reactionsOnce' | 'productsOnce'> &
+type MixBank = Pick<BatchBank, 'reactions' | 'products' | 'headlines' | 'music' | 'layout' | 'steps' | 'formula' | 'useBest' | 'favour' | 'reactionsOnce' | 'productsOnce' | 'onlyPairs'> &
   LookFields
 
 /** A file's name as the server's numbers have it: without its ending. */
@@ -1231,6 +1238,23 @@ function formulaHooks(bank: MixBank): Hook[] {
  *  takes turns, so a bank without steps or looks keeps the keys it always had. */
 const comboKey = (r: string, product: readonly string[], h: string, m: string | null, look: BatchLook | null = null) =>
   `${r}|${product.join('+')}|${h}|${m ?? ''}${look ? `|${look}` : ''}`
+
+/** A clip-of-him + product pairing, as onlyPairs counts it. */
+const pairKey = (r: string, product: readonly string[]) => `${r}|${product.join('+')}`
+
+/** With onlyPairs: the pairings allowed, and those already in a video
+ *  (read off the made combinations, so a video taken out gives its pair back). */
+function pairState(bank: MixBank, made: Iterable<string>): { allowed: Set<string>; done: Set<string> } | null {
+  if (!bank.onlyPairs) return null
+  const allowed = new Set(bank.onlyPairs.map((p) => pairKey(p.left, [p.right])))
+  const done = new Set<string>()
+  for (const key of made) {
+    const [r, p = ''] = key.split('|')
+    const k = `${r}|${p}`
+    if (allowed.has(k)) done.add(k)
+  }
+  return { allowed, done }
+}
 
 /** The look a remembered combination was made in, if any. */
 const lookOfKey = (key: string): string => key.slice(key.lastIndexOf('|') + 1)
@@ -1340,6 +1364,9 @@ export function pickBatch(
   // once one of them is used up no more videos are made.
   const once = onceLists(bank)
   const taken = inVideos(made, reactions)
+  const pairs = pairState(bank, made)
+  /** A pairing this video may still take. */
+  const pairFree = (r: string, p: readonly string[]) => !pairs || (pairs.allowed.has(pairKey(r, p)) && !pairs.done.has(pairKey(r, p)))
   // The best ones (Use the best hooks) count each use as a share of one, so
   // they come round more often.
   const boosts = boostsOf(bank, hooks)
@@ -1364,6 +1391,9 @@ export function pickBatch(
     const free = once.any ? stillFree(dims, once, taken) : { reactions, products }
     if (once.any) {
       if (free.reactions.length === 0 || free.products.some((l) => l.length === 0)) break
+    } else if (pairs) {
+      // Each pairing once, ever: when every one is made, no more.
+      if (pairs.done.size >= pairs.allowed.size) break
     } else if (listed && made.size >= total) {
       made.clear()
       countRound()
@@ -1378,6 +1408,7 @@ export function pickBatch(
         for (const r of free.reactions) {
           if (avoidLast && free.reactions.length > 1 && r === lastReaction) continue
           for (const p of everyChoice(free.products)) {
+            if (!pairFree(r, p)) continue
             const productScore = p.reduce((n, id) => n + usedOf(id), 0)
             for (const h of hooks)
               for (const m of tracks) {
@@ -1418,7 +1449,16 @@ export function pickBatch(
       // The least-used of each part, drawn again (ties fall differently)
       // while it would make one already made.
       let choice = draw()
-      for (let tries = 0; tries < 20 && made.has(comboKey(choice.r, choice.p, choice.h.key, choice.m, choice.h.look)); tries++) choice = draw()
+      if (pairs) {
+        // A free pairing, the least used of them.
+        const open = (bank.onlyPairs ?? []).filter((x) => pairFree(x.left, [x.right]))
+        if (open.length === 0) break
+        const low = Math.min(...open.map((x) => usedOf(x.left) + usedOf(x.right)))
+        const ties = open.filter((x) => usedOf(x.left) + usedOf(x.right) === low)
+        const at = ties[Math.min(ties.length - 1, Math.floor(rand() * ties.length))]
+        choice = { ...choice, r: at.left, p: [at.right] }
+      }
+      for (let tries = 0; tries < 20 && !pairs && made.has(comboKey(choice.r, choice.p, choice.h.key, choice.m, choice.h.look)); tries++) choice = draw()
       best = [choice]
     }
     if (best.length === 0) break
@@ -1428,6 +1468,7 @@ export function pickBatch(
     choice.p.forEach((id, k) => once.products[k] && (taken.products[k] ??= new Set()).add(id))
     for (const key of [choice.r, ...choice.p, choice.h.key, choice.m, look && lookKey(look)]) if (key) used[key] = (used[key] ?? 0) + 1
     made.add(comboKey(choice.r, choice.p, choice.h.key, choice.m, look))
+    pairs?.done.add(pairKey(choice.r, choice.p))
     if (look) inRound.set(look, (inRound.get(look) ?? 0) + 1)
     lastPair = `${choice.r}|${choice.p.join('+')}`
     picks.push({
@@ -1441,7 +1482,7 @@ export function pickBatch(
     })
   }
   const kept = [...made]
-  return { picks, used, lastPair, made: listed ? kept : kept.slice(-REMEMBERED) }
+  return { picks, used, lastPair, made: listed || pairs ? kept : kept.slice(-REMEMBERED) }
 }
 
 /** How many different videos the bank can make, and how many of those are
@@ -1450,6 +1491,8 @@ export function combos(bank: MixBank & Pick<BatchBank, 'made'>): { total: number
   const dims = dimensions(bank)
   const total = totalOf(dims)
   if (total === 0) return { total: 0, left: 0 }
+  const pairs = pairState(bank, bank.made ?? [])
+  if (pairs) return { total: pairs.allowed.size, left: Math.max(0, pairs.allowed.size - pairs.done.size) }
   const once = onceLists(bank)
   if (once.any) {
     // Every combination of free clips is unmade: as many as the shortest

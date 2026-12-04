@@ -241,7 +241,7 @@ export function runSlots({
 export function missingFor(bank: BatchBank): string[] {
   if (bank.layout === 'trial') return trialMissing(bank)
   // Two of you: a pair is all a video needs.
-  if (bank.twin) return bank.twin.pairs.length > 0 ? [] : ['a left take and the right take filmed after it']
+  if (bank.twin) return bank.twin.pairs.length > 0 ? [] : ['a left take and a right take']
   // Formats: missing only when not one of them can make a video - then what
   // the first one waiting is missing, by its name.
   const formats = liveFormats(bank)
@@ -376,9 +376,8 @@ export function videoOf(
     ...(green ? { greenScreen: bank.corner ?? DEFAULT_CORNER } : {}),
     ...(bank.split ? { split: { lines: bank.split.lines, amount: moneyLine(seed, bank.split.money) } } : {}),
     ...((): { twin?: { right: BankFile } } => {
-      // Two of you: the right take paired with this left one.
-      const pair = bank.twin?.pairs.find((p) => p.left === pick.reaction)
-      const right = pair ? bank.twin!.rights.find((r) => r.id === pair.right) : undefined
+      // Two of you: the right take this video pairs with its left one.
+      const right = bank.twin?.rights.find((r) => r.id === pick.product)
       return right ? { twin: { right } } : {}
     })(),
     ...(onFormula

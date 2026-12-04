@@ -2611,17 +2611,12 @@ textarea.lines-input { resize: none; line-height: 1.35; overflow: hidden; }
 .twin-reading-bar { height: 6px; border-radius: 3px; background: var(--edge, #38383a); overflow: hidden; }
 .twin-reading-bar > span { display: block; height: 100%; background: var(--accent); transition: width 0.3s; }
 .twin-count { margin: 14px 0 8px; font-weight: 700; }
-.twin-videos { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
-.twin-video { display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 14px; background: var(--surface-raised, #2c2c2e); min-width: 0; }
-.twin-video-title { font-weight: 600; font-size: 14px; }
-.twin-video-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.twin-video-side { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
 .twin-thumb { width: 44px; height: 78px; border-radius: 8px; object-fit: cover; background: var(--edge, #38383a); flex: none; display: block; }
 .twin-thumb.big { width: 100%; height: auto; aspect-ratio: 9 / 16; }
 .twin-takes { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.twin-sum { display: flex; flex-direction: column; gap: 4px; margin: 12px 0 4px; }
+.twin-more { margin: 4px 0 0; }
 .twin-take { display: flex; align-items: flex-start; gap: 10px; padding: 10px; border-radius: 14px; border: 1px solid var(--edge, #38383a); min-width: 0; }
 .twin-take-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .twin-take-name { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .twin-side { margin-top: 4px; max-width: 220px; }
-.twin-all { margin-top: 12px; }
-.twin-all > summary { cursor: pointer; color: var(--accent); font-weight: 600; font-size: 14px; margin-bottom: 8px; }

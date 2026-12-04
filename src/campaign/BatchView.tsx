@@ -121,6 +121,8 @@ import {
   type LocalPosting,
   type ServerPost,
 } from './posting'
+import { dropSettings } from './prepareDrop'
+import { keptWords, talkWords } from './talkCaptions'
 import { deleteBankFile, loadBankFile, loadBatchBank, retireBankFiles, saveBankFile, saveBatchBank, type JobPhase } from './store'
 import {
   AHEAD_DAYS,
@@ -531,7 +533,40 @@ export function BatchView({
     keep({ ...bank, formats: formatsOf(bank).map((f) => (stale.includes(f) ? { ...f, pairs: pairsOf(f, bank.reactions).pairs } : f)) })
   }, [bank]) // eslint-disable-line react-hooks/exhaustive-deps
 
-
+  // Two of you: each take heard once, in the background, as soon as it is
+  // in - its words kept with the take (and so on the Cutter server too) - so
+  // making a video is only drawing it, never listening to two takes first
+  // (his report, 2026-12-04: "it takes a shit load of time").
+  const [twinHearing, setTwinHearing] = useState<{ format: string; left: number } | null>(null)
+  const hearing = useRef(false)
+  const triedHearing = useRef(new Set<string>())
+  const unheard = (b: BatchBank, formatId: string) => b.reactions.filter((r) => r.formats?.includes(formatId) && (r.role === 'left' || r.role === 'right') && !keptWords(r))
+  const hearTakes = async (formatId: string) => {
+    if (hearing.current) return
+    hearing.current = true
+    try {
+      for (;;) {
+        const latest = bankRef.current
+        const todo = latest ? unheard(latest, formatId).filter((r) => !triedHearing.current.has(r.id)) : []
+        if (todo.length === 0) break
+        const clip = todo[0]
+        triedHearing.current.add(clip.id)
+        setTwinHearing({ format: formatId, left: todo.length })
+        const blob = await loadBankFile(clip).catch(() => null)
+        if (!blob) continue
+        const words = await talkWords(clip, blob, { settings: dropSettings().settings, names: campaign?.brandWords ?? [] }).catch(() => null)
+        const now = bankRef.current
+        if (words && now) keep({ ...now, reactions: now.reactions.map((r) => (r.id === clip.id ? { ...r, captions: words } : r)) })
+      }
+    } finally {
+      hearing.current = false
+      setTwinHearing(null)
+    }
+  }
+  const twinUnheard = bank ? formatsOf(bank).find((f) => f.kind === 'twin' && !f.paused && unheard(bank, f.id).length > 0)?.id : undefined
+  useEffect(() => {
+    if (twinUnheard && !hearing.current) void hearTakes(twinUnheard)
+  }, [twinUnheard]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // The formats doing better get more of the day, once their views say so
   // (batch.formatSharesFrom) - kept in the bank, which the server follows.
@@ -1922,19 +1957,16 @@ export function BatchView({
     const byId = (id: string) => takes.find((t) => t.id === id)
     const { alone } = pairsOf(f, bank.reactions)
     const pairs = (f.pairs ?? []).filter((p) => byId(p.left) && byId(p.right))
-    const paired = new Set(pairs.flatMap((p) => [p.left, p.right]))
     const whyOf = new Map(alone.map((a) => [a.id, a.why]))
-    const left = takes.filter((t) => !paired.has(t.id))
+    const pairedLefts = new Set(pairs.map((p) => p.left)).size
+    const pairedRights = new Set(pairs.map((p) => p.right)).size
+    const { left: toMake } = leftToMake(formatBank(bank, f))
+    const made = Math.max(0, pairs.length - toMake)
+    const sides = (['left', 'right'] as const).map((side) => ({ side, list: takes.filter((t) => t.role === side) }))
     const reading = twinReading?.format === f.id ? twinReading : null
     const scripts = f.scripts ?? []
     const changeScripts = (next: string[]) => changeFormat(f.id, { scripts: next })
     const step = { id: `twin-${f.id}`, name: f.name, files: takes.filter((t) => t.role === 'left').slice(0, 1), texts: f.texts, overlays: f.overlays, overlayStill: f.overlayStill } as BatchStep
-    const thumb = (t: BankFile | undefined, side: string) => (
-      <span className="twin-video-side">
-        {t?.thumb ? <img className="twin-thumb big" src={t.thumb} alt="" /> : <span className="twin-thumb big" />}
-        <span className="hint">{side}</span>
-      </span>
-    )
     return (
       <div className="format-body">
         <label className="field">
@@ -1943,7 +1975,9 @@ export function BatchView({
         </label>
         <div className="format-section">
           <div className="format-section-title">Your takes</div>
-          <p className="hint">Film the script standing on the left, then the same script on the right. Drop them all in: each left take goes with the right take filmed after it, and each pair makes one video.</p>
+          <p className="hint">
+            One script per format. Film it standing on the left, then on the right, the phone not moving. Every left take goes with every right take, each pair once: 6 left and 5 right takes make 30 different videos.
+          </p>
           <VideoPicker className="btn primary twin-drop" label="Drop all your takes" onFiles={(files) => void addTwinTakes(f.id, files)}>
             Drop all your takes
           </VideoPicker>
@@ -1957,36 +1991,40 @@ export function BatchView({
               </span>
             </div>
           ) : null}
+          {twinHearing?.format === f.id ? (
+            <p className="hint twin-hearing">
+              <span className="spin-dot" /> Listening to your takes once, so every video is quick to make · {twinHearing.left} to go
+            </p>
+          ) : null}
           {pairs.length > 0 ? (
-            <>
+            <div className="twin-sum">
               <div className="twin-count">
-                {pairs.length} video{pairs.length === 1 ? '' : 's'} ready
+                {pairedLefts} left × {pairedRights} right = {pairs.length} different video{pairs.length === 1 ? '' : 's'}
               </div>
-              <ul className="twin-videos">
-                {pairs.map((p, i) => (
-                  <li key={`${p.left}-${p.right}`} className="twin-video">
-                    <span className="twin-video-title">Video {i + 1}</span>
-                    <span className="twin-video-pair">
-                      {thumb(byId(p.left), 'Left')}
-                      {thumb(byId(p.right), 'Right')}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </>
+              <div className="hint">
+                {made} made · {toMake} still to make
+              </div>
+              {toMake === 0 ? (
+                <p className="hint warn-text twin-more">
+                  All {pairs.length} are made. To make more, film this script again in the same spot: one more left take makes {pairedRights} new video{pairedRights === 1 ? '' : 's'}, one more right take {pairedLefts}. Or film a new script and give it its own Two of you format.
+                </p>
+              ) : toMake <= Math.max(pairedLefts, pairedRights) ? (
+                <p className="hint twin-more">
+                  Nearly all made. One more left take adds {pairedRights}, one more right take adds {pairedLefts}.
+                </p>
+              ) : null}
+            </div>
           ) : null}
-          {left.length > 0 ? (
-            <>
-              <div className="twin-count">{pairs.length > 0 ? 'Not in a video yet' : 'Your takes'}</div>
-              <ul className="twin-takes">{left.map((t) => takeRow(f, t, whyOf.get(t.id) ? `Not in a video: ${whyOf.get(t.id)}` : undefined))}</ul>
-            </>
-          ) : null}
-          {pairs.length > 0 ? (
-            <details className="twin-all">
-              <summary>Change a take's side</summary>
-              <ul className="twin-takes">{takes.filter((t) => paired.has(t.id)).map((t) => takeRow(f, t))}</ul>
-            </details>
-          ) : null}
+          {sides.map(({ side, list }) =>
+            list.length > 0 ? (
+              <div key={side}>
+                <div className="twin-count">
+                  {side === 'left' ? 'Left' : 'Right'} takes · {list.length}
+                </div>
+                <ul className="twin-takes">{list.map((t) => takeRow(f, t, whyOf.get(t.id) ? `Not in a video: ${whyOf.get(t.id)}` : undefined))}</ul>
+              </div>
+            ) : null,
+          )}
         </div>
         <div className="format-section">
           <div className="format-section-title">Your scripts</div>
@@ -2083,6 +2121,8 @@ export function BatchView({
         ? `${sub.reactions.length * bodies} variation${sub.reactions.length * bodies === 1 ? '' : 's'}`
       : missingHere.length > 0
         ? `Needs ${missingHere.join(' and ')}`
+        : f.kind === 'twin' && leftHere === 0
+          ? 'All made - film more takes'
         : Number.isFinite(leftHere)
           ? `${leftHere} different video${leftHere === 1 ? '' : 's'} left`
           : 'Plenty of different videos'
@@ -2095,7 +2135,7 @@ export function BatchView({
             {vary
               ? `${sub.reactions.length} hook${sub.reactions.length === 1 ? '' : 's'} × ${bodies} bod${bodies === 1 ? 'y' : 'ies'}`
               : f.kind === 'twin'
-                ? `${sub.twin?.pairs.length ?? 0} pair${sub.twin?.pairs.length === 1 ? '' : 's'} of takes`
+                ? `${sub.reactions.length} left × ${sub.products.length} right take${sub.products.length === 1 ? '' : 's'}`
               : f.kind === 'split'
                 ? `${sub.reactions.length} reaction${sub.reactions.length === 1 ? '' : 's'} · ${steps[0]?.files.length ?? 0} match${steps[0]?.files.length === 1 ? '' : 'es'} · ${steps[1]?.files.length ?? 0} at the computer · ${steps[2]?.files.length ?? 0} product`
                 : `${sub.reactions.length} clip${sub.reactions.length === 1 ? '' : 's'} of you · ${products}`}

@@ -135,29 +135,35 @@ describe('two of you: which takes go together', () => {
     expect(scriptOf(line(0, 'something else entirely here'), scripts)).toBeNull()
   })
 
-  it('pairs each left take with the right one filmed after it, same script and place', () => {
+  it('pairs every left take with every right take of the same script and place', () => {
     const room = [10, 10, 10, 10]
     const kitchen = [200, 200, 200, 200]
     const takes = [
       { id: 'L1', side: 'left' as const, at: 1, script: 0, look: room },
       { id: 'R1', side: 'right' as const, at: 2, script: 0, look: room },
-      { id: 'L2', side: 'left' as const, at: 3, script: 1, look: room },
-      { id: 'R2', side: 'right' as const, at: 4, script: 1, look: room },
-      { id: 'L3', side: 'left' as const, at: 5, script: 2, look: kitchen },
-      { id: 'R3x', side: 'right' as const, at: 6, script: 0, look: kitchen },
-      { id: 'R3', side: 'right' as const, at: 7, script: 2, look: kitchen },
-      { id: 'L4', side: 'left' as const, at: 8, script: 0, look: room },
+      { id: 'L2', side: 'left' as const, at: 3, script: 0, look: room },
+      { id: 'R2', side: 'right' as const, at: 4, script: 0, look: room },
+      { id: 'L3', side: 'left' as const, at: 5, script: 1, look: room },
+      { id: 'R3', side: 'right' as const, at: 6, script: 0, look: kitchen },
     ]
     const { pairs, alone } = pairTakes(takes)
-    expect(pairs).toEqual([
-      { left: 'L1', right: 'R1' },
-      { left: 'L2', right: 'R2' },
-      { left: 'L3', right: 'R3' },
-    ])
+    // The pair filmed together first; the two in the room mixed every way.
+    expect(pairs[0]).toEqual({ left: 'L1', right: 'R1' })
+    expect(pairs.map((p) => `${p.left}+${p.right}`).sort()).toEqual(['L1+R1', 'L1+R2', 'L2+R1', 'L2+R2'])
     expect(alone).toEqual([
-      { id: 'R3x', why: 'no left take filmed in the same place' },
-      { id: 'L4', why: 'no right take filmed in the same place' },
+      { id: 'L3', why: 'no right take of the same script' },
+      { id: 'R3', why: 'no left take filmed in the same place' },
     ])
+  })
+
+  it('makes left x right videos: 6 left and 5 right takes are 30', () => {
+    const takes = [
+      ...Array.from({ length: 6 }, (_, i) => ({ id: `L${i}`, side: 'left' as const, at: i * 2 })),
+      ...Array.from({ length: 5 }, (_, i) => ({ id: `R${i}`, side: 'right' as const, at: i * 2 + 1 })),
+    ]
+    const { pairs } = pairTakes(takes)
+    expect(pairs).toHaveLength(30)
+    expect(new Set(pairs.map((p) => `${p.left}+${p.right}`)).size).toBe(30)
   })
 
   it('pairs one left and one right whichever was filmed first (his report, 2026-12-04)', () => {
@@ -170,12 +176,5 @@ describe('two of you: which takes go together', () => {
 
   it('says plainly what a take is missing', () => {
     expect(pairTakes([{ id: 'L', side: 'left', at: 1 }]).alone[0].why).toBe('no right take yet')
-    const two = pairTakes([
-      { id: 'L1', side: 'left', at: 1 },
-      { id: 'L2', side: 'left', at: 3 },
-      { id: 'R', side: 'right', at: 2 },
-    ])
-    expect(two.pairs).toHaveLength(1)
-    expect(two.alone[0].why).toMatch(/already has its partner/)
   })
 })

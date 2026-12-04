@@ -3,6 +3,23 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Two of you: every left take with every right take, each pair once; takes heard at drop
+- His ask (2026-12-04): one script per format; left take A goes with right take A, then right A with
+  another left - every pairing once, never the same two again. So `twin.pairTakes` now lists every left
+  take with every right take of the same script and place (the pair filmed together first), and the mixer
+  makes each pairing in one video only, whatever its headline or song, and stops when all are made
+  (`BatchBank.onlyPairs`, `batch.pickBatch`/`combos`; the rights are the format's "products",
+  `batchRun.videoOf` takes the picked one). 6 left and 5 right takes make 30 different videos.
+- The format's card: "6 left x 5 right = 30 different videos", how many are made and still to make, the
+  left and right takes listed; when all are made (or nearly) it says to film more and what each new take
+  adds - one more left take makes as many new videos as there are right takes - or a new script as a new
+  format. The card's line says "All made - film more takes".
+- Slow first video ("it takes a shit load of time"): every video listened to both full takes before
+  drawing. Now each take is heard once, in the background, as soon as it is dropped in ("Listening to your
+  takes once, so every video is quick to make"), its words kept with the take (`BankFile.captions`, so the
+  Cutter server has them too); making a video is then only drawing it.
+- Not verified on an iPhone: how long a video takes to draw there (two 4K takes decoded at once).
+
 ## Signed out after an update: the login, posting and voices kept twice on the phone
 - His report (2026-12-04): signed out again right after deploying. The server refused nothing (no
   `signed-out` answer in its logs since the deploy); both times the phone had just opened a new version,
