@@ -512,6 +512,15 @@ export function BatchView({
     }
   }, [reactionIds, posts.length]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** The two of you format whose own words and pictures are being placed. */
+  const [twinTexts, setTwinTexts] = useState<string | null>(null)
+  /** Its takes being read as they are dropped in. */
+  const [twinReading, setTwinReading] = useState<{ format: string; done: number; total: number; name: string } | null>(null)
+  const keep = (next: BatchBank) => {
+    setBank(next)
+    bankRef.current = next
+    void saveBatchBank(next).catch(() => setProblem("The bank couldn't be saved on this phone. Free some space and try again."))
+  }
   // Two of you: each format's pairs worked out again from its takes as they
   // are - so takes already in pair up by the rules as they are now (his
   // report, 2026-12-04: a left and a right that never paired).
@@ -522,15 +531,7 @@ export function BatchView({
     keep({ ...bank, formats: formatsOf(bank).map((f) => (stale.includes(f) ? { ...f, pairs: pairsOf(f, bank.reactions).pairs } : f)) })
   }, [bank]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  /** The two of you format whose own words and pictures are being placed. */
-  const [twinTexts, setTwinTexts] = useState<string | null>(null)
-  /** Its takes being read as they are dropped in. */
-  const [twinReading, setTwinReading] = useState<{ format: string; done: number; total: number; name: string } | null>(null)
-  const keep = (next: BatchBank) => {
-    setBank(next)
-    bankRef.current = next
-    void saveBatchBank(next).catch(() => setProblem("The bank couldn't be saved on this phone. Free some space and try again."))
-  }
+
 
   // The formats doing better get more of the day, once their views say so
   // (batch.formatSharesFrom) - kept in the bank, which the server follows.
