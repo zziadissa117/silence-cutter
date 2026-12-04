@@ -3,6 +3,14 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Beat drop: found by itself, set on the song's wave
+- His report (2026-12-04): "the set beat drop function in the batch it is unusable" - play the whole song, tap at
+  the right instant (the song stopped at the tap), a clock that jumped a few times a second, no picture of the song.
+- Now the drop is found by itself when the picker opens (`beatDrop.findDrop`: where the two seconds after are the
+  most louder than the two before, snapped onto the hit) - Hear it, Save. The song is shown as a wave: tap or drag
+  on it to put the drop there (snapped onto the nearest hit, then played around it); "The drop is here" while it
+  plays no longer stops it; ± nudges stay. Clock and playhead move every frame. `BeatDropPicker.tsx`.
+
 ## A batch keeps to the campaign's posting hours
 - His ask (2026-12-04): "lets say i put from 11-12 am to post for a certain campaign the batch has to respect it
   too". A campaign whose posting hours he set (Posting -> its hours) now has its batch videos only inside them,

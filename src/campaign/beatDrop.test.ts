@@ -33,3 +33,18 @@ describe('a batch synced to its beat drop (his ask, 2026-11-23)', () => {
     expect(snapToHit(level, 1.5)).toBe(1.5)
   })
 })
+
+describe('the beat drop found by itself', () => {
+  it('finds where a quiet build turns loud, on the hit', async () => {
+    const { findDrop, STEP: step } = await import('./beatDrop')
+    // 12 s: quiet ticks until 7.43 s, then loud.
+    const level = new Float32Array(Math.round(12 / step)).map((_, i) => (i * step < 7.43 ? 0.02 + 0.01 * Math.sin(i) : 0.4 + 0.05 * Math.sin(i)))
+    const found = findDrop(level)!
+    expect(Math.abs(found - 7.43)).toBeLessThan(0.03)
+  })
+
+  it('finds nothing in a song that never jumps', async () => {
+    const { findDrop, STEP: step } = await import('./beatDrop')
+    expect(findDrop(new Float32Array(Math.round(10 / step)).fill(0.2))).toBeNull()
+  })
+})

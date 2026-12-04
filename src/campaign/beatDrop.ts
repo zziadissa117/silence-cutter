@@ -74,3 +74,34 @@ export function snapToHit(level: Float32Array, tap: number, before = 0.35, after
   }
   return best < 0 ? tap : Math.round(best * STEP * 1000) / 1000
 }
+
+/** The song's beat drop, found by itself from its loudness (his report,
+ *  2026-12-04: marking it by hand was "unusable"): the moment the two
+ *  seconds after are the most louder than the two before - in decibels,
+ *  favouring a loud after - snapped onto the hit. Null when nothing in the
+ *  song jumps clearly (3 dB or more). */
+export function findDrop(level: Float32Array): number | null {
+  const per = Math.round(1 / STEP)
+  const span = 2 * per
+  if (level.length < span * 2 + 1) return null
+  const db = Array.from(level, (v) => 20 * Math.log10(v + 1e-5))
+  // Running sums, so each window is one subtraction.
+  const sums = new Float64Array(db.length + 1)
+  for (let i = 0; i < db.length; i++) sums[i + 1] = sums[i] + db[i]
+  const mean = (from: number, to: number) => (sums[to] - sums[from]) / (to - from)
+  const whole = mean(0, db.length)
+  let best = -1
+  let bestScore = 3
+  const stride = Math.max(1, Math.round(0.05 / STEP))
+  for (let w = span; w + span <= db.length; w += stride) {
+    const before = mean(w - span, w)
+    const after = mean(w, w + span)
+    const score = after - before + 0.3 * (after - whole)
+    if (after - before >= 3 && score > bestScore) {
+      bestScore = score
+      best = w
+    }
+  }
+  if (best < 0) return null
+  return snapToHit(level, best * STEP, 0.3, 0.3)
+}
