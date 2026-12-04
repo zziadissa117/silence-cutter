@@ -87,7 +87,8 @@ import { ClipViewer } from './ClipViewer'
 import { describeClip } from './clipCheck'
 import { report as reportProblem } from '../report'
 import { filmingOf } from './filming'
-import { pairsOf, readTake, withSides } from './twinDrop'
+import { faceAndLook, pairsOf, readTake, withSides } from './twinDrop'
+import { parseTwinScript } from './twinScript'
 import { shortNumber } from './analytics'
 import {
   assumedLook,
@@ -1923,6 +1924,31 @@ export function BatchView({
     repairTwin(formatId)
   }
 
+  /** Screen recordings for a two of you format's [CUT TO SCREEN RECORDING]. */
+  const addScreens = async (formatId: string, files: File[]) => {
+    const problemPicking = pickArrived(files)
+    if (problemPicking) {
+      setProblem(problemPicking)
+      return
+    }
+    setProblem(null)
+    try {
+      for (const file of files) {
+        const fp = await fingerprint(file)
+        if ((bankRef.current?.reactions ?? []).some((r) => r.fp === fp && r.formats?.includes(formatId))) continue
+        const id = crypto.randomUUID()
+        await saveBankFile(id, file)
+        const seconds = (await filmingOf(file)).seconds
+        const thumb = (await faceAndLook(file).catch(() => null))?.thumb
+        const latest = bankRef.current
+        if (!latest) break
+        keep({ ...latest, reactions: [...latest.reactions, { id, name: file.name, type: file.type || 'video/mp4', size: file.size, fp, formats: [formatId], role: 'screen', ...(seconds ? { seconds } : {}), ...(thumb ? { thumb } : {}) }] })
+      }
+    } catch (error) {
+      setProblem(`Not all of them could be kept: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+
   /** One take: its picture, its name and length, and Left / Right. */
   const takeRow = (f: BatchFormat, t: BankFile, why?: string) => (
     <li key={t.id} className="twin-take">
@@ -1964,8 +1990,10 @@ export function BatchView({
     const made = Math.max(0, pairs.length - toMake)
     const sides = (['left', 'right'] as const).map((side) => ({ side, list: takes.filter((t) => t.role === side) }))
     const reading = twinReading?.format === f.id ? twinReading : null
-    const scripts = f.scripts ?? []
-    const changeScripts = (next: string[]) => changeFormat(f.id, { scripts: next })
+    const script = (f.scripts ?? []).join('\n\n')
+    const lines = script.trim() ? parseTwinScript(script) : null
+    const screenLines = lines?.filter((l) => l.screen).length ?? 0
+    const screens = takes.filter((t) => t.role === 'screen')
     const step = { id: `twin-${f.id}`, name: f.name, files: takes.filter((t) => t.role === 'left').slice(0, 1), texts: f.texts, overlays: f.overlays, overlayStill: f.overlayStill } as BatchStep
     return (
       <div className="format-body">
@@ -2027,22 +2055,57 @@ export function BatchView({
           )}
         </div>
         <div className="format-section">
-          <div className="format-section-title">Your scripts</div>
-          <p className="hint tip">Optional. Paste each script once: takes are matched to theirs, and the captions take its spelling - nothing to check.</p>
-          {scripts.map((text, i) => (
-            <label className="field" key={i}>
-              <span className="label">Script {i + 1}</span>
-              <textarea
-                value={text}
-                rows={3}
-                aria-label={`Script ${i + 1}`}
-                onChange={(e) => changeScripts(scripts.map((x, k) => (k === i ? e.target.value : x)))}
-              />
-            </label>
-          ))}
-          <button type="button" className="linkbtn" onClick={() => changeScripts([...scripts, ''])}>
-            + Add a script
-          </button>
+          <div className="format-section-title">Your script</div>
+          <p className="hint tip">
+            Paste the whole script, a line for each of you: <b>LEFT:</b> what the left says, <b>RIGHT:</b> what the right says. It decides everything - who talks first, the order, where each line starts and ends - and the captions take its spelling. Directions in brackets are never said: (pause) keeps your pause, [CUT TO SCREEN RECORDING] shows your screen recording until [BACK TO CAMERA].
+          </p>
+          <label className="field">
+            <span className="label">Script</span>
+            <textarea
+              value={script}
+              rows={8}
+              aria-label="Script"
+              placeholder={'LEFT: 2027 was the worst.\nRIGHT: 2027 was the best.\nLEFT: I gained ten pounds.\nRIGHT: I lost ten pounds.'}
+              onChange={(e) => changeFormat(f.id, { scripts: e.target.value.trim() ? [e.target.value] : undefined })}
+            />
+          </label>
+          {script.trim() ? (
+            lines ? (
+              <p className="hint">
+                {lines.length} lines · {lines[0].side === 'left' ? 'the left' : 'the right'} talks first
+                {screenLines > 0 ? ` · screen recording for ${screenLines} line${screenLines === 1 ? '' : 's'}` : ''}
+              </p>
+            ) : (
+              <p className="hint warn-text">No LEFT: and RIGHT: lines in it - start each line with who says it.</p>
+            )
+          ) : null}
+          {screenLines > 0 || screens.length > 0 ? (
+            <div className="twin-screens">
+              <div className="twin-count">Screen recordings · {screens.length}</div>
+              {screens.length === 0 ? (
+                <p className="hint warn-text">The script cuts to a screen recording: add one or more. Until then those lines show the two of you.</p>
+              ) : (
+                <p className="hint">One in each video, taken in turn.</p>
+              )}
+              <ul className="twin-takes">
+                {screens.map((t) => (
+                  <li key={t.id} className="twin-take">
+                    {t.thumb ? <img className="twin-thumb" src={t.thumb} alt="" /> : <span className="twin-thumb" />}
+                    <span className="twin-take-text">
+                      <span className="twin-take-name">{t.name}</span>
+                      <span className="hint">{t.seconds ? formatTime(t.seconds) : ''}</span>
+                    </span>
+                    <button type="button" className="btn small icon-btn" aria-label={`Take out ${t.name}`} onClick={() => removeTake(f.id, t.id)}>
+                      <CloseIcon />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <VideoPicker className="btn small" label="Add screen recordings" onFiles={(files) => void addScreens(f.id, files)}>
+                Add screen recordings
+              </VideoPicker>
+            </div>
+          ) : null}
         </div>
         <div className="format-section">
           <div className="format-section-title">On screen</div>

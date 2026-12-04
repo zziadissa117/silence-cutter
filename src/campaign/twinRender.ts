@@ -36,6 +36,7 @@ import { cover } from './reaction'
 import { prepareMusic } from './sounds'
 import { drawOverlay, readyOverlay, type OverlayPlace, type ReadyOverlay } from './stepOverlays'
 import { colourMatch, conversation, pairTurns, seamColumn, type Conversation, type Shot, type TwinSide } from './twin'
+import { byScript, type ScriptLine } from './twinScript'
 import { Limiter } from './voice'
 
 const RATE = SAFE_SAMPLE_RATE
@@ -66,6 +67,11 @@ export interface TwinInput {
   texts?: { text: string; place?: HeadlinePlace; style?: HeadlineStyle }[]
   /** His own pictures and videos, for the whole video. */
   overlays?: { file: Blob; type: string; place: OverlayPlace; still?: boolean }[]
+  /** His LEFT:/RIGHT: script (twinScript.ts): who talks, in what order,
+   *  each line whole. None: turns found from his pauses, the left first. */
+  script?: ScriptLine[] | null
+  /** The screen recording the script cuts to. */
+  screen?: Blob | null
 }
 
 export interface TwinResult {
@@ -175,8 +181,12 @@ export async function renderTwin(input: TwinInput, onProgress?: (fraction: numbe
     const left = await openClip(input.left, 'left take')
     const right = await openClip(input.right, 'right take')
     clips.push(left, right)
-    const turns = pairTurns(input.leftWords, input.rightWords)
-    const talk = conversation({ turns: turns.left, length: left.duration }, { turns: turns.right, length: right.duration })
+    const scripted = input.script ? byScript(input.leftWords, input.rightWords, input.script) : null
+    const turns = scripted ?? pairTurns(input.leftWords, input.rightWords)
+    const talk = conversation({ turns: turns.left, length: left.duration }, { turns: turns.right, length: right.duration }, scripted?.order)
+    // The screen recording the script cuts to, when there is one.
+    const screen = input.screen && talk.shots.some((sh) => sh.screen) ? await openClip(input.screen, 'screen recording').catch(() => null) : null
+    if (screen) clips.push(screen)
     if (talk.shots.length === 0 || talk.length < 1) throw new SilenceCutError("No talking was heard in these two takes, so there is no conversation to make.")
     const total = talk.length
     const frames = Math.ceil(total * RATE)
@@ -243,12 +253,26 @@ export async function renderTwin(input: TwinInput, onProgress?: (fraction: numbe
     if (!ctx || !rctx) throw new SilenceCutError("This phone couldn't prepare the canvas for the video.")
     sides.push(new SideFrames(left.video), new SideFrames(right.video))
     const [leftFrames, rightFrames] = sides
+    const screenFrames = screen ? new SideFrames(screen.video) : null
+    if (screenFrames) sides.push(screenFrames)
+    // The screen recording plays on through every part over it, from its
+    // start (round again if it runs out).
+    const screenClock = (shot: Shot, t: number) => {
+      let before = 0
+      for (const sh of talk.shots) {
+        if (sh === shot) break
+        if (sh.screen) before += sh.length
+      }
+      const into = before + (t - shot.at)
+      return screen && screen.duration > 0 ? into % screen.duration : into
+    }
     const leftLag = input.leftLag ?? 0
     const rightLag = input.rightLag ?? 0
 
     // Where the halves meet and how the right's brightness is brought to the
     // left's: from one moment where both are on screen, early on.
-    const probe = talk.shots[Math.min(1, talk.shots.length - 1)]
+    const camera = talk.shots.filter((sh) => !sh.screen)
+    const probe = camera[Math.min(1, camera.length - 1)] ?? talk.shots[0]
     const probeAt = probe.at + probe.length / 2
     const sw = 108
     const sh = 192
@@ -326,10 +350,12 @@ export async function renderTwin(input: TwinInput, onProgress?: (fraction: numbe
       const t = n / FPS
       while (shotIndex < talk.shots.length - 1 && t >= talk.shots[shotIndex].at + talk.shots[shotIndex].length) shotIndex++
       const shot = talk.shots[shotIndex]
-      const lf = await leftFrames.at(sourceAt(shot, 'left', t) + leftLag)
-      const rf = await rightFrames.at(sourceAt(shot, 'right', t) + rightLag)
+      const onScreen = shot.screen && screen && screenFrames ? await screenFrames.at(screenClock(shot, t)) : null
+      const lf = onScreen ? null : await leftFrames.at(sourceAt(shot, 'left', t) + leftLag)
+      const rf = onScreen ? null : await rightFrames.at(sourceAt(shot, 'right', t) + rightLag)
       ctx.fillStyle = '#000'
       ctx.fillRect(0, 0, width, height)
+      if (onScreen && screen) fill(ctx, onScreen, screen)
       if (lf) fill(ctx, lf, left)
       if (rf) {
         rctx.globalCompositeOperation = 'source-over'

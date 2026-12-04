@@ -324,7 +324,7 @@ export interface MontageParts {
      *  clip, him at the computer and the product; its lines and amount. */
     split?: SplitLook
     /** Two of you: the right take that goes with this left one. */
-    twin?: { right: BankFile }
+    twin?: { right: BankFile; screen?: BankFile }
     /** The campaign's product showcase in steps (batch.ts BatchStep): one
      *  clip per step, in order, each playing the moment something happens in
      *  it (stepPiece.ts). `product` is then the first step's clip. Videos

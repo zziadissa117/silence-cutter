@@ -35,6 +35,8 @@ export interface Shot {
   speaker: TwinSide
   left: Span
   right: Span
+  /** The screen recording, not the two of him (the script's cut to it). */
+  screen?: boolean
 }
 
 export interface Conversation {
@@ -157,32 +159,67 @@ export function piecesOf(turn: Turn, takeLength: number): Span[] {
   return pieces
 }
 
-/** The finished conversation: L1, R1, L2, R2... Each side plays its own take
- *  and only jumps where it skips its own dead air - while the left talks,
- *  the right shows the stretch leading into its own next turn (so it starts
- *  talking with no cut on its side); while the right talks, the left plays
- *  on from where it stopped talking. */
-export function conversation(
-  left: { turns: Turn[]; length: number },
-  right: { turns: Turn[]; length: number },
-): Conversation {
+/** One line of the conversation: whose, and which of that side's turns. */
+export interface Talk {
+  side: TwinSide
+  index: number
+  /** Keep his own pause before it (the script asked for one). */
+  beat?: boolean
+  /** Over the screen recording, not the two of him. */
+  screen?: boolean
+}
+
+/** His own pause kept before a line the script gives a pause, at most this. */
+export const BEAT = 1.6
+
+/** The order with no script: L1, R1, L2, R2... */
+export function alternate(left: number, right: number): Talk[] {
+  const order: Talk[] = []
+  for (let i = 0; i < Math.max(left, right); i++) {
+    if (i < left) order.push({ side: 'left', index: i })
+    if (i < right) order.push({ side: 'right', index: i })
+  }
+  return order
+}
+
+type Side = { turns: readonly (Turn | null)[]; length: number }
+
+/** The finished conversation, line by line in `order` (the script's; with
+ *  none, L1, R1, L2, R2...). Each side plays its own take and only jumps
+ *  where it skips its own dead air - while one side talks, the other shows
+ *  the stretch leading into its own next line when it talks next (so it
+ *  starts talking with no cut on its side), else plays on from where it
+ *  stopped talking. */
+export function conversation(left: Side, right: Side, order: readonly Talk[] = alternate(left.turns.length, right.turns.length)): Conversation {
   const shots: Shot[] = []
   const words: CaptionWord[] = []
   const turnOfWord: number[] = []
   let at = 0
-  const order: { side: TwinSide; index: number }[] = []
-  for (let i = 0; i < Math.max(left.turns.length, right.turns.length); i++) {
-    if (left.turns[i]) order.push({ side: 'left', index: i })
-    if (right.turns[i]) order.push({ side: 'right', index: i })
-  }
-  for (const [turnNo, { side, index }] of order.entries()) {
-    const take = side === 'left' ? left : right
-    const other = side === 'left' ? right : left
-    const turn = take.turns[index]
-    const pieces = piecesOf(turn, take.length)
+  const take = (side: TwinSide) => (side === 'left' ? left : right)
+  const live = order.filter((t) => take(t.side).turns[t.index])
+  for (const [turnNo, talk] of live.entries()) {
+    const { side, index } = talk
+    const own = take(side)
+    const otherSide: TwinSide = side === 'left' ? 'right' : 'left'
+    const other = take(otherSide)
+    const turn = own.turns[index]!
+    const pieces = piecesOf(turn, own.length)
+    // A pause the script asks for: his own silence before the line, kept.
+    if (talk.beat && pieces.length > 0) {
+      const before = own.turns.slice(0, index).filter((t): t is Turn => t !== null).pop()
+      const from = Math.max(0, before ? before.end + TAIL : 0, turn.start - BEAT)
+      if (from < pieces[0].from) pieces[0] = { ...pieces[0], from }
+    }
     const total = pieces.reduce((n, p) => n + (p.to - p.from), 0)
     if (total <= 0) continue
-    const listen = listening(other, side === 'left' ? index : index + 1, side === 'left', total)
+    // The other side's lines just before and after this one.
+    const earlier = live.slice(0, turnNo).filter((t) => t.side === otherSide).pop()
+    const later = live.slice(turnNo + 1).find((t) => t.side === otherSide)
+    // As it was built and checked on his takes: the side that opens leads
+    // the other into its line; the other's lines let the opener play on
+    // from where it stopped talking - each side jumps once a round.
+    const leadsIn = live[turnNo + 1]?.side === otherSide && side === live[0].side
+    const listen = listening(other, earlier ? other.turns[earlier.index]! : null, later ? other.turns[later.index]! : null, leadsIn, total)
     let done = 0
     for (const piece of pieces) {
       const length = piece.to - piece.from
@@ -190,7 +227,7 @@ export function conversation(
         from: listen.from + ((listen.to - listen.from) * done) / total,
         to: listen.from + ((listen.to - listen.from) * (done + length)) / total,
       }
-      shots.push({ at, length, speaker: side, left: side === 'left' ? piece : span, right: side === 'right' ? piece : span })
+      shots.push({ at, length, speaker: side, left: side === 'left' ? piece : span, right: side === 'right' ? piece : span, ...(talk.screen ? { screen: true } : {}) })
       for (const w of turn.words) {
         if (w.start < piece.from - 1e-6 || w.start >= piece.to) continue
         const shift = at - piece.from
@@ -204,16 +241,13 @@ export function conversation(
   return { shots, words, turnOfWord, length: at }
 }
 
-/** What the other side shows while this one talks for `seconds`: the quiet
- *  stretch before its own turn `next` (ending right where that turn starts),
- *  or - with no turn of its own to come, or when it has just talked - the
- *  stretch after its last turn. Played slower when it is short, never below
- *  SLOWEST: then it starts earlier, into the end of what it said. */
-function listening(other: { turns: Turn[]; length: number }, next: number, leadsIn: boolean, seconds: number): Span {
-  const coming = other.turns[next]
-  const before = other.turns[next - 1]
+/** What the other side shows while this one talks for `seconds`: leading
+ *  into its own line `coming` when it talks next (ending right where that
+ *  line starts), else playing on from the end of its line `before`. Played
+ *  slower when it is short, never below SLOWEST: then it starts earlier,
+ *  into the end of what it said. */
+function listening(other: Side, before: Turn | null, coming: Turn | null, leadsIn: boolean, seconds: number): Span {
   if (leadsIn && coming) {
-    // Leading into its own next turn.
     const end = Math.max(0, coming.start - LEAD)
     const quietFrom = Math.min(end, before ? before.end + TAIL : 0)
     const room = end - quietFrom
@@ -221,8 +255,7 @@ function listening(other: { turns: Turn[]; length: number }, next: number, leads
     if (room >= seconds * SLOWEST) return { from: quietFrom, to: end }
     return { from: Math.max(0, end - seconds * SLOWEST), to: end }
   }
-  // Playing on from where it stopped talking.
-  const last = other.turns[next - 1] ?? other.turns[other.turns.length - 1]
+  const last = before ?? other.turns.filter((t): t is Turn => t !== null).pop() ?? null
   const start = last ? Math.min(other.length, last.end + TAIL) : 0
   const until = coming ? Math.max(start, coming.start - LEAD) : other.length
   const room = until - start

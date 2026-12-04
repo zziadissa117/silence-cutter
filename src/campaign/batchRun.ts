@@ -85,7 +85,7 @@ export interface BatchVideo {
    *  and the product; these are its lines and its amount. */
   split?: SplitLook
   /** Two of you: the right take that goes with this left one. */
-  twin?: { right: BankFile }
+  twin?: { right: BankFile; screen?: BankFile }
   /** The product showcase in steps: one clip each, in order, with the
    *  step's name (its words over the clip, batch.stepTitle). */
   steps?: { file: BankFile; name?: string }[]
@@ -375,10 +375,14 @@ export function videoOf(
     music: green ? null : byId(bank.music, pick.music),
     ...(green ? { greenScreen: bank.corner ?? DEFAULT_CORNER } : {}),
     ...(bank.split ? { split: { lines: bank.split.lines, amount: moneyLine(seed, bank.split.money) } } : {}),
-    ...((): { twin?: { right: BankFile } } => {
-      // Two of you: the right take this video pairs with its left one.
+    ...((): { twin?: { right: BankFile; screen?: BankFile } } => {
+      // Two of you: the right take this video pairs with its left one, and
+      // one of the screen recordings, spread over the pairs.
       const right = bank.twin?.rights.find((r) => r.id === pick.product)
-      return right ? { twin: { right } } : {}
+      const screens = bank.twin?.screens ?? []
+      const spread = [...`${pick.reaction}+${pick.product}`].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)
+      const screen = screens.length > 0 ? screens[spread % screens.length] : undefined
+      return right ? { twin: { right, ...(screen ? { screen } : {}) } } : {}
     })(),
     ...(onFormula
       ? { headline: formulaText(onFormula, line), formula: { left: onFormula.left, right: onFormula.right, line, ...(says === 'headlines' ? { plain: true } : {}) } }

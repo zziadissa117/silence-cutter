@@ -3,6 +3,25 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Two of you: the script decides the whole video
+- His ask (2026-12-04): the script is not only for the captions. He pastes the whole script, a line each -
+  "LEFT: 2027 was the worst." / "RIGHT: 2027 was the best." ... - and it decides who talks first, the order
+  (two lines of one side in a row too), and where each line starts and ends. His report too: the right
+  always talked first.
+- `twinScript.ts`: `parseTwinScript` reads LEFT:/RIGHT: lines (markdown stars and all), directions in
+  brackets never said - "(long pause, stares at him)" or a line starting with "…" keeps his own pause before
+  it (up to 1.6 s, `twin.BEAT`), "[CUT TO SCREEN RECORDING]" ... "[BACK TO CAMERA]" and "RIGHT (voiceover):"
+  are over a screen recording. Each take's heard words are lined up against its side's lines (fewest
+  changes, misheard and added words allowed - `turnsByScript`), so a long pause inside a line keeps it
+  whole and a short one between lines still cuts. Which side a take speaks is told from its words
+  (`sideByScript`), never from the order: the script's first speaker always opens.
+- `twin.conversation` takes any order (`Talk[]`); with no LEFT:/RIGHT: script it is as before (turns from
+  his pauses, left first).
+- The format card: one "Your script" box (says how many lines and who talks first, or that LEFT:/RIGHT: are
+  missing); when the script cuts to a screen recording, "Add screen recordings" - one goes in each video,
+  spread over the pairs (`BankFile.role` 'screen', `batchRun.videoOf` `twin.screen`); his voice plays over it.
+- Not verified on an iPhone or on his real takes: tested on his script with made-up word timings.
+
 ## Two of you: every left take with every right take, each pair once; takes heard at drop
 - His ask (2026-12-04): one script per format; left take A goes with right take A, then right A with
   another left - every pairing once, never the same two again. So `twin.pairTakes` now lists every left

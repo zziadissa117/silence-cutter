@@ -95,8 +95,9 @@ export interface BankFile {
   /** A split screen format's clip (splitScreen.ts): a match clip under his
    *  reaction ('under', kept with the products) or him at the computer
    *  ('desk', kept with his clips). Absent: the reaction / the product.
-   *  Two of you (twin.ts): the side he stands on in this take. */
-  role?: SplitRole | TwinSide
+   *  Two of you (twin.ts): the side he stands on in this take, or 'screen' -
+   *  the screen recording his script cuts to. */
+  role?: SplitRole | TwinSide | 'screen'
   /** When it was filmed (ms, the file's own date): two of you lists the
    *  left and right takes filmed together first. */
   filmedAt?: number
@@ -322,7 +323,7 @@ export interface BatchBank {
   /** A split screen format's bank (formatBank): its lines and money range. */
   split?: { lines: SplitLine[]; money: MoneyRange }
   /** Two of you (a format's own bank only): its pairs, and its right takes. */
-  twin?: { pairs: { left: string; right: string }[]; rights: BankFile[] }
+  twin?: { pairs: { left: string; right: string }[]; rights: BankFile[]; screens?: BankFile[] }
   /** Only these clip-of-him + product pairings, each in one video ever -
    *  whatever its headline or song - and none once all are made (Two of you:
    *  every left take with every right take, each pair once). */
@@ -965,7 +966,7 @@ export function formatBank(bank: BatchBank, format: BatchFormat): BatchBank {
       // right, every pairing once (onlyPairs).
       products: rights,
       steps: undefined,
-      twin: { pairs, rights },
+      twin: { pairs, rights, screens: clips.filter((c) => c.role === 'screen') },
       onlyPairs: pairs,
       reactionsOnce: undefined,
       productsOnce: undefined,

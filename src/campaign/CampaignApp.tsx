@@ -29,6 +29,7 @@ import { autoPictureLag } from './autoSync'
 import { backUpSetup, restoreSetup } from './setupBackup'
 import { fitToScript } from './captionScript'
 import { scriptOf } from './twin'
+import { parseTwinScript, sideByScript } from './twinScript'
 import { typedBack } from './captionFixes'
 import { reportStorage } from './storageReport'
 import { UPDATE_READY_EVENT, UpdateBanner, reloadIntoUpdate, updateDownloaded } from '../UpdateBanner'
@@ -2214,12 +2215,21 @@ export function CampaignApp() {
             )
           }
           // His words, with his script's spelling when he pasted his scripts
-          // (each side matched to the script most of its words are in).
+          // (each side matched to the script most of its words are in). A
+          // LEFT:/RIGHT: script decides the whole video (twinScript.ts):
+          // each take spelled by its own side's lines.
           const scripts = (jobFormat?.scripts ?? []).filter((x) => x.trim())
+          const twinLines = scripts.map(parseTwinScript).find((l) => l !== null) ?? null
           const spelled = (words: CaptionWord[]) => {
+            if (twinLines) {
+              const side = sideByScript(words, twinLines)
+              return side ? fitToScript(words, twinLines.filter((l) => l.side === side).map((l) => l.text).join(' ')).words : words
+            }
             const n = scripts.length > 0 ? scriptOf(words, scripts) : null
             return n === null ? words : fitToScript(words, scripts[n]).words
           }
+          const screenClip = twin.screen ? (batchBank?.reactions.find((r) => r.id === twin.screen!.id) ?? twin.screen) : null
+          const screenFile = screenClip ? await bankFileOf(screenClip).catch(() => null) : null
           const leftWords = spelled(await heard(leftClip, file))
           const rightWords = spelled(await heard(rightClip, rightFile))
           // Saved from an app (TikTok): each side's sync, checked once here.
@@ -2256,6 +2266,8 @@ export function CampaignApp() {
                   : null,
                 texts: (jobFormat?.texts ?? []).filter((t) => t.text.trim()).map((t) => ({ text: t.text, place: t.place, ...(t.style ? { style: t.style } : {}) })),
                 overlays,
+                script: twinLines,
+                screen: screenFile,
               },
               jobCampaign,
               jobAngle,
