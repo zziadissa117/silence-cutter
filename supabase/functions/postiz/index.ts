@@ -107,7 +107,7 @@ import { TRIAL_HEADLINES, TRIAL_HEADLINES_SCHEMA, TRIAL_HEADLINES_SYSTEM, cleanT
 import { NO_APPROVAL_FROM, approvalFor, batchChoices, batchTakers, batchInfo, batchReady, batchTrusted, freeBatchTimes, isWarmupKey, trustKey, warmupOf, warmupReady, type BatchInfo } from './batch.ts'
 import { handFields } from './hand.ts'
 import { laterWhileWaiting, lastTimeToday, nextSlot, normalTimes, pickTime, sessionOf, spreadDay, spreadEnd, spreadUntil, timesFor, type OtherPost, type Spread, addDays, localDate, localTime, zoned } from './slots.ts'
-import { cleanWindow, type PostingWindow } from './window.ts'
+import { batchSpan, cleanWindow, type PostingWindow } from './window.ts'
 import { planRespread, type RespreadRow } from './respread.ts'
 import { MIN_AGE_DAYS as HOURS_MIN_AGE_DAYS, LOOK_BACK_DAYS as HOURS_LOOK_BACK_DAYS, hoursOn, learnHours, parseHours, type BestHours } from './bestHours.ts'
 import { LOOK_BACK_DAYS as HOOKS_LOOK_BACK_DAYS, hookInsights } from './hookInsights.ts'
@@ -4087,7 +4087,13 @@ async function respreadBatches(profile: Profile, body: Record<string, unknown>):
   if (error) throw new Problem('The posts could not be read. Try again.', true, 500)
   const rows = (data ?? []) as Post[]
   const best = await bestHoursFor(profile.id)
-  const { moves, pending } = planRespread(rows as unknown as RespreadRow[], { now: Date.now(), tz: profile.timezone, hours: (date) => hoursOn(best, date) })
+  const { moves, pending } = planRespread(rows as unknown as RespreadRow[], {
+    now: Date.now(),
+    tz: profile.timezone,
+    hours: (date) => hoursOn(best, date),
+    // Each campaign's batch inside the hours he set for it (window.batchSpan).
+    spanOf: (campaignId) => batchSpan(profile.settings.campaigns?.[campaignId]?.window),
+  })
   // Their slots freed first: a time one takes may still be another's old one
   // (one video a slot - cutter_posts_one_per_slot).
   const ids = moves.map((m) => m.id)

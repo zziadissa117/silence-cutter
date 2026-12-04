@@ -9,7 +9,8 @@
 
 import { evenAlready } from '../../supabase/functions/postiz/respread.ts'
 import { addDays, todayHere } from './batch'
-import { hoursHere, listPosts, respreadBatches, type ServerPost } from './posting'
+import { batchSpan } from '../../supabase/functions/postiz/window.ts'
+import { hoursHere, listPosts, postingHere, respreadBatches, type ServerPost } from './posting'
 
 const DONE_KEY = 'cutter.evenDays'
 /** Bumped to move everything again once. */
@@ -23,7 +24,11 @@ const minutes = (at: Date) => at.getHours() * 60 + at.getMinutes()
 /** The campaigns whose coming days (tomorrow on, a week) are uneven, as the
  *  posting function's respread tells it (evenAlready): some videos much
  *  closer together than the day's even step, or a hole much wider. */
-export function unevenCampaigns(posts: readonly ServerPost[], now = new Date()): string[] {
+export function unevenCampaigns(
+  posts: readonly ServerPost[],
+  now = new Date(),
+  spanFor: (campaignId: string) => { from: number; to: number } | null = (id) => batchSpan(postingHere()?.profile.settings.campaigns?.[id]?.window),
+): string[] {
   const today = todayHere(now)
   const last = addDays(today, 8)
   const days = new Map<string, number[]>()
@@ -35,7 +40,12 @@ export function unevenCampaigns(posts: readonly ServerPost[], now = new Date()):
   }
   const uneven = new Set<string>()
   for (const [key, times] of days) {
-    if (times.length >= 3 && !evenAlready(times, 0, hoursHere(key.split('|')[1]))) uneven.add(key.split('|')[0])
+    const [campaignId, date] = key.split('|')
+    // Inside the hours he set for the campaign, else the whole day (batchSpan).
+    const span = spanFor(campaignId)
+    if (span && span.to > 24 * 60) continue
+    const inside = !span || times.every((m) => m >= span.from && m < span.to)
+    if (times.length >= 3 && (!inside || !evenAlready(times, span?.from ?? 0, hoursHere(date), span?.to))) uneven.add(campaignId)
   }
   return [...uneven]
 }

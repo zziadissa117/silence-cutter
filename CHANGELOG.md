@@ -3,6 +3,17 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## A batch keeps to the campaign's posting hours
+- His ask (2026-12-04): "lets say i put from 11-12 am to post for a certain campaign the batch has to respect it
+  too". A campaign whose posting hours he set (Posting -> its hours) now has its batch videos only inside them,
+  evenly spread there; a campaign still on the hours every campaign starts with (11:00-18:00) keeps its batch
+  around the clock as before (his pick). Hours across midnight work too.
+- Everywhere a batch time is chosen or moved: the phone's new days (`posting.batchTimesOn`, `stackTimesOn`), the
+  posting function's even spreading (`respread.planRespread` `spanOf`, `respreadBatches`), and the phone's check
+  that asks for it (`keepEven.unevenCampaigns`) - so batch videos already scheduled outside his hours, not yet in
+  Postiz, are moved inside them by themselves. Shared rule: `window.batchSpan`, `evenTimesIn`.
+- Needs deploying: run ./deploy-server.sh
+
 ## Two of you: a batch format of him talking to himself
 - His ask (2026-12-04): his "two of me" videos - tripod locked, one take standing on the left, one on the right,
   each pausing and reacting while the other talks, overlaid by hand - made by the batch, 60 for December.

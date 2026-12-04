@@ -10,7 +10,7 @@
 
 import type { ChatTurn, FormatAsk, Storyboard } from '../../supabase/functions/postiz/motion.ts'
 import type { ViewsByAccount } from './analytics'
-import { DEFAULT_WINDOW, LEAST_GAP_MINUTES, cleanWindow, evenTimes, windowTimes, type PostingWindow } from '../../supabase/functions/postiz/window.ts'
+import { DEFAULT_WINDOW, LEAST_GAP_MINUTES, batchSpan, cleanWindow, evenTimesIn, windowTimes, type PostingWindow } from '../../supabase/functions/postiz/window.ts'
 import { cleanPlace, type Place } from '../../supabase/functions/postiz/place.ts'
 import { timesFor, timesOn } from '../../supabase/functions/postiz/slots.ts'
 import { hoursOn, type BestHours } from '../../supabase/functions/postiz/bestHours.ts'
@@ -460,7 +460,8 @@ export const BATCH_DAY: PostingWindow = { from: '00:00', to: '00:00', perDay: 1 
 export function batchTimesOn(place: CampaignPlace, campaignId: string, date: string, perDay: number): string[] {
   const count = perDay
   const own = ownDayTimes(place)
-  if (own.length === 0) return evenTimes(count, campaignId, date, 0, 24 * 60, hoursHere(date))
+  // Inside the hours he set for the campaign, else around the clock (batchSpan).
+  if (own.length === 0) return evenTimesIn(count, campaignId, date, batchSpan(place.window), hoursHere(date))
   if (count <= own.length) return dayTimes(own, count)
   // His times stay; the rest where the day's whole number would sit evenly,
   // farthest from his (stackTimesOn) - each once.
@@ -477,8 +478,9 @@ const STACK_GAP = 20
  *  and each one `usable` (today: far enough ahead). Closer than STACK_GAP
  *  only when that many don't fit. */
 export function stackTimesOn(
-  /** The campaign's posting: a batch posts around the clock, whatever it says. */
-  _place: CampaignPlace,
+  /** The campaign's posting: the batch keeps to the hours he set in it, else
+   *  posts around the clock (batchSpan). */
+  place: CampaignPlace,
   campaignId: string,
   date: string,
   perDay: number,
@@ -492,11 +494,13 @@ export function stackTimesOn(
   // farthest from the times it already has: as even as the day can be
   // without moving what is there (batchRespread in the posting function
   // moves those too).
-  const grid = evenTimes(taken.length + count, `${campaignId}|stack`, date, 0, 24 * 60, hoursHere(date)).filter((t) => usable(t) && away(t) >= LEAST_GAP_MINUTES)
+  const span = batchSpan(place.window)
+  const grid = evenTimesIn(taken.length + count, `${campaignId}|stack`, date, span, hoursHere(date)).filter((t) => usable(t) && away(t) >= LEAST_GAP_MINUTES)
   const picked = [...grid].sort((a, b) => away(b) - away(a)).slice(0, count)
   if (picked.length >= count) return picked.sort()
-  // A crowded day: anything clear of the rest, around the clock (BATCH_DAY).
-  const window = BATCH_DAY
+  // A crowded day: anything clear of the rest, in his hours or around the
+  // clock (BATCH_DAY).
+  const window = span ? { ...cleanWindow(place.window)!, perDay: 1 } : BATCH_DAY
   let clear: string[] = []
   for (let gap = STACK_GAP; gap >= LEAST_GAP_MINUTES && clear.length < count; gap--) {
     const far = (t: string) => taken.every((o) => Math.abs(minutes(o) - minutes(t)) >= gap)

@@ -221,3 +221,29 @@ export function weightScale(hours: readonly number[] | undefined, from: number, 
   }
   return { minuteAt, placeOf }
 }
+
+/** The part of the day a campaign's batch posts in (his ask, 2026-12-04:
+ *  "lets say i put from 11-12 am to post for a certain campaign the batch has
+ *  to respect it too"): the hours he set - any window other than the one
+ *  every campaign starts with - in minutes, `to` past 24 h for a window
+ *  across midnight. Null: the whole day, as before (his pick: a campaign
+ *  still on the starting 11-6 keeps its batch around the clock). */
+export function batchSpan(window: unknown): { from: number; to: number } | null {
+  const clean = cleanWindow(window)
+  if (!clean) return null
+  if (clean.from === DEFAULT_WINDOW.from && clean.to === DEFAULT_WINDOW.to) return null
+  const from = minutesOf(clean.from)
+  const to = from + lengthOf(clean)
+  return { from, to }
+}
+
+/** evenTimes inside a batch's span (batchSpan), or the whole day: "HH:MM",
+ *  in order. Across midnight, the times after it are that date's early ones
+ *  (as windowTimes), without the day's best hours. */
+export function evenTimesIn(count: number, key: string, date: string, span: { from: number; to: number } | null, hours?: readonly number[]): string[] {
+  if (!span) return evenTimes(count, key, date, 0, DAY_MINUTES, hours)
+  if (span.to <= DAY_MINUTES) return evenTimes(count, key, date, span.from, span.to, hours)
+  return evenTimes(count, key, date, span.from, span.to)
+    .map((t) => hhmm(minutesOf(t) % DAY_MINUTES))
+    .sort()
+}

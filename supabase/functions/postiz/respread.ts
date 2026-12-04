@@ -50,7 +50,19 @@ export interface RespreadMove {
  *  one of whose videos is being put into Postiz right now. */
 export function planRespread(
   rows: readonly RespreadRow[],
-  { now, tz, hours }: { now: number; tz: string; hours?: (date: string) => readonly number[] | undefined },
+  {
+    now,
+    tz,
+    hours,
+    spanOf = () => null,
+  }: {
+    now: number
+    tz: string
+    hours?: (date: string) => readonly number[] | undefined
+    /** The hours he set for a campaign (window.batchSpan): its batch keeps
+     *  inside them. Null: the whole day. */
+    spanOf?: (campaignId: string) => { from: number; to: number } | null
+  },
 ): { moves: RespreadMove[]; pending: number } {
   const today = localDate(new Date(now), tz)
   const soon = now + RESPREAD_LEAD_MS
@@ -75,17 +87,25 @@ export function planRespread(
       pending += moving.length
       continue
     }
+    // His hours for the campaign: across midnight, its days are left as the
+    // batch made them (they run into the next date).
+    const span = spanOf(campaignId)
+    if (span && span.to > DAY) continue
+    const dayFrom = span?.from ?? 0
+    const to = span?.to ?? DAY
     // Today: from a little after now - none left when that is already tomorrow.
-    const from = date !== today ? 0 : localDate(new Date(soon), tz) !== today ? 24 * 60 : minutesOf(localTime(new Date(soon), tz)) + 1
+    const from = Math.max(dayFrom, date !== today ? 0 : localDate(new Date(soon), tz) !== today ? 24 * 60 : minutesOf(localTime(new Date(soon), tz)) + 1)
+    if (from >= to) continue
     // Evenly apart already (a respread made it, or the batch did): left as it
     // is. Worked out afresh, today's rest moved a little with every go, and
     // so did each new day, whose even times differ from these - each one in
     // Postiz taken out and put back for nothing (2026-10-26).
     const dayHours = hours?.(date)
-    if (evenAlready(moving.map((r) => minutesOf(r.batch!.time)), from, dayHours)) continue
+    const at = moving.map((r) => minutesOf(r.batch!.time))
+    if (at.every((m) => m >= dayFrom && m < to) && evenAlready(at, from, dayHours, to)) continue
     // Today's videos due soon or gone, and any other that stays, keep their minutes.
     const kept = new Set(day.filter(stays).map((r) => r.batch!.time))
-    const times = evenTimes(moving.length, `${campaignId}|respread`, date, from, DAY, dayHours).map((t) => clearOf(t, kept))
+    const times = evenTimes(moving.length, `${campaignId}|respread`, date, from, to, dayHours).map((t) => clearOf(t, kept))
     moving.forEach((row, i) => {
       const time = times[i]
       // Late at night, with more left today than minutes: the rest stay put.
@@ -112,16 +132,18 @@ const DAY = 24 * 60
  *  out and put back, would spend days of Postiz's hourly requests
  *  (2026-10-26: 25 a day going to 48 for a campaign ending). Shared with the
  *  phone (keepEven.ts). */
-export function evenAlready(times: readonly number[], from: number, hours?: readonly number[]): boolean {
+export function evenAlready(times: readonly number[], from: number, hours?: readonly number[], to = DAY): boolean {
   if (times.length < 2) return true
   // With the day's best hours (bestHours.ts), even is even in their weight:
   // closer at the best hours, further at the weakest, as evenTimes made them.
-  const scale = weightScale(hours, from, DAY, (DAY - from) / times.length)
+  const scale = weightScale(hours, from, to, (to - from) / times.length)
   const t = times.map((m) => scale.placeOf(m)).sort((a, b) => a - b)
   const gaps = t.slice(1).map((m, i) => m - t[i])
-  if (from === 0) gaps.push(DAY - t[t.length - 1] + t[0])
+  // A whole day goes round: its last to its first is a gap too. A part of
+  // the day (his hours) doesn't.
+  if (from === 0 && to === DAY) gaps.push(DAY - t[t.length - 1] + t[0])
   const mean = gaps.reduce((a, b) => a + b, 0) / gaps.length
-  return mean >= ((DAY - from) / t.length) * 0.6 && gaps.every((g) => g >= mean / 3 && g <= mean * 2)
+  return mean >= ((to - from) / t.length) * 0.6 && gaps.every((g) => g >= mean / 3 && g <= mean * 2)
 }
 
 function minutesOf(time: string): number {
