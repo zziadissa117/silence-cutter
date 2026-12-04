@@ -2220,7 +2220,9 @@ export function CampaignApp() {
           // each take spelled by its own side's lines.
           const scripts = (jobFormat?.scripts ?? []).filter((x) => x.trim())
           const twinLines = scripts.map(parseTwinScript).find((l) => l !== null) ?? null
-          const spelled = (words: CaptionWord[]) => {
+          const spelled = (words: CaptionWord[], clip: BankFile) => {
+            // Captions he fixed by hand (TwinCaptions.tsx) are his, as he typed them.
+            if (clip.checked) return words
             if (twinLines) {
               const side = sideByScript(words, twinLines)
               return side ? fitToScript(words, twinLines.filter((l) => l.side === side).map((l) => l.text).join(' ')).words : words
@@ -2230,8 +2232,8 @@ export function CampaignApp() {
           }
           const screenClip = twin.screen ? (batchBank?.reactions.find((r) => r.id === twin.screen!.id) ?? twin.screen) : null
           const screenFile = screenClip ? await bankFileOf(screenClip).catch(() => null) : null
-          const leftWords = spelled(await heard(leftClip, file))
-          const rightWords = spelled(await heard(rightClip, rightFile))
+          const leftWords = spelled(await heard(leftClip, file), leftClip)
+          const rightWords = spelled(await heard(rightClip, rightFile), rightClip)
           // Saved from an app (TikTok): each side's sync, checked once here.
           setPhase('syncing', 0)
           const leftLag = leftClip.pictureLag ?? (await autoPictureLag(file, leftClip.name))

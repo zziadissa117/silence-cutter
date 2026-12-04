@@ -69,7 +69,7 @@ const SPLIT_MISSING: Record<string, string> = {
 const formatLabel = (kind: FormatKind) => FORMAT_KINDS.find((k) => k.kind === kind)?.label ?? 'Format'
 import { StepOrder } from './StepOrder'
 import { CaptionHeight } from './CaptionHeight'
-import { CAPTION_STYLES, defaultCaptionSize, defaultCaptionStyle } from './captions'
+import { CAPTION_STYLES, defaultCaptionSize, defaultCaptionStyle, type CaptionWord } from './captions'
 import { DropCheck } from './DropCheck'
 import { DropIn, HOOK, dropInto } from './DropIn'
 import { choicesOf, queueRecheck, withChoices } from './dropQueue'
@@ -90,6 +90,8 @@ import { filmingOf } from './filming'
 import { faceAndLook, pairsOf, readTake, withSides } from './twinDrop'
 import { parseTwinScript } from './twinScript'
 import { TwinMade } from './TwinMade'
+import { TwinCaptions } from './TwinCaptions'
+import { twinVideos } from './twinMake'
 import { shortNumber } from './analytics'
 import {
   assumedLook,
@@ -125,7 +127,7 @@ import {
 } from './posting'
 import { dropSettings } from './prepareDrop'
 import { keptWords, talkWords } from './talkCaptions'
-import { deleteBankFile, loadBankFile, loadBatchBank, retireBankFiles, saveBankFile, saveBatchBank, type JobPhase } from './store'
+import { deleteBankFile, forgetJob, heldVideos, loadBankFile, loadBatchBank, retireBankFiles, saveBankFile, saveBatchBank, type JobPhase } from './store'
 import {
   AHEAD_DAYS,
   dayVideos,
@@ -519,6 +521,8 @@ export function BatchView({
   /** The two of you format whose own words and pictures are being placed. */
   const [twinTexts, setTwinTexts] = useState<string | null>(null)
   /** Its takes being read as they are dropped in. */
+  /** Two of you: the takes whose captions he is fixing (TwinCaptions.tsx). */
+  const [twinCaptions, setTwinCaptions] = useState<{ format: string; takes: string[] } | null>(null)
   const [twinReading, setTwinReading] = useState<{ format: string; done: number; total: number; name: string } | null>(null)
   const keep = (next: BatchBank) => {
     setBank(next)
@@ -1950,6 +1954,32 @@ export function BatchView({
     }
   }
 
+  /** His fixed captions kept on the take: right in every video it is in. */
+  const saveTakeCaptions = (take: BankFile, words: CaptionWord[]) => {
+    const latest = bankRef.current
+    if (!latest) return
+    keep({ ...latest, reactions: latest.reactions.map((r) => (r.id === take.id ? { ...r, captions: words, checked: true } : r)) })
+  }
+
+  /** The videos already made with these takes made again, with their
+   *  captions as he fixed them - by themselves, first in line. */
+  const remakeWith = async (formatId: string, takeIds: string[]) => {
+    const latest = bankRef.current
+    const format = latest ? formatsOf(latest).find((x) => x.id === formatId) : undefined
+    if (!latest || !format || takeIds.length === 0) return
+    const prefix = `twin:${formatId}:`
+    const rows = (await heldVideos()).filter((r) => r.batch?.kept?.combo.startsWith(prefix) && r.batch.kept.combo.slice(prefix.length).split('+').some((id) => takeIds.includes(id)))
+    if (rows.length === 0) return
+    const pairs = rows.map((r) => {
+      const [left, right] = r.batch!.kept!.combo.slice(prefix.length).split('+')
+      return { left, right }
+    })
+    for (const r of rows) await forgetJob(r.id).catch(() => {})
+    onMake(campaign, angle, twinVideos(latest, format, pairs))
+    onRush(campaign.id)
+    setNotice(`${rows.length} video${rows.length === 1 ? ' is' : 's are'} being made again with the new captions.`)
+  }
+
   /** One take: its picture, its name and length, and Left / Right. */
   const takeRow = (f: BatchFormat, t: BankFile, why?: string) => (
     <li key={t.id} className="twin-take">
@@ -1969,6 +1999,11 @@ export function BatchView({
           ))}
         </span>
       </span>
+      {keptWords(t) ? (
+        <button type="button" className="btn small" onClick={() => setTwinCaptions({ format: f.id, takes: [t.id] })}>
+          Captions
+        </button>
+      ) : null}
       <button type="button" className="btn small icon-btn" aria-label={`Take out ${t.name}`} onClick={() => removeTake(f.id, t.id)}>
         <CloseIcon />
       </button>
@@ -2040,6 +2075,7 @@ export function BatchView({
                 onRemove={onRemove}
                 lefts={pairedLefts}
                 rights={pairedRights}
+                onCaptions={(combo) => setTwinCaptions({ format: f.id, takes: combo.slice(`twin:${f.id}:`.length).split('+') })}
               />
             </div>
           ) : null}
@@ -2128,6 +2164,17 @@ export function BatchView({
             </button>
             <p className="hint">Your voice on whichever side talks, the song under it.</p>
           </div>
+          {twinCaptions?.format === f.id ? (
+            <TwinCaptions
+              takes={twinCaptions.takes.map((id) => takes.find((t) => t.id === id)).filter((t): t is BankFile => Boolean(t) && Boolean(keptWords(t!)))}
+              format={f}
+              onSave={saveTakeCaptions}
+              onClose={(saved) => {
+                setTwinCaptions(null)
+                void remakeWith(f.id, saved)
+              }}
+            />
+          ) : null}
           {twinTexts === f.id ? (
             <StepTexts
               step={step}

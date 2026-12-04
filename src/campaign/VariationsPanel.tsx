@@ -275,6 +275,7 @@ export function Viewer({
   at,
   of,
   what = 'Variation',
+  onCaptions,
   onPrev,
   onNext,
   onSave,
@@ -286,6 +287,8 @@ export function Viewer({
   of: number
   /** What one is called, for a screen reader. */
   what?: string
+  /** Fix its captions (a two of you video: its takes' captions). */
+  onCaptions?: () => void
   onPrev?: () => void
   onNext?: () => void
   onSave: () => void
@@ -319,6 +322,11 @@ export function Viewer({
         <button type="button" className="btn primary" onClick={onSave}>
           Save to my phone
         </button>
+        {onCaptions ? (
+          <button type="button" className="btn" onClick={onCaptions}>
+            Edit captions
+          </button>
+        ) : null}
         <button type="button" className="btn danger" onClick={onDelete}>
           Delete
         </button>

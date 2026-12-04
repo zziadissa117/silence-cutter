@@ -29,7 +29,10 @@ export function TwinMade({
   onRemove,
   lefts,
   rights,
+  onCaptions,
 }: {
+  /** Fix the captions of a made video's takes (its pair, by combo). */
+  onCaptions: (combo: string) => void
   /** Left and right takes in the pairs: what one more take adds. */
   lefts: number
   rights: number
@@ -206,6 +209,11 @@ export function TwinMade({
           onPrev={watching > 0 ? () => setWatching(watching - 1) : undefined}
           onNext={watching < made.length - 1 ? () => setWatching(watching + 1) : undefined}
           onSave={() => void saveAll([made[watching]])}
+          onCaptions={() => {
+            const combo = made[watching].combo
+            setWatching(null)
+            onCaptions(combo)
+          }}
           onDelete={() => {
             if (window.confirm('Delete this video from this phone? Its pair can be made again.')) void remove([made[watching]])
           }}

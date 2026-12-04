@@ -3,6 +3,17 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Two of you: captions can be fixed
+- His ask (2026-12-04): "we can't even change the captions at all".
+- A take's captions are fixed once and are right in every video that take is in. Two ways in: each take on
+  the card has Captions; a made video, when watched, has Edit captions (its left take, then its right one -
+  "Keep it as it is" goes on to the next). The Cutter's own caption screen (CaptionReview, `skipLabel`), no
+  Claude. Saved on the take (`captions`, `checked`): never respelled by the script after (CampaignApp
+  `spelled` leaves a `checked` take as he typed it).
+- The videos already made with a fixed take are made again by themselves, first in line ("N videos are being
+  made again with the new captions"): `BatchView.remakeWith`.
+- `TwinCaptions.tsx` (`shownWords`: a take's captions as its videos show them).
+
 ## Two of you: the side listening is frozen; the script always followed
 - His report (2026-12-04): a long RIGHT line was cut off by the left at a little pause, silences not cut,
   and "two clips play at the same time". His idea: whoever isn't talking is frozen until his next line.

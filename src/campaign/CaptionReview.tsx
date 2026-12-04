@@ -267,6 +267,7 @@ export function CaptionReview({
   bottom,
   backLabel = 'Videos',
   sheet,
+  skipLabel = 'Make it without captions',
 }: {
   name: string
   /** The video itself, or null while it is being fetched from storage. */
@@ -335,6 +336,8 @@ export function CaptionReview({
   /** The phrases' sheet open or closed, when the page around keeps it (the
    *  edit screen's Captions tool opens it). Absent: kept here. */
   sheet?: { open: boolean; onOpen: (open: boolean) => void }
+  /** What the skip link says (a two of you take: keep it as it is). */
+  skipLabel?: string
 }) {
   // The phrases as heard: each keeps its moment however it is retyped.
   const [heard] = useState(() => phrasesOf(initial))
@@ -1031,7 +1034,7 @@ export function CaptionReview({
           {approveLabel}
         </button>
         <button type="button" className="linkbtn review-skip" onClick={() => onSkip(words)}>
-          Make it without captions
+          {skipLabel}
         </button>
       </div>
     </section>
