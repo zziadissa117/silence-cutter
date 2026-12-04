@@ -7,6 +7,8 @@ import '../index.css'
 import '../modes.css'
 import './campaign.css'
 import { CampaignApp } from './CampaignApp'
+import { SESSION_EVENT } from './cloud'
+import { keepCopying, restoreKept } from './keepsake'
 import { LoginGate } from './LoginGate'
 import { SERVER_MODE } from './serverFlag'
 import { startServerMode } from './serverMode'
@@ -39,7 +41,14 @@ const start = () => {
         // Connected meanwhile: the server opens it again, or this tries again.
         setTimeout(() => location.reload(), 60_000)
       })
-  } else show()
+  } else {
+    // What iOS sometimes empties on an update (his login, posting, voices)
+    // put back from its second copy before anything is drawn (keepsake.ts).
+    void restoreKept().finally(() => {
+      keepCopying(SESSION_EVENT)
+      show()
+    })
+  }
 }
 
 // The demo (src/demo, `?demo=1` on `npm run dev` only): a build replaces

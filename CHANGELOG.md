@@ -3,6 +3,18 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Signed out after an update: the login, posting and voices kept twice on the phone
+- His report (2026-12-04): signed out again right after deploying. The server refused nothing (no
+  `signed-out` answer in its logs since the deploy); both times the phone had just opened a new version,
+  and the first time posting and voices went with the login while every campaign and video stayed. So
+  iOS emptied the page's small storage (localStorage) and kept its database (IndexedDB).
+- Now `keepsake.ts` keeps a copy of those keys (login, phone id, posting, voices, server and engine
+  addresses, Trybe, theme) in IndexedDB, and before anything is drawn puts back any the small storage
+  lost (`main.tsx` `restoreKept`) - only missing keys, never over what is there; the copy follows each
+  change (sign-in/out, page hidden, every 30 s), and is never written before it was read. When it puts
+  something back, the phone sends a `check`/`storage-lost` report.
+- Not needed this time; next time it happens he stays signed in with posting and voice.
+
 ## Two of you: a left and a right always pair, whichever was filmed first
 - His report (2026-12-04): one left take and one right take - "Not in a video: no right take filmed after it".
   The pairing only took a right take filmed after the left one; his right take was earlier.
