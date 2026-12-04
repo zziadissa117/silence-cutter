@@ -104,6 +104,11 @@ export interface BankFile {
   script?: number | null
   /** Two of you: a tiny grey picture of it, to tell rooms apart. */
   look?: number[]
+  /** Two of you: a small picture of it for the card (JPEG data URL). */
+  thumb?: string
+  /** Two of you: its side guessed from the filming order (his face wasn't
+   *  read) - shown so he can change it. */
+  sideGuessed?: boolean
   /** Fix sync, for a take saved from an app (autoSync.ts): its picture this
    *  much later. */
   pictureLag?: number

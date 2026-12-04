@@ -3,6 +3,20 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Two of you: a card that makes sense, and quick to drop takes into
+- His report (2026-12-04): choosing left and right was hard to understand and ran off the screen; a "?" showed;
+  dropping his takes seemed to do nothing. (His test pair did make its video - "IMG_2453 + IMG_2454", 26.5 s,
+  waiting in Posts.)
+- Dropping takes is quick now: each is read only for its side (his face across five frames, at twice the size
+  before), when it was filmed, a tiny picture of the room and a small picture for the card; a line says
+  "Reading 2 of 5 · IMG_2454" with a bar. His words, his script's spelling and the sync are worked out when the
+  video is made (CampaignApp twin branch) - it was the listening at the drop that took minutes with nothing shown.
+- Never "?": a take whose face wasn't read gets its side from the order he filmed (the other side from the take
+  before it - he films left, then right), marked "side guessed" (`twinDrop.withSides`).
+- The card: each video as "Video 1" with the left and right takes' pictures side by side; takes not in a video
+  each with their picture, why, a Left | Right switch and an x; "Change a take's side" folds the paired ones.
+  Everything keeps inside the screen's width. `BatchView.twinBody`/`takeRow`/`setSide`/`removeTake`.
+
 ## Pictures with no pop-in, when he wants
 - His ask (2026-12-04): "make it so we can deactivate animations when having images i dont want them to pop up
   like that at all times". Two switches, where pictures are put on:

@@ -26,6 +26,8 @@ import { lostPick, pickArrived, pickQuiet, pickSaved, whenPickGoesWrong } from '
 import { report } from '../report'
 import { IN_SYNC, measureLipSync, type LipSync } from './lipSync'
 import { autoPictureLag } from './autoSync'
+import { fitToScript } from './captionScript'
+import { scriptOf } from './twin'
 import { typedBack } from './captionFixes'
 import { reportStorage } from './storageReport'
 import { UPDATE_READY_EVENT, UpdateBanner, reloadIntoUpdate, updateDownloaded } from '../UpdateBanner'
@@ -2180,8 +2182,19 @@ export function CampaignApp() {
               bareRef.current,
             )
           }
-          const leftWords = await heard(leftClip, file)
-          const rightWords = await heard(rightClip, rightFile)
+          // His words, with his script's spelling when he pasted his scripts
+          // (each side matched to the script most of its words are in).
+          const scripts = (jobFormat?.scripts ?? []).filter((x) => x.trim())
+          const spelled = (words: CaptionWord[]) => {
+            const n = scripts.length > 0 ? scriptOf(words, scripts) : null
+            return n === null ? words : fitToScript(words, scripts[n]).words
+          }
+          const leftWords = spelled(await heard(leftClip, file))
+          const rightWords = spelled(await heard(rightClip, rightFile))
+          // Saved from an app (TikTok): each side's sync, checked once here.
+          setPhase('syncing', 0)
+          const leftLag = leftClip.pictureLag ?? (await autoPictureLag(file, leftClip.name))
+          const rightLag = rightClip.pictureLag ?? (await autoPictureLag(rightFile, rightClip.name))
           const track = await montageMusic(next)
           const overlays = (
             await Promise.all(
@@ -2199,8 +2212,8 @@ export function CampaignApp() {
                 right: rightFile,
                 leftWords,
                 rightWords,
-                ...(leftClip.pictureLag ? { leftLag: leftClip.pictureLag } : {}),
-                ...(rightClip.pictureLag ? { rightLag: rightClip.pictureLag } : {}),
+                ...(leftLag ? { leftLag } : {}),
+                ...(rightLag ? { rightLag } : {}),
                 music: track,
                 headlineText: hookText,
                 headlinePlace: jobFormat?.headlinePlace ?? null,

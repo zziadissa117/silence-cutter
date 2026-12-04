@@ -87,7 +87,7 @@ import { ClipViewer } from './ClipViewer'
 import { describeClip } from './clipCheck'
 import { report as reportProblem } from '../report'
 import { filmingOf } from './filming'
-import { pairsOf, readTake } from './twinDrop'
+import { pairsOf, readTake, withSides } from './twinDrop'
 import { shortNumber } from './analytics'
 import {
   assumedLook,
@@ -514,6 +514,8 @@ export function BatchView({
 
   /** The two of you format whose own words and pictures are being placed. */
   const [twinTexts, setTwinTexts] = useState<string | null>(null)
+  /** Its takes being read as they are dropped in. */
+  const [twinReading, setTwinReading] = useState<{ format: string; done: number; total: number; name: string } | null>(null)
   const keep = (next: BatchBank) => {
     setBank(next)
     bankRef.current = next
@@ -1807,8 +1809,8 @@ export function BatchView({
     )
   }
 
-  /** Two of you (twin.ts): his takes dropped in all at once - each read for
-   *  its side, words, script, filming time and sync (twinDrop.readTake) -
+  /** Two of you (twin.ts): his takes dropped in all at once - each read
+   *  quickly for its side, filming time and pictures (twinDrop.readTake) -
    *  then paired again, a left take with the right one filmed after it. */
   const addTwinTakes = async (formatId: string, files: File[]) => {
     const problemPicking = pickArrived(files)
@@ -1821,124 +1823,158 @@ export function BatchView({
     const skipped: string[] = []
     try {
       for (const [i, file] of files.entries()) {
+        setTwinReading({ format: formatId, done: i, total: files.length, name: file.name })
         const fp = await fingerprint(file)
         if ((bankRef.current?.reactions ?? []).some((r) => r.fp === fp)) {
           skipped.push(file.name)
           continue
         }
-        const of = files.length > 1 ? ` (${i + 1} of ${files.length})` : ''
-        setSaving(`Keeping ${file.name} on this phone${of}…`)
         const id = crypto.randomUUID()
         await saveBankFile(id, file)
         const seconds = (await filmingOf(file)).seconds
-        const clip: BankFile = { id, name: file.name, type: file.type || 'video/mp4', size: file.size, fp, formats: [formatId], ...(seconds ? { seconds } : {}) }
-        const before = bankRef.current
-        if (!before) break
-        keep({ ...before, reactions: [...before.reactions, clip] })
-        const scripts = formatsOf(before).find((x) => x.id === formatId)?.scripts ?? []
-        const read = await readTake(clip, file, { names: campaign.brandWords ?? [], scripts, onStep: (what) => setSaving(`${file.name}${of}: ${what}…`) }).catch((error: unknown) => {
-          setProblem(`${file.name}: ${error instanceof Error ? error.message : String(error)}`)
-          return {}
-        })
+        const read = await readTake(file).catch(() => ({}))
+        const clip: BankFile = { id, name: file.name, type: file.type || 'video/mp4', size: file.size, fp, formats: [formatId], ...(seconds ? { seconds } : {}), ...read }
         const latest = bankRef.current
         if (!latest) break
-        keep({ ...latest, reactions: latest.reactions.map((r) => (r.id === id ? { ...r, ...read } : r)) })
+        keep({ ...latest, reactions: [...latest.reactions, clip] })
         repairTwin(formatId)
       }
+    } catch (error) {
+      setProblem(`Not all of them could be kept: ${error instanceof Error ? error.message : String(error)}`)
     } finally {
-      setSaving(null)
+      setTwinReading(null)
       if (skipped.length > 0) setNotice(`${skipped.join(', ')} ${skipped.length === 1 ? 'is' : 'are'} in already.`)
     }
   }
 
-  /** The format's pairs worked out again from its takes as they are now. */
+  /** The format's sides filled in and pairs worked out again, from its takes
+   *  as they are now. */
   const repairTwin = (formatId: string) => {
     const latest = bankRef.current
     const format = latest ? formatsOf(latest).find((x) => x.id === formatId) : undefined
     if (!latest || !format) return
-    const { pairs } = pairsOf(format, latest.reactions)
-    keep({ ...latest, formats: formatsOf(latest).map((x) => (x.id === formatId ? { ...x, pairs } : x)) })
+    const mine = latest.reactions.filter((r) => r.formats?.includes(formatId))
+    const sided = new Map(withSides(mine).map((t) => [t.id, t]))
+    const reactions = latest.reactions.map((r) => sided.get(r.id) ?? r)
+    const { pairs } = pairsOf(format, reactions)
+    keep({ ...latest, reactions, formats: formatsOf(latest).map((x) => (x.id === formatId ? { ...x, pairs } : x)) })
   }
 
-  /** A take he says is on the other side. */
-  const flipTake = (formatId: string, id: string) => {
+  /** He says which side a take is on. */
+  const setSide = (formatId: string, id: string, side: 'left' | 'right') => {
     const latest = bankRef.current
     if (!latest) return
-    keep({ ...latest, reactions: latest.reactions.map((r) => (r.id === id ? { ...r, role: r.role === 'left' ? 'right' : 'left' } : r)) })
+    keep({ ...latest, reactions: latest.reactions.map((r) => (r.id === id ? { ...r, role: side, sideGuessed: undefined } : r)) })
     repairTwin(formatId)
   }
 
-  /** A two of you format, open: his takes in pairs, his scripts, what goes
-   *  on screen. */
+  /** A take taken out of the format (and off the phone). */
+  const removeTake = (formatId: string, id: string) => {
+    const latest = bankRef.current
+    if (!latest) return
+    keep({ ...latest, reactions: latest.reactions.filter((r) => r.id !== id) })
+    void deleteBankFile(id).catch(() => {})
+    repairTwin(formatId)
+  }
+
+  /** One take: its picture, its name and length, and Left / Right. */
+  const takeRow = (f: BatchFormat, t: BankFile, why?: string) => (
+    <li key={t.id} className="twin-take">
+      {t.thumb ? <img className="twin-thumb" src={t.thumb} alt="" /> : <span className="twin-thumb" />}
+      <span className="twin-take-text">
+        <span className="twin-take-name">{t.name}</span>
+        <span className="hint">
+          {t.seconds ? formatTime(t.seconds) : ''}
+          {t.sideGuessed ? ' · side guessed from the order you filmed' : ''}
+        </span>
+        {why ? <span className="hint warn-text">{why}</span> : null}
+        <span className="seg twin-side" role="radiogroup" aria-label={`Side of ${t.name}`}>
+          {(['left', 'right'] as const).map((side) => (
+            <button key={side} type="button" role="radio" aria-checked={t.role === side} className={t.role === side ? 'active' : ''} onClick={() => setSide(f.id, t.id, side)}>
+              {side === 'left' ? 'Left' : 'Right'}
+            </button>
+          ))}
+        </span>
+      </span>
+      <button type="button" className="btn small icon-btn" aria-label={`Take out ${t.name}`} onClick={() => removeTake(f.id, t.id)}>
+        <CloseIcon />
+      </button>
+    </li>
+  )
+
+  /** A two of you format, open: his takes as videos (a left and a right
+   *  picture side by side), the takes left over, his scripts, what goes on
+   *  screen. */
   const twinBody = (f: BatchFormat) => {
     if (!bank) return null
     const takes = bank.reactions.filter((r) => r.formats?.includes(f.id))
     const byId = (id: string) => takes.find((t) => t.id === id)
     const { alone } = pairsOf(f, bank.reactions)
-    const pairs = f.pairs ?? []
-    const unread = takes.filter((t) => t.role !== 'left' && t.role !== 'right')
+    const pairs = (f.pairs ?? []).filter((p) => byId(p.left) && byId(p.right))
+    const paired = new Set(pairs.flatMap((p) => [p.left, p.right]))
+    const whyOf = new Map(alone.map((a) => [a.id, a.why]))
+    const left = takes.filter((t) => !paired.has(t.id))
+    const reading = twinReading?.format === f.id ? twinReading : null
     const scripts = f.scripts ?? []
-    const scriptName = (n: number | null | undefined) => (n === null || n === undefined ? '' : `Script ${n + 1}`)
     const changeScripts = (next: string[]) => changeFormat(f.id, { scripts: next })
     const step = { id: `twin-${f.id}`, name: f.name, files: takes.filter((t) => t.role === 'left').slice(0, 1), texts: f.texts, overlays: f.overlays, overlayStill: f.overlayStill } as BatchStep
+    const thumb = (t: BankFile | undefined, side: string) => (
+      <span className="twin-video-side">
+        {t?.thumb ? <img className="twin-thumb big" src={t.thumb} alt="" /> : <span className="twin-thumb big" />}
+        <span className="hint">{side}</span>
+      </span>
+    )
     return (
       <div className="format-body">
         <label className="field">
           <span className="label">Name</span>
           <input type="text" value={f.name} maxLength={60} aria-label="Format name" onChange={(e) => changeFormat(f.id, { name: e.target.value })} />
         </label>
-        <p className="hint tip">
-          Tripod in one place. Film the whole script standing on the left - pause and react while the other you talks - then the same script on the right. Drop all your takes in at once: the Cutter tells the sides apart, pairs each left take with the right one filmed after it, and makes one video per pair, the left talking first.
-        </p>
         <div className="format-section">
           <div className="format-section-title">Your takes</div>
-          <div className="bank-head">
-            <span className="group-title">
-              {pairs.length} pair{pairs.length === 1 ? '' : 's'} → {pairs.length} video{pairs.length === 1 ? '' : 's'}
-            </span>
-            <VideoPicker className="btn small primary" label="Drop all your takes" onFiles={(files) => void addTwinTakes(f.id, files)}>
-              Drop all your takes
-            </VideoPicker>
-          </div>
-          {pairs.length > 0 ? (
-            <ul className="twin-pairs">
-              {pairs.map((p, i) => {
-                const l = byId(p.left)
-                const r = byId(p.right)
-                return (
-                  <li key={`${p.left}-${p.right}`} className="twin-pair">
-                    <span className="twin-num">{i + 1}</span>
-                    <span className="twin-names">
-                      <span>Left · {l?.name ?? '?'}</span>
-                      <span>Right · {r?.name ?? '?'}</span>
-                    </span>
-                    <span className="hint">{scriptName(l?.script)}</span>
-                    <span className="twin-ok" aria-label="Paired">✓</span>
-                  </li>
-                )
-              })}
-            </ul>
+          <p className="hint">Film the script standing on the left, then the same script on the right. Drop them all in: each left take goes with the right take filmed after it, and each pair makes one video.</p>
+          <VideoPicker className="btn primary twin-drop" label="Drop all your takes" onFiles={(files) => void addTwinTakes(f.id, files)}>
+            Drop all your takes
+          </VideoPicker>
+          {reading ? (
+            <div className="twin-reading">
+              <span>
+                Reading {reading.done + 1} of {reading.total} · {reading.name}
+              </span>
+              <span className="twin-reading-bar">
+                <span style={{ width: `${Math.round((reading.done / Math.max(1, reading.total)) * 100)}%` }} />
+              </span>
+            </div>
           ) : null}
-          {alone.length > 0 || unread.length > 0 ? (
-            <ul className="twin-pairs alone">
-              {[...unread.map((t) => ({ id: t.id, why: "couldn't tell which side you are on" })), ...alone].map(({ id, why }) => {
-                const t = byId(id)
-                if (!t) return null
-                return (
-                  <li key={id} className="twin-pair">
-                    <span className="twin-names">
-                      <span>
-                        {t.role === 'left' ? 'Left' : t.role === 'right' ? 'Right' : '?'} · {t.name}
-                      </span>
-                      <span className="hint warn-text">Not paired: {why}</span>
+          {pairs.length > 0 ? (
+            <>
+              <div className="twin-count">
+                {pairs.length} video{pairs.length === 1 ? '' : 's'} ready
+              </div>
+              <ul className="twin-videos">
+                {pairs.map((p, i) => (
+                  <li key={`${p.left}-${p.right}`} className="twin-video">
+                    <span className="twin-video-title">Video {i + 1}</span>
+                    <span className="twin-video-pair">
+                      {thumb(byId(p.left), 'Left')}
+                      {thumb(byId(p.right), 'Right')}
                     </span>
-                    <button type="button" className="btn small" onClick={() => flipTake(f.id, id)}>
-                      {t.role === 'left' ? "It's a right take" : t.role === 'right' ? "It's a left take" : 'Left'}
-                    </button>
                   </li>
-                )
-              })}
-            </ul>
+                ))}
+              </ul>
+            </>
+          ) : null}
+          {left.length > 0 ? (
+            <>
+              <div className="twin-count">{pairs.length > 0 ? 'Not in a video yet' : 'Your takes'}</div>
+              <ul className="twin-takes">{left.map((t) => takeRow(f, t, whyOf.get(t.id) ? `Not in a video: ${whyOf.get(t.id)}` : undefined))}</ul>
+            </>
+          ) : null}
+          {pairs.length > 0 ? (
+            <details className="twin-all">
+              <summary>Change a take's side</summary>
+              <ul className="twin-takes">{takes.filter((t) => paired.has(t.id)).map((t) => takeRow(f, t))}</ul>
+            </details>
           ) : null}
         </div>
         <div className="format-section">
