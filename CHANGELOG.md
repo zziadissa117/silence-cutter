@@ -3,6 +3,21 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Two of you: made at once from its card, kept on the phone, never posted
+- His ask (2026-12-04): "I want the videos to be made instantly ... treat it like an editor, but keep it in
+  the Batch tab" - these are Trybe-like videos, never posted on his accounts, so no captions to check by
+  Claude and no posting.
+- On the Two of you card: "Make all N now" makes every pair not made yet, at once and first in the phone's
+  line (no batch schedule, no days ahead); each video made goes in the card's grid - tap to watch (‹ ›),
+  Save all to my phone, Delete (its pair can be made again). Failed ones: Try again / Skip. When every pair
+  is made, the card says to film more and what one more take adds.
+- Underneath: `twinMake.ts` (`twinVideos` - the pairs as batch videos, headlines/looks/songs in turn,
+  each marked `JobBatch.kept` with its pair; `pairsToMake`), `TwinMade.tsx` (the button, progress, grid -
+  the Variations grid's `Still`/`Viewer`), `CampaignApp` keeps a made `kept` job on the phone (`holdFormat`)
+  and never sends it; `kept` jobs are left out of every batch count; `batchRun.liveFormats` leaves twin
+  formats out, so the batch's run (phone or Cutter server) never schedules or posts them.
+- Each video still takes a minute or two to draw on the phone (two takes at once); not timed on an iPhone.
+
 ## Two of you: the side listening is never slowed down
 - His report (2026-12-04): one side "kind of slows down for a second before talking". While one side talks
   the other shows him listening, from the pause he left in his take; when that pause was shorter than the

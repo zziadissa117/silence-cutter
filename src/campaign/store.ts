@@ -298,6 +298,10 @@ export interface JobBatch {
    *  clips it is made of (variations.comboKey). Its date and time are only
    *  when it was asked for. */
   variation?: { combo: string }
+  /** Two of you made at once ("Make them now", twinMake.ts): kept on the
+   *  phone in its format's grid, never sent, left out of every batch count;
+   *  `combo` names its pair (twinMake.pairCombo). */
+  kept?: { combo: string }
   /** Accounts that take fewer of the batch's videos a day (BatchBank.
    *  accountsPerDay): how many each takes - the server sends each its share. */
   each?: Record<string, number>

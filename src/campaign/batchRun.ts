@@ -407,7 +407,9 @@ export function videoOf(
 /** The formats making videos now: not paused, with a clip of him. */
 export function liveFormats(bank: BatchBank): BatchFormat[] {
   const b = withFormats(bank)
-  return (b.formats ?? []).filter((f) => !f.paused && b.reactions.some((r) => r.formats?.includes(f.id)))
+  // Two of you is made at once from its card and never posted (twinMake.ts):
+  // never part of the batch's run.
+  return (b.formats ?? []).filter((f) => !f.paused && f.kind !== 'twin' && b.reactions.some((r) => r.formats?.includes(f.id)))
 }
 
 /** Each live format that has everything it needs, as a bank of its own. */
@@ -736,7 +738,7 @@ export function dislikedBy(posts: readonly ServerPost[], campaignId: string): (d
 export function takenBy(posts: readonly ServerPost[], jobs: readonly Job[], campaignId: string): (date: string) => string[] {
   const taken = takenTimes(posts, campaignId)
   for (const job of jobs) {
-    if (job.campaignId !== campaignId || !job.batch || job.batch.variation) continue
+    if (job.campaignId !== campaignId || !job.batch || job.batch.variation || job.batch.kept) continue
     const day = taken.get(job.batch.date) ?? []
     if (!day.includes(job.batch.time)) taken.set(job.batch.date, [...day, job.batch.time])
   }
@@ -874,7 +876,7 @@ export function dayVideos(posts: readonly ServerPost[], jobs: readonly Job[], ca
     out.push({ kind: 'post', id: post.id, date: post.batch.date, time: post.batch.time, removable, post })
   }
   for (const job of jobs) {
-    if (job.campaignId !== campaignId || !job.batch || job.batch.variation || job.batch.date < today || sent.has(job.id)) continue
+    if (job.campaignId !== campaignId || !job.batch || job.batch.variation || job.batch.kept || job.batch.date < today || sent.has(job.id)) continue
     out.push({ kind: 'job', id: job.id, date: job.batch.date, time: job.batch.time, removable: UNSTARTED.has(job.status) })
   }
   return out

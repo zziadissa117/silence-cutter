@@ -2671,7 +2671,7 @@ export function CampaignApp() {
         }
         // A variation (More -> Variations): kept on the phone for his grid,
         // never sent anywhere.
-        if (next.batch?.variation) {
+        if (next.batch?.variation || next.batch?.kept) {
           await holdFormat(next, result, plan ?? result.plan ?? null)
           // In his grid now (VariationsPanel reads the kept ones).
           setJobs((js) => js.filter((j) => j.id !== next.id))
@@ -3569,7 +3569,7 @@ export function CampaignApp() {
     if (rush.length === 0) return
     const now = Date.now()
     const next = rush.flatMap((r) => {
-      if (jobs.some((j) => j.campaignId === r.id && j.batch && !j.batch.variation && j.status === 'queued')) return [r.seen ? r : { ...r, seen: true }]
+      if (jobs.some((j) => j.campaignId === r.id && j.batch && !j.batch.variation && !j.batch.kept && j.status === 'queued')) return [r.seen ? r : { ...r, seen: true }]
       // All of them started - or none ever came (nothing was due).
       return r.seen || now - r.at > RUSH_WAIT_MS ? [] : [r]
     })
@@ -3926,7 +3926,7 @@ export function CampaignApp() {
           }
         }
         if (bank && command === 'back-to-phone') {
-          for (const job of jobsRef.current) if (job.campaignId === campaignId && job.batch && !job.batch.variation && job.status === 'queued') removeJob(job.id)
+          for (const job of jobsRef.current) if (job.campaignId === campaignId && job.batch && !job.batch.variation && !job.batch.kept && job.status === 'queued') removeJob(job.id)
           await saveBatchBank({ ...bank, running: false })
         }
       })()
@@ -3938,7 +3938,7 @@ export function CampaignApp() {
     // (batchRun.stopBatch), as Stop does on the phone.
     const onStop = (event: Event) => {
       const campaignId = (event as CustomEvent<string>).detail
-      const queued = () => jobsRef.current.some((j) => j.campaignId === campaignId && j.batch && !j.batch.variation && j.status === 'queued')
+      const queued = () => jobsRef.current.some((j) => j.campaignId === campaignId && j.batch && !j.batch.variation && !j.batch.kept && j.status === 'queued')
       if (!queued()) return
       void nextInLine(campaignId, async () => {
         const bank = await loadBatchBank(campaignId)
@@ -3953,7 +3953,7 @@ export function CampaignApp() {
     reportMaking(() => {
       const making: Record<string, ServerMaking> = {}
       for (const job of jobsRef.current) {
-        if (!job.batch || job.batch.variation) continue
+        if (!job.batch || job.batch.variation || job.batch.kept) continue
         const one = (making[job.campaignId] ??= { queued: 0, now: null, failed: 0 })
         if (job.status === 'queued') one.queued++
         else if (job.status === 'failed' || job.status === 'held') one.failed = (one.failed ?? 0) + 1

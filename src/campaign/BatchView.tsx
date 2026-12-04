@@ -89,6 +89,7 @@ import { report as reportProblem } from '../report'
 import { filmingOf } from './filming'
 import { faceAndLook, pairsOf, readTake, withSides } from './twinDrop'
 import { parseTwinScript } from './twinScript'
+import { TwinMade } from './TwinMade'
 import { shortNumber } from './analytics'
 import {
   assumedLook,
@@ -1986,8 +1987,6 @@ export function BatchView({
     const whyOf = new Map(alone.map((a) => [a.id, a.why]))
     const pairedLefts = new Set(pairs.map((p) => p.left)).size
     const pairedRights = new Set(pairs.map((p) => p.right)).size
-    const { left: toMake } = leftToMake(formatBank(bank, f))
-    const made = Math.max(0, pairs.length - toMake)
     const sides = (['left', 'right'] as const).map((side) => ({ side, list: takes.filter((t) => t.role === side) }))
     const reading = twinReading?.format === f.id ? twinReading : null
     const script = (f.scripts ?? []).join('\n\n')
@@ -2029,18 +2028,19 @@ export function BatchView({
               <div className="twin-count">
                 {pairedLefts} left × {pairedRights} right = {pairs.length} different video{pairs.length === 1 ? '' : 's'}
               </div>
-              <div className="hint">
-                {made} made · {toMake} still to make
-              </div>
-              {toMake === 0 ? (
-                <p className="hint warn-text twin-more">
-                  All {pairs.length} are made. To make more, film this script again in the same spot: one more left take makes {pairedRights} new video{pairedRights === 1 ? '' : 's'}, one more right take {pairedLefts}. Or film a new script and give it its own Two of you format.
-                </p>
-              ) : toMake <= Math.max(pairedLefts, pairedRights) ? (
-                <p className="hint twin-more">
-                  Nearly all made. One more left take adds {pairedRights}, one more right take adds {pairedLefts}.
-                </p>
-              ) : null}
+              <TwinMade
+                bank={bank}
+                format={f}
+                jobs={jobs.filter((j) => j.campaignId === campaign.id)}
+                onMake={(videos) => {
+                  onMake(campaign, angle, videos)
+                  onRush(campaign.id)
+                }}
+                onRetry={onRetry}
+                onRemove={onRemove}
+                lefts={pairedLefts}
+                rights={pairedRights}
+              />
             </div>
           ) : null}
           {sides.map(({ side, list }) =>
@@ -2184,8 +2184,8 @@ export function BatchView({
         ? `${sub.reactions.length * bodies} variation${sub.reactions.length * bodies === 1 ? '' : 's'}`
       : missingHere.length > 0
         ? `Needs ${missingHere.join(' and ')}`
-        : f.kind === 'twin' && leftHere === 0
-          ? 'All made - film more takes'
+        : f.kind === 'twin'
+          ? `${sub.twin?.pairs.length ?? 0} different video${sub.twin?.pairs.length === 1 ? '' : 's'} · made at once, never posted`
         : Number.isFinite(leftHere)
           ? `${leftHere} different video${leftHere === 1 ? '' : 's'} left`
           : 'Plenty of different videos'

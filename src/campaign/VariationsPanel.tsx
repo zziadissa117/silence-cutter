@@ -244,7 +244,7 @@ export function VariationsPanel({
 }
 
 /** A made video's object URL, while it is shown. */
-function useVideoUrl(id: string): string | null {
+export function useVideoUrl(id: string): string | null {
   const [url, setUrl] = useState<string | null>(null)
   useEffect(() => {
     let alive = true
@@ -264,25 +264,28 @@ function useVideoUrl(id: string): string | null {
 }
 
 /** A grid cell's picture: the video's first moments, never playing. */
-function Still({ id }: { id: string }) {
+export function Still({ id }: { id: string }) {
   const url = useVideoUrl(id)
   return url ? <video className="var-still" src={`${url}#t=0.5`} muted playsInline preload="metadata" /> : <span className="var-still" />
 }
 
 /** One variation full screen, playing, with the ones either side a tap away. */
-function Viewer({
+export function Viewer({
   video,
   at,
   of,
+  what = 'Variation',
   onPrev,
   onNext,
   onSave,
   onDelete,
   onClose,
 }: {
-  video: Made
+  video: { id: string; name: string }
   at: number
   of: number
+  /** What one is called, for a screen reader. */
+  what?: string
   onPrev?: () => void
   onNext?: () => void
   onSave: () => void
@@ -293,7 +296,7 @@ function Viewer({
   const player = useRef<HTMLVideoElement>(null)
   return (
     <FullPage>
-    <div className="var-viewer" role="dialog" aria-label={`Variation ${at + 1} of ${of}`}>
+    <div className="var-viewer" role="dialog" aria-label={`${what} ${at + 1} of ${of}`}>
       <div className="var-viewer-head">
         <span className="row-name">
           {at + 1} of {of}
