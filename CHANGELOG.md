@@ -3,6 +3,20 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Two of you: the side listening is frozen; the script always followed
+- His report (2026-12-04): a long RIGHT line was cut off by the left at a little pause, silences not cut,
+  and "two clips play at the same time". His idea: whoever isn't talking is frozen until his next line.
+- `twin.conversation`: only one of him moves at a time. The side talking plays its line (its own pauses over
+  0.6 s cut); the other is held on one frame - the end of what it just said, or, before its first line, the
+  frame just before that line - so only one voice and one face move. The filling with other quiet moments
+  (last change) is gone.
+- `twinScript.byScript` never gives up once a script is pasted: which take says LEFT is the way round more
+  words fit (a tie keeps the picture's sides). Before, two takes it couldn't tell apart fell back to his
+  pauses - which is what cut a long line in two.
+- The card says when no script is pasted ("Without it the Cutter can only guess the turns from your pauses").
+- Each video made sends a `check`/`twin` report: by the script or not, which take says LEFT, how many of each
+  side's lines were heard.
+
 ## Two of you: made at once from its card, kept on the phone, never posted
 - His ask (2026-12-04): "I want the videos to be made instantly ... treat it like an editor, but keep it in
   the Batch tab" - these are Trybe-like videos, never posted on his accounts, so no captions to check by

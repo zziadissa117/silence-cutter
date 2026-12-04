@@ -38,6 +38,7 @@ import { drawOverlay, readyOverlay, type OverlayPlace, type ReadyOverlay } from 
 import { colourMatch, conversation, pairTurns, seamColumn, type Conversation, type Shot, type TwinSide } from './twin'
 import { byScript, type ScriptLine } from './twinScript'
 import { Limiter } from './voice'
+import { report } from '../report'
 
 const RATE = SAFE_SAMPLE_RATE
 const CHANNELS = MAX_CHANNELS
@@ -183,6 +184,15 @@ export async function renderTwin(input: TwinInput, onProgress?: (fraction: numbe
     clips.push(left, right)
     const scripted = input.script ? byScript(input.leftWords, input.rightWords, input.script) : null
     const turns = scripted ?? pairTurns(input.leftWords, input.rightWords)
+    // What it went by, for his reports: the script's lines found in each take.
+    const found = (list: readonly unknown[]) => `${list.filter(Boolean).length}/${list.length}`
+    report({
+      kind: 'check',
+      phase: 'twin',
+      message: scripted
+        ? `by the script: ${input.script!.length} lines, the picture's left take says the ${scripted.leftSays.toUpperCase()} lines; lines heard - left take ${found(scripted.left)}, right take ${found(scripted.right)}`
+        : `no LEFT:/RIGHT: script: turns from his pauses (${turns.left.length} left, ${turns.right.length} right)`,
+    })
     const talk = conversation({ turns: turns.left, length: left.duration }, { turns: turns.right, length: right.duration }, scripted?.order)
     // The screen recording the script cuts to, when there is one.
     const screen = input.screen && talk.shots.some((sh) => sh.screen) ? await openClip(input.screen, 'screen recording').catch(() => null) : null

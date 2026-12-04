@@ -138,13 +138,15 @@ describe('two of you by the script: which take says what', () => {
   it('starts with whoever the script starts with, even when that take is on the right of the picture', () => {
     // His report: it always had the right talk first. Here the take on the
     // picture's right says the LEFT lines.
-    const made = byScript(take(rightLines, 3), take(leftLines, 3), lines)!
+    const made = byScript(take(rightLines, 3), take(leftLines, 3), lines)
     expect(made.order[0]).toMatchObject({ side: 'right', index: 0 })
     expect(made.right[0]?.words.map((w) => w.text).join(' ')).toBe('2027 was the worst.')
     expect(made.left[0]?.words.map((w) => w.text).join(' ')).toBe('2027 was the best.')
   })
 
-  it('gives up when both takes say the same side', () => {
-    expect(byScript(take(leftLines, 3), take(leftLines, 3), lines)).toBeNull()
+  it('always follows the script - takes it can hardly tell apart keep the picture sides', () => {
+    const made = byScript(take(['hello there'], 3), take(['hi'], 3), lines)
+    expect(made.leftSays).toBe('left')
+    expect(made.order[0].side).toBe('left')
   })
 })

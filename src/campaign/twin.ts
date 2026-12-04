@@ -20,8 +20,9 @@ export interface Turn {
   words: CaptionWord[]
 }
 
-/** A stretch of a take, played at the speed it was filmed (`to - from` is
- *  the shot's length). */
+/** A stretch of a take: played at the speed it was filmed when `to - from`
+ *  is the shot's length, held on one frame when `from === to` (the side
+ *  listening). */
 export interface Span {
   from: number
   to: number
@@ -182,11 +183,10 @@ export function alternate(left: number, right: number): Talk[] {
 type Side = { turns: readonly (Turn | null)[]; length: number }
 
 /** The finished conversation, line by line in `order` (the script's; with
- *  none, L1, R1, L2, R2...). Each side plays its own take and only jumps
- *  where it skips its own dead air - while one side talks, the other shows
- *  the stretch leading into its own next line when it talks next (so it
- *  starts talking with no cut on its side), else plays on from where it
- *  stopped talking. */
+ *  none, L1, R1, L2, R2...): only one side moves at a time. The side
+ *  talking plays its line, its own long pauses cut; the other side is
+ *  frozen on one frame until its own next line - only one voice, only one
+ *  of him moving. */
 export function conversation(left: Side, right: Side, order: readonly Talk[] = alternate(left.turns.length, right.turns.length)): Conversation {
   const shots: Shot[] = []
   const words: CaptionWord[] = []
@@ -209,26 +209,16 @@ export function conversation(left: Side, right: Side, order: readonly Talk[] = a
     }
     const total = pieces.reduce((n, p) => n + (p.to - p.from), 0)
     if (total <= 0) continue
-    // The other side's lines just before and after this one.
+    // The other side holds still (his ask, 2026-12-04: "left will be
+    // frozen in time ... until the next phrase he says"): on the last frame
+    // of what it just said, or - not talked yet - on the frame just before
+    // its first line, so it starts moving from there.
     const earlier = live.slice(0, turnNo).filter((t) => t.side === otherSide).pop()
     const later = live.slice(turnNo + 1).find((t) => t.side === otherSide)
-    // As it was built and checked on his takes: the side that opens leads
-    // the other into its line; the other's lines let the opener play on
-    // from where it stopped talking - each side jumps once a round.
-    const leadsIn = live[turnNo + 1]?.side === otherSide && side === live[0].side
-    const listen = listening(other, earlier ? other.turns[earlier.index]! : null, later ? other.turns[later.index]! : null, leadsIn, total)
-    // The listening side's stretches, one after another, each at real
-    // speed: a shot ends wherever either side jumps.
-    const listenAt = (into: number): { k: number; off: number } => {
-      let k = 0
-      let off = into
-      while (k < listen.length - 1 && off >= listen[k].to - listen[k].from - 1e-9) {
-        off -= listen[k].to - listen[k].from
-        k++
-      }
-      return { k, off }
-    }
-    let done = 0
+    const said = earlier ? other.turns[earlier.index]! : null
+    const coming = later ? other.turns[later.index]! : null
+    const still = said ? Math.min(other.length, said.end + TAIL) : coming ? Math.max(0, coming.start - LEAD) : 0
+    const held = { from: still, to: still }
     for (const piece of pieces) {
       const length = piece.to - piece.from
       for (const w of turn.words) {
@@ -237,89 +227,11 @@ export function conversation(left: Side, right: Side, order: readonly Talk[] = a
         words.push({ ...w, start: w.start + shift, end: Math.min(at + length, w.end + shift) })
         turnOfWord.push(turnNo)
       }
-      let used = 0
-      while (used < length - 1e-9) {
-        const { k, off } = listenAt(done + used)
-        const part = Math.min(length - used, listen[k].to - listen[k].from - off)
-        const step = part > 1e-9 ? part : length - used
-        const talking = { from: piece.from + used, to: piece.from + used + step }
-        const span = { from: listen[k].from + off, to: listen[k].from + off + step }
-        shots.push({ at: at + used, length: step, speaker: side, left: side === 'left' ? talking : span, right: side === 'right' ? talking : span, ...(talk.screen ? { screen: true } : {}) })
-        used += step
-      }
+      shots.push({ at, length, speaker: side, left: side === 'left' ? piece : held, right: side === 'right' ? piece : held, ...(talk.screen ? { screen: true } : {}) })
       at += length
-      done += length
     }
   }
   return { shots, words, turnOfWord, length: at }
-}
-
-/** Quiet stretches shorter than this aren't used to fill. */
-const SHORTEST_QUIET = 0.25
-
-/** Every stretch of a take where that side isn't talking, a little air
- *  kept around his words. */
-export function quietOf(side: Side): Span[] {
-  const turns = side.turns.filter((t): t is Turn => t !== null).sort((a, b) => a.start - b.start)
-  const out: Span[] = []
-  let from = 0
-  for (const turn of turns) {
-    const to = Math.max(0, turn.start - LEAD)
-    if (to - from >= SHORTEST_QUIET) out.push({ from, to })
-    // Long pauses inside a line are quiet too.
-    for (let i = 1; i < turn.words.length; i++) {
-      const gapFrom = turn.words[i - 1].end + TAIL
-      const gapTo = turn.words[i].start - LEAD
-      if (gapTo - gapFrom >= SHORTEST_QUIET) out.push({ from: gapFrom, to: gapTo })
-    }
-    from = Math.max(from, turn.end + TAIL)
-  }
-  if (side.length - from >= SHORTEST_QUIET) out.push({ from, to: side.length })
-  return out
-}
-
-/** What the other side shows while this one talks for `seconds`, always at
- *  the speed it was filmed (his ask, 2026-12-04: never slowed down): the
- *  stretch leading into its own line `coming` when it talks next (ending
- *  right where that line starts), else playing on from the end of its line
- *  `before`. When that pause was too short, other quiet moments of the same
- *  take - the nearest first - fill the rest, so it never shows him talking
- *  with no sound. */
-function listening(other: Side, before: Turn | null, coming: Turn | null, leadsIn: boolean, seconds: number): Span[] {
-  let main: Span
-  if (leadsIn && coming) {
-    const end = Math.max(0, coming.start - LEAD)
-    const quietFrom = Math.min(end, before ? before.end + TAIL : 0)
-    main = { from: Math.max(quietFrom, end - seconds), to: end }
-  } else {
-    const last = before ?? other.turns.filter((t): t is Turn => t !== null).pop() ?? null
-    const start = last ? Math.min(other.length, last.end + TAIL) : 0
-    const until = coming ? Math.max(start, coming.start - LEAD) : other.length
-    main = { from: start, to: Math.min(until, start + seconds) }
-  }
-  const have = Math.max(0, main.to - main.from)
-  if (have >= seconds - 1e-9) return [main]
-  // The rest from his other quiet moments, the nearest first; round again
-  // when the take has too few.
-  const near = (q: Span) => Math.min(Math.abs(q.to - main.from), Math.abs(q.from - main.to))
-  const others = quietOf(other)
-    .filter((q) => q.to <= main.from + 1e-6 || q.from >= main.to - 1e-6)
-    .sort((a, b) => near(a) - near(b))
-  const pool = others.length > 0 ? others : have > SHORTEST_QUIET ? [main] : [{ from: 0, to: Math.min(other.length, Math.max(SHORTEST_QUIET, seconds)) }]
-  const extra: Span[] = []
-  let need = seconds - have
-  for (let i = 0; need > 1e-9 && i < 1000; i++) {
-    const q = pool[i % pool.length]
-    const take = Math.min(need, q.to - q.from)
-    if (take <= 1e-9) break
-    // The end of a stretch before the main one (it leads into it), the
-    // start of one after it.
-    extra.push(q.to <= main.from + 1e-6 ? { from: q.to - take, to: q.to } : { from: q.from, to: q.from + take })
-    need -= take
-  }
-  const parts = have > 1e-9 ? [main] : []
-  // Leading into its line: the main stretch last, so it still flows into it.
-  return leadsIn && coming ? [...extra, ...parts] : [...parts, ...extra]
 }
 
 /** Where the two halves meet: the column between the two of him where both

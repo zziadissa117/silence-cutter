@@ -174,17 +174,24 @@ export function turnsByScript(heard: readonly CaptionWord[], lines: readonly Scr
  *  takes are the frame's left half and right half; which of the script's
  *  sides each one speaks is told from its words (so a take on the left of
  *  the picture may well say the RIGHT lines - the script decides who talks
- *  first, the picture where). Null when the takes can't be told apart. */
+ *  first, the picture where). */
 export function byScript(
   leftWords: readonly CaptionWord[],
   rightWords: readonly CaptionWord[],
   lines: readonly ScriptLine[],
-): { left: (Turn | null)[]; right: (Turn | null)[]; order: Talk[] } | null {
-  const a = sideByScript(leftWords, lines)
-  const b = sideByScript(rightWords, lines)
-  // The frame's left take speaks `leftSays`; the other take the other side.
-  const leftSays: TwinSide | null = a ?? (b ? (b === 'left' ? 'right' : 'left') : null)
-  if (!leftSays || (a && b && a === b)) return null
+): { left: (Turn | null)[]; right: (Turn | null)[]; order: Talk[]; leftSays: TwinSide } {
+  // Which take says which side's lines: the way round more of their words
+  // fit (words only one side says); a tie keeps the picture's sides. The
+  // script is always followed once he pasted it - never his pauses instead
+  // (his report, 2026-12-04: a long line cut in two at a little pause).
+  const only = (heard: readonly CaptionWord[], side: TwinSide) => {
+    const mine = new Set(lines.filter((l) => l.side === side).flatMap((l) => words(l.text)))
+    const theirs = new Set(lines.filter((l) => l.side !== side).flatMap((l) => words(l.text)))
+    return heard.filter((w) => mine.has(norm(w.text)) && !theirs.has(norm(w.text))).length
+  }
+  const asFilmed = only(leftWords, 'left') + only(rightWords, 'right')
+  const swapped = only(leftWords, 'right') + only(rightWords, 'left')
+  const leftSays: TwinSide = swapped > asFilmed ? 'right' : 'left'
   const rightSays: TwinSide = leftSays === 'left' ? 'right' : 'left'
   const frameOf = (said: TwinSide): TwinSide => (said === leftSays ? 'left' : 'right')
   const order: Talk[] = lines.map((line, i) => ({
@@ -193,5 +200,5 @@ export function byScript(
     ...(line.beat ? { beat: true } : {}),
     ...(line.screen ? { screen: true } : {}),
   }))
-  return { left: turnsByScript(leftWords, lines, leftSays), right: turnsByScript(rightWords, lines, rightSays), order }
+  return { left: turnsByScript(leftWords, lines, leftSays), right: turnsByScript(rightWords, lines, rightSays), order, leftSays }
 }

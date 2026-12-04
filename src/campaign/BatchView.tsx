@@ -2069,6 +2069,9 @@ export function BatchView({
               onChange={(e) => changeFormat(f.id, { scripts: e.target.value.trim() ? [e.target.value] : undefined })}
             />
           </label>
+          {!script.trim() && takes.length > 0 ? (
+            <p className="hint warn-text">No script yet: paste it here. Without it the Cutter can only guess the turns from your pauses, and can cut a long line in two.</p>
+          ) : null}
           {script.trim() ? (
             lines ? (
               <p className="hint">
