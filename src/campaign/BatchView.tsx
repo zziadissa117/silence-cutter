@@ -1470,15 +1470,15 @@ export function BatchView({
             step={step}
             look={angle.headline}
             talking={talking}
-            onSave={({ texts, overlays, overlayTurns }) => {
+            onSave={({ texts, overlays, overlayTurns, overlayStill }) => {
               const latest = bankRef.current ?? bank
               if (!latest) return
               keep({
                 ...latest,
                 steps: (latest.steps ?? []).map((st) => {
                   if (st.id !== step.id) return st
-                  const { texts: _old, overlays: _was, overlayTurns: _turns, ...rest } = st
-                  return { ...rest, ...(texts ? { texts } : {}), ...(overlays.length > 0 ? { overlays } : {}), ...(overlayTurns ? { overlayTurns } : {}) }
+                  const { texts: _old, overlays: _was, overlayTurns: _turns, overlayStill: _still, ...rest } = st
+                  return { ...rest, ...(texts ? { texts } : {}), ...(overlays.length > 0 ? { overlays } : {}), ...(overlayTurns ? { overlayTurns } : {}), ...(overlayStill ? { overlayStill } : {}) }
                 }),
               })
             }}
@@ -1683,14 +1683,14 @@ export function BatchView({
                     step={st}
                     look={angle.headline}
                     talking
-                    onSave={({ texts, overlays, overlayTurns }) => {
+                    onSave={({ texts, overlays, overlayTurns, overlayStill }) => {
                       const latest = bankRef.current ?? bank
                       keep({
                         ...latest,
                         steps: (latest.steps ?? []).map((x) => {
                           if (x.id !== st.id) return x
-                          const { texts: _old, overlays: _was, overlayTurns: _turns, ...rest } = x
-                          return { ...rest, ...(texts ? { texts } : {}), ...(overlays.length > 0 ? { overlays } : {}), ...(overlayTurns ? { overlayTurns } : {}) }
+                          const { texts: _old, overlays: _was, overlayTurns: _turns, overlayStill: _still, ...rest } = x
+                          return { ...rest, ...(texts ? { texts } : {}), ...(overlays.length > 0 ? { overlays } : {}), ...(overlayTurns ? { overlayTurns } : {}), ...(overlayStill ? { overlayStill } : {}) }
                         }),
                       })
                     }}
@@ -1880,7 +1880,7 @@ export function BatchView({
     const scripts = f.scripts ?? []
     const scriptName = (n: number | null | undefined) => (n === null || n === undefined ? '' : `Script ${n + 1}`)
     const changeScripts = (next: string[]) => changeFormat(f.id, { scripts: next })
-    const step = { id: `twin-${f.id}`, name: f.name, files: takes.filter((t) => t.role === 'left').slice(0, 1), texts: f.texts, overlays: f.overlays } as BatchStep
+    const step = { id: `twin-${f.id}`, name: f.name, files: takes.filter((t) => t.role === 'left').slice(0, 1), texts: f.texts, overlays: f.overlays, overlayStill: f.overlayStill } as BatchStep
     return (
       <div className="format-body">
         <label className="field">
@@ -1982,8 +1982,8 @@ export function BatchView({
               step={step}
               look={angle.headline}
               talking
-              onSave={({ texts, overlays }) => {
-                changeFormat(f.id, { texts: texts ?? [], overlays })
+              onSave={({ texts, overlays, overlayStill }) => {
+                changeFormat(f.id, { texts: texts ?? [], overlays, overlayStill: overlayStill || undefined })
                 setTwinTexts(null)
               }}
               onClose={() => setTwinTexts(null)}

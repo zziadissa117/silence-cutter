@@ -71,6 +71,9 @@ export interface ReadyOverlay {
   /** When it is up, as fractions of its step's clip (overlayWindows);
    *  absent: the whole step. */
   window?: { from: number; to: number }
+  /** Shown as it is, no pop-in (his switch, 2026-12-04: "i dont want them to
+   *  pop up like that at all times"). */
+  still?: boolean
   /** The picture, or the video frame `local` seconds in. */
   frameAt(local: number): Promise<CanvasImageSource | null>
   close(): Promise<void>
@@ -139,7 +142,7 @@ type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
  *  `left` seconds of its step to go: popped in, a soft shadow under it. */
 export async function drawOverlay(ctx: Ctx, overlay: ReadyOverlay, since: number, left: number): Promise<void> {
   const until = Math.min(left, overlay.seconds - since)
-  const { scale, alpha } = overlayPop(since, until)
+  const { scale, alpha } = overlay.still ? { scale: 1, alpha: since >= 0 && until > 0 ? 1 : 0 } : overlayPop(since, until)
   if (alpha <= 0) return
   const image = await overlay.frameAt(Math.max(0, since))
   if (!image) return

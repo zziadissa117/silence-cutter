@@ -157,6 +157,7 @@ async function runMake(order: MakeOrder): Promise<void> {
       videos: order.pops.videos,
       sizePct: order.pops.sizePct,
       position: order.pops.position,
+      ...(order.pops.still ? { still: true } : {}),
       load: async (id) => (order.pops.files[id] ? fileOf(order.pops.files[id]).catch(() => null) : null),
     },
     {

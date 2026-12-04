@@ -65,7 +65,7 @@ export interface TwinInput {
   /** His own words, each where he put it, for the whole video. */
   texts?: { text: string; place?: HeadlinePlace; style?: HeadlineStyle }[]
   /** His own pictures and videos, for the whole video. */
-  overlays?: { file: Blob; type: string; place: OverlayPlace }[]
+  overlays?: { file: Blob; type: string; place: OverlayPlace; still?: boolean }[]
 }
 
 export interface TwinResult {
@@ -276,7 +276,7 @@ export async function renderTwin(input: TwinInput, onProgress?: (fraction: numbe
       .filter((l): l is HeadlineLayout => l !== null)
     for (const o of input.overlays ?? []) {
       const ready = await readyOverlay(o.file, o.type, o.place, width, height).catch(() => null)
-      if (ready) overlays.push(ready)
+      if (ready) overlays.push(o.still ? { ...ready, still: true } : ready)
     }
     const words = talk.words
     // Phrases within each turn only: one side's words never share a line

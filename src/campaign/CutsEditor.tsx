@@ -616,6 +616,7 @@ export function CutsEditor({
   below,
   onCaptionsTool,
   zooms,
+  pops,
   onState,
   control,
   headActions,
@@ -692,6 +693,9 @@ export function CutsEditor({
   /** The video's zooms on or off (his ask, 2026-12-04: "sometimes we don't
    *  want any zooms"); absent where it has none to switch. */
   zooms?: { on: boolean; onChange: (on: boolean) => void }
+  /** Its pictures popping in or shown as they are (his ask, 2026-12-04:
+   *  "i dont want them to pop up like that at all times"). */
+  pops?: { on: boolean; onChange: (on: boolean) => void }
   /** Every change to the cuts and pictures, as it happens. */
   onState?: (keep: Range[], overlays: ManualPicture[], newFiles: Map<string, Blob>) => void
   control?: MutableRefObject<CutsControl | null>
@@ -2336,6 +2340,19 @@ export function CutsEditor({
                   <>
                     <rect x="3" y="5" width="18" height="14" rx="2" />
                     <path d="M7 12h4M13 12h4M7 15h10" />
+                  </>
+                }
+              />
+            ) : null}
+            {pops ? (
+              <ToolButton
+                label={pops.on ? 'Pop-in on' : 'Pop-in off'}
+                active={pops.on}
+                onClick={() => pops.onChange(!pops.on)}
+                icon={
+                  <>
+                    <rect x="5" y="5" width="14" height="14" rx="2" />
+                    {pops.on ? <path d="M2 9V2h7M22 15v7h-7" /> : <path d="M4 4l16 16" />}
                   </>
                 }
               />

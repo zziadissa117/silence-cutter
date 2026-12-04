@@ -62,6 +62,8 @@ export interface StepLook {
   overlays: StepOverlay[]
   /** One after another, handing over at these points; absent: all at once. */
   overlayTurns?: number[]
+  /** Shown as they are, no pop-in. */
+  overlayStill?: boolean
 }
 
 /** What he starts from: his words as saved, or the step's name at the top -
@@ -103,6 +105,8 @@ export function StepTexts({
   const [overlays, setOverlays] = useState<StepOverlay[]>(() => step.overlays ?? [])
   /** One after another (BatchStep.overlayTurns), or undefined: all at once. */
   const [turns, setTurns] = useState<number[] | undefined>(() => step.overlayTurns)
+  /** Pop-in on his pictures and videos, or shown as they are. */
+  const [still, setStill] = useState(Boolean(step.overlayStill))
   /** How far through its clip the step's video is, to show each overlay only
    *  in its share, as the made video will. */
   const [playedAt, setPlayedAt] = useState(0)
@@ -340,7 +344,7 @@ export function StepTexts({
   const save = () => {
     letGo(overlays)
     const inTurn = turns && overlays.length >= 2 ? (turns.length === overlays.length - 1 ? turns : evenTurns(overlays.length)) : undefined
-    onSave({ texts: texts.map((t) => ({ ...t, text: t.text.trim() })).filter((t) => t.text), overlays, ...(inTurn ? { overlayTurns: inTurn } : {}) })
+    onSave({ texts: texts.map((t) => ({ ...t, text: t.text.trim() })).filter((t) => t.text), overlays, ...(inTurn ? { overlayTurns: inTurn } : {}), ...(still ? { overlayStill: true } : {}) })
     onClose()
   }
 
@@ -463,6 +467,19 @@ export function StepTexts({
 
       {overlays.length >= 2 ? (
         <OverlayTurns count={overlays.length} turns={turns} onChange={setTurns} />
+      ) : null}
+      {overlays.length > 0 ? (
+        <div className="step-turns">
+          <span className="label">How they come on</span>
+          <div className="seg" role="radiogroup" aria-label="How pictures come on">
+            <button type="button" role="radio" aria-checked={!still} className={!still ? 'active' : ''} onClick={() => setStill(false)}>
+              Pop in
+            </button>
+            <button type="button" role="radio" aria-checked={still} className={still ? 'active' : ''} onClick={() => setStill(true)}>
+              No animation
+            </button>
+          </div>
+        </div>
       ) : null}
 
       {currentOverlay ? (

@@ -228,7 +228,7 @@ export interface MontageRenderInput {
   /** Per clip, in order: the pictures and videos he put on a product step
    *  (stepOverlays.ts), each popping in as the step comes on - under the
    *  words. Null or absent for none. */
-  stepOverlays?: ({ file: Blob; type: string; place: OverlayPlace; window?: { from: number; to: number } }[] | null)[]
+  stepOverlays?: ({ file: Blob; type: string; place: OverlayPlace; window?: { from: number; to: number }; still?: boolean }[] | null)[]
   /** A Trial loop's video (trialLoop.ts): white (above 0) or black (below)
    *  this strong over every frame, under the words - a touch brighter or
    *  darker. 0 or absent: the frame as it is. */
@@ -779,7 +779,7 @@ export async function renderMontage(
           const ready = await Promise.all(
             ownOverlays.map((o) =>
               readyOverlay(o.file, o.type, o.place, width, height)
-                .then((r) => (r && o.window ? { ...r, window: o.window } : r))
+                .then((r) => (r ? { ...r, ...(o.window ? { window: o.window } : {}), ...(o.still ? { still: true } : {}) } : r))
                 .catch(() => null),
             ),
           )

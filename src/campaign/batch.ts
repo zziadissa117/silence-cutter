@@ -140,6 +140,8 @@ export interface BatchFormat {
   /** Two of you: his own words and pictures/videos over the whole video. */
   texts?: StepText[]
   overlays?: StepOverlay[]
+  /** Two of you: his pictures shown as they are, no pop-in. */
+  overlayStill?: boolean
   /** Where he put the hook's headline on its videos, dragged and pinched on
    *  a phone screen (HookPlace.tsx, his ask 2026-11-28). Absent: the
    *  campaign's spot, a little lower, as always. */
@@ -478,6 +480,9 @@ export interface BatchStep {
    *  phone screen, popping in every time the step plays (his ask,
    *  2026-11-13). Their files are kept with the batch's clips. */
   overlays?: StepOverlay[]
+  /** His pictures and videos on it shown as they are, no pop-in (StepTexts
+   *  switch, his ask 2026-12-04). */
+  overlayStill?: boolean
   /** His pictures and videos one after another instead of all at once (his
    *  ask, 2026-11-16: "the first image pops up at 0% to 50% of the video,
    *  and the last one pops up at 50%, and I can choose the ratio"): where

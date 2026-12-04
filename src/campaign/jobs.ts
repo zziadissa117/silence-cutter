@@ -79,6 +79,8 @@ export type Job = {
     /** Fix sync (lipSync.ts): seconds his picture runs behind his voice in
      *  the recording; made with the picture taken that much later. */
     pictureLag?: number
+    /** Pop-in off for this video: pictures shown as they are (edit screen). */
+    noPop?: boolean
     /** Picture ids left out of this video alone. */
     skipPictures?: string[]
     /** Its automatic pictures (the campaign's on their words, the picture

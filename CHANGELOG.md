@@ -3,6 +3,17 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Pictures with no pop-in, when he wants
+- His ask (2026-12-04): "make it so we can deactivate animations when having images i dont want them to pop up
+  like that at all times". Two switches, where pictures are put on:
+  - The edit screen's toolbar: **Pop-in on / off**, next to Zooms, for that one video - every picture, bank
+    picture, logo and pop-up video then simply appears (`day.noPop` -> `PopSettings.still`: the look's
+    `logoPop` off in `pipeline.make`, render.ts pop-up videos drawn still; sent to his Cutter server in the order).
+  - A batch step's words and pictures screen (and Two of you's): **How they come on: Pop in / No animation**
+    (`BatchStep.overlayStill`, `BatchFormat.overlayStill` -> `ReadyOverlay.still` in `stepOverlays.drawOverlay`,
+    montageRender and twinRender).
+- Pop in stays the default everywhere, so nothing changes until he switches it.
+
 ## Beat drop: found by itself, set on the song's wave
 - His report (2026-12-04): "the set beat drop function in the batch it is unusable" - play the whole song, tap at
   the right instant (the song stopped at the tap), a clock that jumped a few times a second, no picture of the song.

@@ -75,7 +75,7 @@ export interface MakeOrder {
   manual: { picture: ManualPicture; fileId?: string }[]
   captionSize: CaptionSize
   captionStyle: CaptionStyle
-  pops: { videos: PopCue[]; files: Record<string, string>; sizePct: number; position: PopPosition }
+  pops: { videos: PopCue[]; files: Record<string, string>; sizePct: number; position: PopPosition; still?: boolean }
   /** Words, videos and sounds put on by hand; a sound with no fileId is one
    *  of the Cutter's own effects, made there. Orders from before sounds have none. */
   byHand: { texts: ManualPicture[]; videos: { picture: ManualPicture; fileId: string }[]; sounds?: { picture: ManualPicture; fileId?: string }[] }

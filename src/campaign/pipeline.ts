@@ -125,6 +125,9 @@ export interface PopSettings {
   position: PopPosition
   /** Reads a bank video off the phone, only once it is known to be said. */
   load: (id: string) => Promise<Blob | null>
+  /** His edit screen's Pop-in off: every picture, bank picture, logo and
+   *  pop-up video shown as it is, no pop-in (his ask, 2026-12-04). */
+  still?: boolean
 }
 
 export const NO_POPS: PopSettings = { videos: [], sizePct: POP_SIZE.default, position: DEFAULT_POP_POSITION, load: async () => null }
@@ -251,7 +254,7 @@ export async function make(
   // A picture put on by hand is just another picture cue, shown at the moment
   // he picked instead of when words are said.
   const hand = manualCues(manual.map((m) => m.picture), new Map(manual.map((m) => [m.picture.id, m.image])))
-  const look = { ...base, pictures: [...base.pictures, ...hand.cues] }
+  const look = { ...base, pictures: [...base.pictures, ...hand.cues], ...(pop.still ? { effects: { ...base.effects, logoPop: false } } : {}) }
   const track = music === undefined ? (angle.music ?? null) : music
 
   // Timed from the captions' exact words, pictures a touch before - see moments.ts.
@@ -300,7 +303,7 @@ export async function make(
       ...(musicOnly ? { musicOnly } : {}),
       clips: { before: clips.before, after: clips.after, ...(clips.muted?.length ? { muted: clips.muted } : {}) },
       inserts: middle.placed.map((p) => ({ after: p.after, file: clips.cues![p.cue].file })),
-      pops: { clips: popClips, sizePct: pop.sizePct, position: pop.position },
+      pops: { clips: popClips, sizePct: pop.sizePct, position: pop.position, ...(pop.still ? { still: true } : {}) },
       texts: (byHand.texts ?? []).filter(isText).flatMap((m) => {
         const headline = textHeadline(m)
         return headline ? [{ headline, at: m.at, seconds: m.seconds }] : []

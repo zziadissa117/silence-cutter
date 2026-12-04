@@ -171,6 +171,8 @@ export interface CampaignRenderInput {
     clips: { file: Blob; seconds: number; width: number; height: number; moments: number[] }[]
     sizePct: number
     position: PopPosition
+    /** Shown as they are, no pop-in. */
+    still?: boolean
   }
   /** Words he put on in the edit screen: each laid out as a headline where
    *  he left it, up from `at` (on the raw video) for `seconds`. */
@@ -952,7 +954,7 @@ export async function renderCampaignCut(
                   try {
                     if (on) {
                       const frame = await popPlayer.at(on, timestamp - on.at)
-                      if (frame) drawPop(ctx, frame.canvas, popClips[on.clip].layout, logoPop(timestamp - on.at, on.at + on.seconds - timestamp))
+                      if (frame) drawPop(ctx, frame.canvas, popClips[on.clip].layout, pops?.still ? { scale: 1, alpha: 1 } : logoPop(timestamp - on.at, on.at + on.seconds - timestamp))
                     } else await popPlayer.stop()
                   } catch (error) {
                     // The phone couldn't keep two videos going: the rest of

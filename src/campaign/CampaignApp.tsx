@@ -491,6 +491,8 @@ export function CampaignApp() {
       videos: job.day?.picturesByHand ? [] : videoBankRef.current.filter((v) => !skipped.has(v.id)).map(popCue),
       sizePct: job.day?.popSize ?? POP_SIZE.default,
       position: job.day?.popPosition ?? DEFAULT_POP_POSITION,
+      // Pop-in off for this video (the edit screen's switch).
+      ...(job.day?.noPop ? { still: true } : {}),
       load: async (id) => {
         const video = videoBankRef.current.find((v) => v.id === id)
         return video ? videoFile(video) : null
@@ -848,7 +850,7 @@ export function CampaignApp() {
       manual,
       captionSize: job.day?.captionSize ?? defaultCaptionSize(),
       captionStyle: job.day?.captionStyle ?? defaultCaptionStyle(),
-      pops: { videos: said.filter((c) => popFiles[c.id]), files: popFiles, sizePct: pops.sizePct, position: pops.position },
+      pops: { videos: said.filter((c) => popFiles[c.id]), files: popFiles, sizePct: pops.sizePct, position: pops.position, ...(pops.still ? { still: true } : {}) },
       byHand: { texts: [...(job.day?.overlays ?? []).filter(isText), ...reactionTexts(job)], videos: handVideos, sounds: handSounds },
       send: {
         key: postKeyOf(job.id, job.version),
@@ -2185,7 +2187,7 @@ export function CampaignApp() {
             await Promise.all(
               (jobFormat?.overlays ?? []).map(async (o) => {
                 const blob = await loadBankFile(o.file).catch(() => null)
-                return blob ? { file: blob, type: o.file.type, place: o.place } : null
+                return blob ? { file: blob, type: o.file.type, place: o.place, ...(jobFormat?.overlayStill ? { still: true } : {}) } : null
               }),
             )
           ).filter((o): o is NonNullable<typeof o> => o !== null)
@@ -2395,7 +2397,7 @@ export function CampaignApp() {
                     const read = await Promise.all(
                       list.map(async (o, k) => {
                         const file = await loadBankFile(o.file).catch(() => null)
-                        return file ? { file, type: o.file.type || file.type, place: o.place, ...(turns ? { window: shares[k] } : {}) } : null
+                        return file ? { file, type: o.file.type || file.type, place: o.place, ...(turns ? { window: shares[k] } : {}), ...(stepOf(s)?.overlayStill ? { still: true } : {}) } : null
                       }),
                     )
                     const kept = read.filter((o): o is NonNullable<typeof o> => o !== null)
@@ -5391,6 +5393,16 @@ export function CampaignApp() {
           videoBank: videoBankChoices,
           loadVideo: bankVideoFile,
           headline: headlineEditFor(reviewJob),
+          // Pictures popping in, or shown as they are, for this one video.
+          pops: {
+            on: !reviewJob.day?.noPop,
+            onChange: (on) => {
+              const day = reviewJob.day ? { ...reviewJob.day, noPop: on ? undefined : true } : undefined
+              if (!day) return
+              setJobs((js) => js.map((j) => (j.id === reviewJob.id ? { ...j, day } : j)))
+              void recordDay(reviewJob.id, day, { campaignId: reviewJob.campaignId, angleId: reviewJob.angleId, headlineText: reviewJob.headlineText })
+            },
+          },
           // Zooms on or off for this one video; made again with Done.
           zooms: {
             on: !reviewJob.day?.noZooms,
