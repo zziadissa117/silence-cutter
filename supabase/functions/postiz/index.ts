@@ -713,7 +713,10 @@ interface Post {
 
 async function profileFor(spaceId: string, profileId: unknown): Promise<Profile> {
   if (typeof profileId !== 'string' || !/^[0-9a-f-]{36}$/.test(profileId)) throw new Problem('no-profile', false, 404)
-  const { data } = await db.from('cutter_profiles').select('*').eq('id', profileId).eq('space_id', spaceId).maybeSingle()
+  const { data, error } = await db.from('cutter_profiles').select('*').eq('id', profileId).eq('space_id', spaceId).maybeSingle()
+  // Couldn't look: never "no profile" - the phone forgets its posting on
+  // that (his report, 2026-12-04).
+  if (error) throw new Problem('The server is busy for a moment. Trying again by itself.', true, 503)
   if (!data) throw new Problem('no-profile', false, 404)
   return data as Profile
 }
@@ -5291,6 +5294,15 @@ Deno.serve(async (req) => {
     if (!spaceId) return reply({ error: 'signed-out' }, 401)
     const action = String(body.action ?? '')
     if (action === 'connect') return await connect(spaceId, body)
+    // This login's posting as it is set up on the server (its keys stay
+    // sealed here): a phone that lost its link to it - signed out, or its
+    // storage gone - takes it back with no keys typed again (his report,
+    // 2026-12-04: "I have to redo my API keys"). Only this login's own.
+    if (action === 'my-posting') {
+      const { data, error } = await db.from('cutter_profiles').select('*').eq('space_id', spaceId).order('updated_at', { ascending: false }).limit(1).maybeSingle()
+      if (error) throw new Problem('The server is busy for a moment. Try again.', true, 503)
+      return reply({ profile: data ? await profileView(data as Profile) : null })
+    }
     if (action === 'unpush') {
       if (typeof body.endpoint === 'string') await db.from('cutter_push').delete().eq('endpoint', body.endpoint)
       return reply({ ok: true })

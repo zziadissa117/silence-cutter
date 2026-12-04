@@ -3,6 +3,21 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## What a phone loses comes back from the login: posting, voices, server
+- His report (2026-12-04): after being signed out and signing in again his campaigns were there, but posting, his
+  keys and his voice had to be set up again. Two causes: the posting function answered "no-profile" when it
+  couldn't reach its database (and the phone forgets its posting on "no-profile"), and his voices (and his Cutter
+  server's and engine's addresses) lived only on the phone.
+- Posting: a hiccup now answers 503 "busy", never "no-profile" (`profileFor`); new action `my-posting` (his login
+  only, keys stay sealed) gives a phone its login's posting back - asked by itself whenever it is signed in with
+  none (`posting.findMyPosting`, CampaignApp), and before forgetting it on "no-profile".
+- Voices, the voice in use, the Cutter server's and engine's addresses: kept with the login (cutter actions
+  `setup-save`/`setup-load`, cutter_config `setup:<login>`, every 5 minutes when changed) and put back on a phone
+  that has none of them (`setupBackup.ts`) - never over what the phone has, never on the Cutter server itself.
+  No keys are in it.
+- His voice from before can't come back this time (it was only on the phone); measured once more, it is kept.
+- Needs deploying: run ./deploy-server.sh
+
 ## Never signed out because the server stumbled
 - His report (2026-12-04): "Why did the Cutter just sign me out?" At 04:01:37 the cutter function answered one call
   with "signed-out" (401) while it was struggling (functions booting over and over, Postiz refusing). The login

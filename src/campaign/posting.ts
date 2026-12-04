@@ -242,8 +242,11 @@ async function call<T>(action: string, body: Record<string, unknown> = {}): Prom
   }
   if (!response.ok) {
     if (json.error === 'no-profile') {
-      keepPosting(null)
-      throw new PostingError('Posting was disconnected on this phone. Set it up again in Settings.')
+      // Its posting found again on the server (another profile of this
+      // login's) rather than forgotten; forgotten only when there is none.
+      const found = await findMyPosting().catch(() => undefined)
+      if (found === null) keepPosting(null)
+      throw new PostingError(found ? 'Posting was reconnected. Trying again by itself.' : 'Posting was disconnected on this phone. Set it up again in Settings.', Boolean(found))
     }
     if (json.error === 'signed-out') throw new PostingError('Signed out of the shared login. Sign in again in Settings.')
     throw new PostingError(json.error ?? `The server said ${response.status}.`, json.later ?? response.status >= 500)
@@ -276,6 +279,23 @@ export type PostingService = 'postiz' | 'buffer'
 /** Sets posting up on this phone with this person's keys - a Postiz key or a
  *  Buffer key - or finds their profile again, if that key has been used
  *  before. */
+/** This login's posting as set up on the server, kept on this phone again -
+ *  no keys typed (his report, 2026-12-04). Null when it has none; throws
+ *  when the server couldn't be asked. */
+export async function findMyPosting(): Promise<Profile | null> {
+  const session = currentSession()
+  if (!session) return null
+  const response = await fetch(FUNCTION_URL, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', apikey: PUBLISHABLE_KEY },
+    body: JSON.stringify({ action: 'my-posting', token: session.token }),
+  })
+  if (!response.ok) throw new PostingError('The server is busy for a moment.', true)
+  const { profile } = (await response.json()) as { profile: Profile | null }
+  if (profile) remember(profile, false)
+  return profile
+}
+
 export async function connect(key: string, anthropicKey: string, service: PostingService = 'postiz'): Promise<Profile> {
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
   return remember(await call<Profile>('connect', { ...(service === 'buffer' ? { bufferKey: key } : { postizKey: key }), anthropicKey, timezone }))

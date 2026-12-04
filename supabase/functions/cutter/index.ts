@@ -1095,6 +1095,33 @@ async function shareUrls(body: Record<string, unknown>): Promise<Response> {
   return reply({ urls })
 }
 
+/** A login's set-up that otherwise lives only on a phone - his voices (each
+ *  mic measured), his Cutter server's and engine's addresses - kept here so
+ *  signing in again (or on a phone whose storage went) brings it back (his
+ *  report, 2026-12-04: "I have to set up my voice again"). No keys: those
+ *  are sealed in the posting function. Only the login's own. */
+const SETUP_MAX = 60_000
+
+async function setupSave(spaceId: string, body: Record<string, unknown>): Promise<Response> {
+  const value = JSON.stringify(body.setup ?? null)
+  if (value === 'null' || value.length > SETUP_MAX) return reply({ error: 'That set-up is too big to keep.' }, 400)
+  const { error } = await db.from('cutter_config').upsert({ key: `setup:${spaceId}`, value }, { onConflict: 'key' })
+  if (error) return reply({ error: 'The server is busy for a moment. Try again.' }, 503)
+  return reply({ ok: true })
+}
+
+async function setupLoad(spaceId: string): Promise<Response> {
+  const { data, error } = await db.from('cutter_config').select('value').eq('key', `setup:${spaceId}`).maybeSingle()
+  if (error) return reply({ error: 'The server is busy for a moment. Try again.' }, 503)
+  let setup: unknown = null
+  try {
+    setup = data?.value ? JSON.parse(data.value as string) : null
+  } catch {
+    setup = null
+  }
+  return reply({ setup })
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
   if (req.method !== 'POST') return reply({ error: 'POST only.' }, 405)
@@ -1125,6 +1152,10 @@ Deno.serve(async (req) => {
       return uploadUrls(spaceId, body)
     case 'download-urls':
       return downloadUrls(spaceId, body)
+    case 'setup-save':
+      return setupSave(spaceId, body)
+    case 'setup-load':
+      return setupLoad(spaceId)
     case 'whoami':
       // The engine (engine/) checks a phone's login with this: a valid token
       // gets its space's id back, nothing more.

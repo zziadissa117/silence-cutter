@@ -26,6 +26,7 @@ import { lostPick, pickArrived, pickQuiet, pickSaved, whenPickGoesWrong } from '
 import { report } from '../report'
 import { IN_SYNC, measureLipSync, type LipSync } from './lipSync'
 import { autoPictureLag } from './autoSync'
+import { backUpSetup, restoreSetup } from './setupBackup'
 import { fitToScript } from './captionScript'
 import { scriptOf } from './twin'
 import { typedBack } from './captionFixes'
@@ -190,6 +191,7 @@ import {
   type LocalPosting,
   videoHeadline,
   watchPosting,
+  findMyPosting,
 } from './posting'
 import { PostsView } from './PostsView'
 import { pushState, refreshPush, turnOffPush, turnOnPush, type PushState } from './push'
@@ -1505,6 +1507,35 @@ export function CampaignApp() {
   // The server can say the profile is gone from inside any call; the screen
   // follows, instead of offering Send buttons that then fail.
   useEffect(() => watchPosting(() => setPosting(postingHere())), [])
+  // Signed in with no posting on this phone (signed out, or its storage
+  // gone): the login's posting taken back from the server by itself - his
+  // keys stay sealed there, nothing to type again (his report, 2026-12-04).
+  useEffect(() => {
+    if (postingHere() || !session) return
+    void findMyPosting().catch(() => {})
+  }, [session])
+  // His voices and his server's and engine's addresses: put back from his
+  // login when this phone lost them, then kept with it as they change
+  // (setupBackup.ts). Never on the Cutter server itself: its storage is its own.
+  useEffect(() => {
+    if (!session || SERVER_MODE) return
+    let stop = false
+    void restoreSetup()
+      .then((back) => {
+        if (stop || !back) return
+        window.dispatchEvent(new Event(SERVER_URL_EVENT))
+        setNotice('Your voices and your server came back from your login.')
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!stop) void backUpSetup().catch(() => {})
+      })
+    const every = window.setInterval(() => void backUpSetup().catch(() => {}), 5 * 60_000)
+    return () => {
+      stop = true
+      window.clearInterval(every)
+    }
+  }, [session])
   useEffect(() => {
     void pushState().then(setPush)
     if (!postingHere()) return
