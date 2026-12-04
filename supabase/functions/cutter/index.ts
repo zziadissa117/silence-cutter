@@ -166,27 +166,43 @@ async function makeToken(spaceId: string, passHash: string, deviceId?: string): 
   return `${payload}.${b64url(signature)}`
 }
 
+/** The server couldn't check a login just now (the database didn't answer):
+ *  never "signed out" - a phone hearing that signs itself out (his report,
+ *  2026-12-04: signed out at 04:01, in a minute the server was struggling). */
+class LoginCheckFailed extends Error {}
+
+/** The login a token is for; null only when the token itself is no good
+ *  (not ours, password changed, login paused, phone taken off). Throws
+ *  LoginCheckFailed when it couldn't be checked. */
 async function spaceFor(token: unknown): Promise<string | null> {
   if (typeof token !== 'string' || !token.includes('.')) return null
   const [payload, signature] = token.split('.')
+  let claims: { s: string; p: string; d?: string }
+  const key = await signingKey().catch(() => {
+    throw new LoginCheckFailed()
+  })
   try {
-    const valid = await crypto.subtle.verify('HMAC', await signingKey(), fromB64url(signature), encoder.encode(payload))
+    const valid = await crypto.subtle.verify('HMAC', key, fromB64url(signature), encoder.encode(payload))
     if (!valid) return null
-    const { s, p, d } = JSON.parse(new TextDecoder().decode(fromB64url(payload))) as { s: string; p: string; d?: string }
-    const { data } = await db.from('cutter_spaces').select('*').eq('id', s).maybeSingle()
-    if (!data || !isActive(data) || !data.pass_hash.startsWith(p)) return null
-    if (data.id === (await ownerSpace())) return data.id
-    // Any other login: only on a phone it signed in on, not taken off.
-    if (typeof d !== 'string') return null
-    const { data: device } = await db.from('cutter_devices').select('last_seen, removed_at').eq('space_id', data.id).eq('device_id', d).maybeSingle()
-    if (!device || device.removed_at) return null
-    if (Date.now() - Date.parse(device.last_seen) > 10 * 60_000) {
-      await db.from('cutter_devices').update({ last_seen: new Date().toISOString() }).eq('space_id', data.id).eq('device_id', d)
-    }
-    return data.id
+    claims = JSON.parse(new TextDecoder().decode(fromB64url(payload))) as { s: string; p: string; d?: string }
   } catch {
+    // Not a token of ours at all.
     return null
   }
+  const { s, p, d } = claims
+  const { data, error } = await db.from('cutter_spaces').select('*').eq('id', s).maybeSingle()
+  if (error) throw new LoginCheckFailed()
+  if (!data || !isActive(data) || !data.pass_hash.startsWith(p)) return null
+  if (data.id === (await ownerSpace())) return data.id
+  // Any other login: only on a phone it signed in on, not taken off.
+  if (typeof d !== 'string') return null
+  const { data: device, error: deviceError } = await db.from('cutter_devices').select('last_seen, removed_at').eq('space_id', data.id).eq('device_id', d).maybeSingle()
+  if (deviceError) throw new LoginCheckFailed()
+  if (!device || device.removed_at) return null
+  if (Date.now() - Date.parse(device.last_seen) > 10 * 60_000) {
+    await db.from('cutter_devices').update({ last_seen: new Date().toISOString() }).eq('space_id', data.id).eq('device_id', d)
+  }
+  return data.id
 }
 
 /** The one answer for "that did not work", whatever the reason: no such
@@ -341,7 +357,8 @@ async function login(body: Record<string, unknown>): Promise<Response> {
 let ownerId: string | null = null
 async function ownerSpace(): Promise<string | null> {
   if (ownerId) return ownerId
-  const { data } = await db.from('cutter_spaces').select('id').order('created_at').limit(1).maybeSingle()
+  const { data, error } = await db.from('cutter_spaces').select('id').order('created_at').limit(1).maybeSingle()
+  if (error) throw new LoginCheckFailed()
   ownerId = data?.id ?? null
   return ownerId
 }
@@ -1091,7 +1108,13 @@ Deno.serve(async (req) => {
   if (body.action === 'accept-invite') return acceptInvite(body)
   if (body.action === 'report') return report(body, req)
 
-  const spaceId = await spaceFor(body.token)
+  let spaceId: string | null
+  try {
+    spaceId = await spaceFor(body.token)
+  } catch {
+    // Couldn't check it: try again, never signed out for it.
+    return reply({ error: 'The server is busy for a moment. Try again.' }, 503)
+  }
   if (!spaceId) return reply({ error: 'signed-out' }, 401)
   switch (body.action) {
     case 'pull':

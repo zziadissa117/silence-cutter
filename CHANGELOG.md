@@ -3,6 +3,18 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Never signed out because the server stumbled
+- His report (2026-12-04): "Why did the Cutter just sign me out?" At 04:01:37 the cutter function answered one call
+  with "signed-out" (401) while it was struggling (functions booting over and over, Postiz refusing). The login
+  check counted any hiccup reaching the database - or any error at all - as "this token is no good", and the phone
+  obeys "signed-out" by going to the sign-in page.
+- Both functions (`cutter`, `postiz`) now answer "signed-out" only when the token itself is no good (not ours,
+  password changed, login paused, phone taken off); when the login couldn't be checked they answer 503 "busy for a
+  moment" (`LoginCheckFailed`). And the phone, told "signed-out", asks once more two seconds later (`whoami`) and
+  only signs out if told so again - no answer or a good answer keeps him signed in (`cloud.stillSignedOut`).
+- Security unchanged: nothing gets through without a valid token; only the reply to a failed check changed.
+- Needs deploying: run ./deploy-server.sh
+
 ## Two of you: a card that makes sense, and quick to drop takes into
 - His report (2026-12-04): choosing left and right was hard to understand and ran off the screen; a "?" showed;
   dropping his takes seemed to do nothing. (His test pair did make its video - "IMG_2453 + IMG_2454", 26.5 s,

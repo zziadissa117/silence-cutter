@@ -279,26 +279,43 @@ async function hmacKey(): Promise<CryptoKey> {
 /** The oldest space: the owner's, the one login there was before links. */
 let ownerSpaceId: string | null = null
 
+/** The server couldn't check a login just now: never "signed out" for it
+ *  (the cutter function's LoginCheckFailed, his report 2026-12-04). */
+class LoginCheckFailed extends Error {}
+
+/** The login a token is for; null only when the token itself is no good.
+ *  Throws LoginCheckFailed when it couldn't be checked. */
 async function spaceFor(token: unknown): Promise<string | null> {
   if (typeof token !== 'string' || !token.includes('.')) return null
   const [payload, signature] = token.split('.')
+  let claims: { s: string; p: string; d?: string }
+  const key = await hmacKey().catch(() => {
+    throw new LoginCheckFailed()
+  })
   try {
-    const valid = await crypto.subtle.verify('HMAC', await hmacKey(), fromB64url(signature), encoder.encode(payload))
+    const valid = await crypto.subtle.verify('HMAC', key, fromB64url(signature), encoder.encode(payload))
     if (!valid) return null
-    const { s, p, d } = JSON.parse(decoder.decode(fromB64url(payload))) as { s: string; p: string; d?: string }
-    const { data } = await db.from('cutter_spaces').select('*').eq('id', s).maybeSingle()
-    // A paused login can't post either (rows from before the status column are active).
-    if (!data || (data.status ?? 'active') !== 'active' || !data.pass_hash.startsWith(p)) return null
-    // A login made with a link: only on a phone it signed in on and still has
-    // (cutter function, cutter_devices). The owner's own login isn't tied.
-    ownerSpaceId ??= (await db.from('cutter_spaces').select('id').order('created_at').limit(1).maybeSingle()).data?.id ?? null
-    if (data.id === ownerSpaceId) return data.id
-    if (typeof d !== 'string') return null
-    const { data: device } = await db.from('cutter_devices').select('removed_at').eq('space_id', data.id).eq('device_id', d).maybeSingle()
-    return device && !device.removed_at ? data.id : null
+    claims = JSON.parse(decoder.decode(fromB64url(payload))) as { s: string; p: string; d?: string }
   } catch {
     return null
   }
+  const { s, p, d } = claims
+  const { data, error } = await db.from('cutter_spaces').select('*').eq('id', s).maybeSingle()
+  if (error) throw new LoginCheckFailed()
+  // A paused login can't post either (rows from before the status column are active).
+  if (!data || (data.status ?? 'active') !== 'active' || !data.pass_hash.startsWith(p)) return null
+  // A login made with a link: only on a phone it signed in on and still has
+  // (cutter function, cutter_devices). The owner's own login isn't tied.
+  if (!ownerSpaceId) {
+    const owner = await db.from('cutter_spaces').select('id').order('created_at').limit(1).maybeSingle()
+    if (owner.error) throw new LoginCheckFailed()
+    ownerSpaceId = owner.data?.id ?? null
+  }
+  if (data.id === ownerSpaceId) return data.id
+  if (typeof d !== 'string') return null
+  const { data: device, error: deviceError } = await db.from('cutter_devices').select('removed_at').eq('space_id', data.id).eq('device_id', d).maybeSingle()
+  if (deviceError) throw new LoginCheckFailed()
+  return device && !device.removed_at ? data.id : null
 }
 
 /** Whether a login may use Trial reels and nothing else (trial.ts). */
@@ -5264,7 +5281,13 @@ Deno.serve(async (req) => {
       if (!(await bridgeAllowed(req))) return reply({ error: 'No.' }, 403)
       return await channels(body)
     }
-    const spaceId = await spaceFor(body.token)
+    let spaceId: string | null
+    try {
+      spaceId = await spaceFor(body.token)
+    } catch {
+      // Couldn't check it: try again, never signed out for it.
+      return reply({ error: 'The server is busy for a moment. Try again.' }, 503)
+    }
     if (!spaceId) return reply({ error: 'signed-out' }, 401)
     const action = String(body.action ?? '')
     if (action === 'connect') return await connect(spaceId, body)

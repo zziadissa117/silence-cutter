@@ -96,12 +96,37 @@ async function call<T>(action: string, body: Record<string, unknown>): Promise<T
   const json = (await response.json().catch(() => ({}))) as T & { error?: string }
   if (!response.ok) {
     if (json.error === 'signed-out') {
-      keepSession(null)
-      throw new CloudError('signed-out')
+      // Asked once more before he is put back on the sign-in page: a
+      // server that stumbled once must never sign him out (his report,
+      // 2026-12-04).
+      if (await stillSignedOut(body.token)) {
+        keepSession(null)
+        throw new CloudError('signed-out')
+      }
+      throw new CloudError('The server is busy for a moment. Your changes are kept and go shortly.')
     }
     throw new CloudError(json.error ?? `The server said ${response.status}.`)
   }
   return json
+}
+
+/** Whether the server says this token is no good a second time, a little
+ *  later - anything else (an answer, no connection) keeps him signed in. */
+async function stillSignedOut(token: unknown): Promise<boolean> {
+  if (typeof token !== 'string') return true
+  await new Promise((r) => setTimeout(r, 2000))
+  try {
+    const again = await fetch(FUNCTION_URL, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', apikey: PUBLISHABLE_KEY },
+      body: JSON.stringify({ action: 'whoami', token }),
+    })
+    if (again.ok) return false
+    const json = (await again.json().catch(() => ({}))) as { error?: string }
+    return json.error === 'signed-out'
+  } catch {
+    return false
+  }
 }
 
 /** One of the shared login's other questions (the music bank's), asked with
