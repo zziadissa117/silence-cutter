@@ -1003,6 +1003,14 @@ export async function heldVideos(): Promise<PendingJob[]> {
  *  until the new one was made): `editing` is one being made again, shown
  *  with its last version meanwhile. `at`: when it was made (or added). */
 export async function tribeKept(): Promise<(PendingJob & { editing: boolean; at: number })[]> {
+  // Two of you videos made before they went to Trybe (his ask, 2026-12-05):
+  // put there once, waiting on Trybe like the rest.
+  await db.jobs
+    .filter((j) => j.held !== undefined && j.tribe === undefined && j.batch?.kept?.combo.startsWith('twin:') === true)
+    .modify((j) => {
+      j.tribe = {}
+    })
+    .catch(() => {})
   const rows = await db.jobs.filter((j) => j.held !== undefined && j.tribe !== undefined).toArray()
   return rows.map(({ addedAt, ...meta }) => ({ ...meta, editing: meta.madeAt === undefined, at: meta.madeAt ?? addedAt ?? 0 }))
 }

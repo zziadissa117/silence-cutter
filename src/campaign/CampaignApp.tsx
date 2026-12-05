@@ -1070,6 +1070,8 @@ export function CampaignApp() {
   const [heldVersion, setHeldVersion] = useState(0)
   // Tribe (tribe.ts): on in Settings, a purple campaign and its own tab.
   const [tribe, setTribe] = useState(tribeOn)
+  /** A Two of you video's captions to fix, from the Trybe tab (BatchView). */
+  const [twinFix, setTwinFix] = useState<{ campaignId: string; combo: string } | null>(null)
   // Spelled Trybe (his correction, 2026-11-27): a campaign made as "Tribe" renamed once.
   useEffect(() => {
     const old = campaigns ? tribeCampaign(campaigns) : undefined
@@ -5697,6 +5699,10 @@ export function CampaignApp() {
         version={heldVersion}
         editing={jobs.filter((j) => j.status !== 'done' && campaigns?.find((c) => c.id === j.campaignId)?.tribe).length}
         onEditAgain={(id) => void editTribe(id)}
+        onEditCaptions={(campaignId, combo) => {
+          setTwinFix({ campaignId, combo })
+          setTab('batch')
+        }}
         campaignName={(id) => {
           const c = campaigns?.find((x) => x.id === id)
           return c && !c.tribe ? c.name : ''
@@ -5729,6 +5735,8 @@ export function CampaignApp() {
         onRemove={removeJob}
         onRush={(id) => setRush((all) => [...all.filter((r) => r.id !== id), { id, at: Date.now(), seen: false }])}
         onPostingChanged={() => setPosting(postingHere())}
+        openCaptions={twinFix}
+        onOpenedCaptions={() => setTwinFix(null)}
       />
     ) : tab === 'settings' ? (
       <SettingsView

@@ -306,7 +306,13 @@ export function BatchView({
   onRush = () => {},
   variations = null,
   onPostingChanged = () => {},
+  openCaptions = null,
+  onOpenedCaptions = () => {},
 }: {
+  /** A Two of you video's captions to fix, asked for from the Trybe tab:
+   *  its campaign, format and takes opened here (his ask, 2026-12-05). */
+  openCaptions?: { campaignId: string; combo: string } | null
+  onOpenedCaptions?: () => void
   /** The campaign's accounts were changed here (BatchAccounts): the app
    *  reads the phone's posting again. */
   onPostingChanged?: () => void
@@ -333,7 +339,9 @@ export function BatchView({
   // The Trial reels campaign has its own screen (TrialView). Variations need
   // no accounts: nothing is posted.
   const choices = vary ? campaigns.filter((c) => !c.trial && !c.tribe) : profile ? campaigns.filter((c) => !c.trial && !c.tribe && placeFor(profile, c.id).accounts.length > 0) : []
-  const [campaignId, setCampaignId] = useState(() => choices.find((c) => c.id === remembered(vary))?.id ?? choices[0]?.id ?? '')
+  const [campaignId, setCampaignId] = useState(
+    () => (openCaptions && choices.some((c) => c.id === openCaptions.campaignId) ? openCaptions.campaignId : (choices.find((c) => c.id === remembered(vary))?.id ?? choices[0]?.id ?? '')),
+  )
   const campaign = choices.find((c) => c.id === campaignId) ?? null
   const [bank, setBank] = useState<BatchBank | null>(null)
   const [headlineText, setHeadlineText] = useState('')
@@ -523,6 +531,20 @@ export function BatchView({
   /** Its takes being read as they are dropped in. */
   /** Two of you: the takes whose captions he is fixing (TwinCaptions.tsx). */
   const [twinCaptions, setTwinCaptions] = useState<{ format: string; takes: string[] } | null>(null)
+  // From the Trybe tab: once this campaign's bank is here, its format opened
+  // on the video's takes.
+  useEffect(() => {
+    if (!openCaptions || !bank || bank.campaignId !== openCaptions.campaignId) return
+    const m = /^twin:([^:]+):(.+)$/.exec(openCaptions.combo)
+    onOpenedCaptions()
+    if (!m) return
+    if (!formatsOf(bank).some((f) => f.id === m[1])) {
+      setNotice("This video's Two of you format is no longer in the batch.")
+      return
+    }
+    setOpenFormat(m[1])
+    setTwinCaptions({ format: m[1], takes: m[2].split('+') })
+  }, [openCaptions, bank]) // eslint-disable-line react-hooks/exhaustive-deps
   const [twinReading, setTwinReading] = useState<{ format: string; done: number; total: number; name: string } | null>(null)
   const keep = (next: BatchBank) => {
     setBank(next)

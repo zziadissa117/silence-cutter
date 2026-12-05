@@ -3,6 +3,16 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Trybe: Edit captions on Two of you videos; the ones made before moved in, by campaign
+- His ask (2026-12-05): "Make it so we can edit again the captions" on Two of you videos in the Trybe tab,
+  and "Add the old already made vids in the Trybe section and categorize by campaign".
+- A Two of you video in Trybe has Edit captions (instead of Edit again, which needs one recording): the
+  Batch tab opens on its campaign and format with the caption check of its left take, then its right take;
+  what he saves is kept on the takes and every video made with them is made again, back in Trybe
+  (`TribeView` `onEditCaptions`, `CampaignApp` `twinFix`, `BatchView` `openCaptions`).
+- Two of you videos made before are put in the Trybe tab once, under their campaign's name
+  (`store.tribeKept`).
+
 ## Two of you: screen recordings stay screen recordings; made videos go to the Trybe tab
 - His report (2026-12-05): a screen recording dropped in Screen recordings sometimes turned up in the left
   or right takes. Pairing the takes again gave every clip of the format a side, screen recordings too. Now

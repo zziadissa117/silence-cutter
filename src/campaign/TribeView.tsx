@@ -22,6 +22,9 @@ interface TribeVideo {
   approvedAt?: number
   /** Its campaign's name ('' for Trybe's own). */
   campaign: string
+  campaignId: string
+  /** A Two of you video: its pair (twinMake.pairCombo). */
+  twin?: string
   /** Being made again (Edit again): its last version is what shows. */
   editing?: boolean
   recording: boolean
@@ -35,11 +38,14 @@ export function TribeView({
   version,
   editing,
   onEditAgain,
+  onEditCaptions = () => {},
   campaignName = () => '',
 }: {
   version: number
   editing: number
   onEditAgain: (id: string) => void
+  /** A Two of you video's captions fixed (its takes'), and it made again. */
+  onEditCaptions?: (campaignId: string, combo: string) => void
   /** The campaign a video was made for: Two of you videos come in from
    *  every campaign's Batch tab (his ask, 2026-12-05), listed under its name. */
   campaignName?: (campaignId: string) => string
@@ -77,6 +83,8 @@ export function TribeView({
           seconds: r.held!.duration,
           madeAt: r.at,
           campaign: campaignName(r.campaignId),
+          campaignId: r.campaignId,
+          ...(r.batch?.kept?.combo.startsWith('twin:') ? { twin: r.batch.kept.combo } : {}),
           ...(r.editing ? { editing: true } : {}),
           version: r.version ?? 1,
           ...(r.tribe?.approvedAt ? { approvedAt: r.tribe.approvedAt } : {}),
@@ -158,9 +166,15 @@ export function TribeView({
           </button>
           {!v.approvedAt ? (
             <>
-              <button type="button" className="btn small" disabled={busy !== null || !v.recording || v.editing} onClick={() => onEditAgain(v.id)}>
-                {v.editing ? 'Being edited' : 'Edit again'}
-              </button>
+              {v.twin ? (
+                <button type="button" className="btn small" disabled={busy !== null} onClick={() => onEditCaptions(v.campaignId, v.twin!)}>
+                  Edit captions
+                </button>
+              ) : (
+                <button type="button" className="btn small" disabled={busy !== null || !v.recording || v.editing} onClick={() => onEditAgain(v.id)}>
+                  {v.editing ? 'Being edited' : 'Edit again'}
+                </button>
+              )}
               <button
                 type="button"
                 className="btn small primary"
