@@ -57,11 +57,18 @@ export function TwinCaptions({
   format: BatchFormat
   /** One take's captions as he left them. */
   onSave: (take: BankFile, words: CaptionWord[]) => void
-  /** All done (`finished`), or closed part way: the takes he saved. */
-  onClose: (saved: string[], finished: boolean) => void
+  /** All done (`finished`), or closed part way: the takes whose captions he
+   *  changed (their videos are made again), and the ones he went through. */
+  onClose: (saved: string[], finished: boolean, seen: string[]) => void
 }) {
   const [at, setAt] = useState(0)
   const [saved, setSaved] = useState<string[]>([])
+  // The size, look or height changed here: every take's videos look different.
+  const [lookChanged, setLookChanged] = useState(false)
+  const changeLook: typeof onFormat = (patch) => {
+    setLookChanged(true)
+    onFormat(patch)
+  }
   const [file, setFile] = useState<Blob | null>(null)
   const [missing, setMissing] = useState(false)
   const take = takes[at]
@@ -84,11 +91,14 @@ export function TwinCaptions({
   }, [take])
 
   if (!take) return null
+  // A new look is every take's videos made again, not only the saved ones.
+  const remade = (done: string[]) => (lookChanged ? takes.map((t) => t.id) : done)
   const words = shownWords(take, format)
   const next = (done: string[]) => {
     if (at + 1 < takes.length) setAt(at + 1)
-    else onClose(done, true)
+    else onClose(remade(done), true, takes.map((t) => t.id))
   }
+  const seen = takes.slice(0, at).map((t) => t.id)
   if (!words) {
     // Not heard yet (it is, in the background, from the card): nothing to fix.
     return null
@@ -111,23 +121,27 @@ export function TwinCaptions({
       // The look the videos are made with (CampaignApp's twin make).
       position={format.captionY ?? defaultCaptionPosition()}
       onPosition={(spot) => {
-        if (typeof spot === 'number') onFormat({ captionY: spot })
+        if (typeof spot === 'number') changeLook({ captionY: spot })
       }}
       size={look.size}
-      onSize={(captionSize) => onFormat({ captionSize })}
+      onSize={(captionSize) => changeLook({ captionSize })}
       captionStyle={look.style}
-      onCaptionStyle={(captionStyle) => onFormat({ captionStyle })}
+      onCaptionStyle={(captionStyle) => changeLook({ captionStyle })}
       vocabulary={[...brandWords, ...(format.scripts ?? []).flatMap((s) => scriptWords(s))]}
       onChange={() => {}}
       onApprove={(fixed) => {
         onSave(take, fixed)
-        const done = [...saved, take.id]
+        // Saved exactly as the take already has them: nothing to make again.
+        // Every Save used to make all of the take's videos again - ten of
+        // them, a minute or two each, for a look at one video's captions.
+        const same = JSON.stringify(words) === JSON.stringify(fixed)
+        const done = same ? saved : [...saved, take.id]
         setSaved(done)
         next(done)
       }}
       skipLabel={at + 1 < takes.length ? 'Keep it as it is · next take' : 'Keep it as it is'}
       onSkip={() => next(saved)}
-      onClose={() => onClose(saved, false)}
+      onClose={() => onClose(remade(saved), false, seen)}
     />
     </div>
   )

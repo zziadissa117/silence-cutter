@@ -1507,7 +1507,9 @@ main.tabbed > * { position: relative; z-index: 1; }
   background: linear-gradient(180deg, var(--text) 30%, color-mix(in srgb, var(--accent) 55%, var(--text)));
   -webkit-background-clip: text; background-clip: text; color: transparent;
 }
-.list-title, .section-title { font-size: 21px; font-weight: 750; letter-spacing: -0.02em; color: var(--text); text-transform: none; margin: 18px 2px 8px; }
+.list-title, .section-title { font-size: 21px; font-weight: 750; letter-spacing: -0.02em; color: var(--text); text-transform: none; margin: 18px 2px 8px; padding-left: 0; }
+/* The Change button stays inside its card (it poked out at 390 px). */
+.time-zone .actions-row { flex: none; }
 .group-title { font-size: 18px; font-weight: 700; letter-spacing: -0.012em; }
 .hint { color: var(--muted); }
 

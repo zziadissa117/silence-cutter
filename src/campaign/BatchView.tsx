@@ -8,7 +8,7 @@
 
 import { BeatDropPicker } from './BeatDropPicker'
 import { TrackName, TrackPlayer } from './TrackPlayer'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { VideoPicker } from '../VideoPicker'
 import { CopiesCard } from './CopiesCard'
@@ -299,7 +299,7 @@ export interface VariationsMode {
 export function BatchView({
   campaigns,
   posting,
-  jobs,
+  jobs: allJobs,
   busyWith = null,
   onMake,
   onRetry,
@@ -339,6 +339,10 @@ export function BatchView({
    *  with every body, kept on the phone, never scheduled or posted. */
   variations?: VariationsMode | null
 }) {
+  // The batch's own videos. Two of you videos (kept on the phone, never part
+  // of the run) are only the format card's: counted here, they held Start
+  // back ("Making 1 of 4"), and Stop took them out of the line.
+  const jobs = useMemo(() => allJobs.filter((j) => !j.batch?.kept), [allJobs])
   const profile = posting?.profile ?? null
   const vary = variations !== null
   // The Trial reels campaign has its own screen (TrialView). Variations need
@@ -394,6 +398,9 @@ export function BatchView({
   // The jobs as of the last draw: a change that waited for a top-up reads
   // the videos that top-up queued from here, not from its tap.
   const jobsRef = useRef(jobs)
+  // The last top-up by itself that made nothing, and what it was asked for.
+  const [idle, setIdle] = useState<{ bank: BatchBank | null; signal: string } | null>(null)
+  const dueSignal = useRef('')
   jobsRef.current = jobs
   /** A top-up of this campaign's batch is being worked out or handed over. */
   const [topping, setTopping] = useState(false)
@@ -891,14 +898,18 @@ export function BatchView({
    *  (BatchFormat.percent, always adding up to 100) or by results. */
   const howOften = () => {
     if (!bank) return null
-    const formats = formatsOf(bank)
+    // Two of you is never part of the run (batchRun.liveFormats): no share.
+    const formats = formatsOf(bank).filter((f) => f.kind !== 'twin')
     const live = formats.filter((f) => !f.paused)
     if (live.length < 2) return null
     const set = live.some((f) => f.percent !== undefined)
     const weights = live.map((f) => formatShare({ ...bank, formats: live }, f.id))
     const total = weights.reduce((n, w) => n + w, 0)
     const now = live.map((f, i) => (set ? (f.percent ?? Math.round((weights[i] / total) * 100)) : Math.round((weights[i] / total) * 100)))
-    const change = (id: string, percent: number | null) => keep({ ...bank, formats: withPercent(formats, id, percent) })
+    const change = (id: string, percent: number | null) => {
+      const shared = withPercent(formats, id, percent)
+      keep({ ...bank, formats: formatsOf(bank).map((f) => shared.find((x) => x.id === f.id) ?? f) })
+    }
     return (
       <div className="field how-often">
         <span className="label">How often each comes up</span>
@@ -1095,6 +1106,10 @@ export function BatchView({
     )
       .then(() => {
         if (tell && nothing) setNotice(nothingWords(nothing))
+        // Nothing came of it: not asked again by itself until something
+        // changes (the bank, the number, a new day) - it was asked again
+        // every second, for nothing, the whole tab drawn again each time.
+        setIdle(nothing ? { bank: bankRef.current, signal: dueSignal.current } : null)
       })
       .catch(() => setProblem("The bank couldn't be saved on this phone. Free some space and try again."))
       .finally(() => setTopping(false))
@@ -1397,7 +1412,10 @@ export function BatchView({
   const trimNow = over.length > 0 && saving === null && !topping
   // Copies of a video are made with the batch stopped too (Stop stops them).
   const copiesDue = bank ? copiesToMake(bank) : 0
-  const dueNow = ((running && missing.length === 0) || copiesDue > 0) && !onServer && over.length === 0 && due.length > 0 && saving === null && !topping
+  const signal = `${perDay}|${due.length}|${copiesDue}`
+  dueSignal.current = signal
+  const asked = idle !== null && idle.bank === bank && idle.signal === signal
+  const dueNow = ((running && missing.length === 0) || copiesDue > 0) && !onServer && over.length === 0 && due.length > 0 && saving === null && !topping && !asked
   /** Some days of the week, or back to every day - the days kept for when he
    *  comes back to them. */
   const setWeekly = (on: boolean) => {
@@ -2119,7 +2137,7 @@ export function BatchView({
               <TwinMade
                 bank={bank}
                 format={f}
-                jobs={jobs.filter((j) => j.campaignId === campaign.id)}
+                jobs={allJobs.filter((j) => j.campaignId === campaign.id)}
                 onMake={(pairs, from) => {
                   // The captions of every take in them he hasn't checked, first.
                   const ids = [...new Set(pairs.flatMap((p) => [p.left, p.right]))]
@@ -2244,16 +2262,15 @@ export function BatchView({
               brandWords={campaign.brandWords ?? []}
               onFormat={(patch) => changeFormat(f.id, patch)}
               onSave={saveTakeCaptions}
-              onClose={(saved, finished) => {
+              onClose={(saved, finished, seen) => {
                 const after = finished ? twinCaptions.makeAfter : undefined
                 setTwinCaptions(null)
                 void remakeWith(f.id, saved)
                 // Checked: the takes he went through count as checked even
-                // when kept as they were, and the videos are made now.
-                if (after) {
-                  markChecked(f, twinCaptions.takes)
-                  makePairs(f.id, after.pairs, after.from)
-                }
+                // when kept as they were - also when he closes part way, so
+                // those aren't asked again - and the videos are made now.
+                markChecked(f, seen)
+                if (after) makePairs(f.id, after.pairs, after.from)
               }}
             />
           ) : null}
@@ -3554,7 +3571,7 @@ export function BatchView({
 
           <WhenChanged signal={weakKey} run={dropWeak} />
           <WhenDue due={trimNow} signal={`${perDay}|${over.join(',')}`} run={() => bankRef.current && runTrim(bankRef.current)} />
-          <WhenDue due={dueNow} signal={`${perDay}|${due.length}|${copiesDue}`} run={() => bankRef.current && runTopUp(bankRef.current)} />
+          <WhenDue due={dueNow} signal={signal} run={() => bankRef.current && runTopUp(bankRef.current)} />
           {/* Mixes already made hold Start back: Start anyway, in red, makes
               them again for this batch. */}
           {!running && Number.isFinite(left) && left < different ? (

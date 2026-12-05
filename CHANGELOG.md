@@ -3,6 +3,25 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Batch: Two of you videos not made again for nothing, not counted in the running batch; two things that got stuck
+- Review while he was away (2026-12-05).
+- **Two of you: Save in the caption check made every video of that take again**, even with nothing changed
+  (6 x 5 takes: 10 videos, a minute or two each, for a look at one). Now only when the words really changed,
+  or the caption size, look or height did (then all of the format's checked takes). Takes he went through
+  before closing the check part way are not asked again (`TwinCaptions` `remade`, `seen`; `BatchView`).
+- **Two of you videos being made were counted as the batch's own**: Start was greyed ("Making 1 of 4"), the
+  status card came up for a stopped batch, Stop took them out of the line, a failure showed twice. They are
+  now only the format card's (`BatchView` `jobs` without `batch.kept`).
+- **"How often each comes up"** listed Two of you with a percent that meant nothing (it is never part of
+  the run). Left out.
+- **"Making your clips... N left" could stay forever** when a step's Cut/Raw was tapped while another clip
+  was being made: nothing started the next one (`TalkClips.SpeedRunner` `round`).
+- **A running batch with nothing left to make asked again every second**, drawing the whole tab each time.
+  It now asks once, and again when something changes - clips, the number, a new day (`BatchView` `idle`).
+- Settings: the time zone's Change button no longer pokes out of its card; section titles (a campaign's
+  page, Pause and daily limits) line up with the cards under them. Checked in the demo at 390 px.
+- Tests and types pass; the Batch fixes are from reading the code, not tried on an iPhone.
+
 ## Posting server: held videos all go out once an account is free; a stopped video stays stopped
 - Review while he was away (2026-12-05). **Needs deploying: run ./deploy-server.sh**
 - **Un-pausing an account lost most of its held videos.** Each held video was first looked for in Postiz

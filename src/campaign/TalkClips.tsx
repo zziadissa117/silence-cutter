@@ -61,6 +61,10 @@ export function SpeedRunner({
   const [problem, setProblem] = useState<string | null>(null)
   const failed = useRef(new Set<string>())
   const running = useRef(false)
+  // Counts each clip finished: the next one starts from here even when it
+  // became due while this one was being made (a step's Cut tapped meanwhile -
+  // nothing started it again, and "Making your clips… N left" stayed).
+  const [round, setRound] = useState(0)
   const toSwitch = clipsToSwitch(steps).filter((c) => !failed.current.has(c.file.id))
   const switching = new Set(toSwitch.map((c) => c.file.id))
   const toSpeed = clipsToSpeed(clips, format).filter((f) => !failed.current.has(f.id) && !switching.has(f.id))
@@ -99,8 +103,9 @@ export function SpeedRunner({
       .finally(() => {
         running.current = false
         setDoing(null)
+        setRound((n) => n + 1)
       })
-  }, [job?.file.id, job?.cut, stopped, paused]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [job?.file.id, job?.cut, stopped, paused, round]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (due === 0 && !problem) return null
   const what = toSwitch.length > 0 ? (toSpeed.length > 0 ? `cut or raw, then ${speedLabel(format.speed ?? 1)}` : 'cut or raw as their step says') : speedLabel(format.speed ?? 1)
