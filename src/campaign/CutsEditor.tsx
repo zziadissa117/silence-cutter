@@ -1627,11 +1627,13 @@ export function CutsEditor({
     v.playbackRate = speedOf(keepRef.current[partAt(keepRef.current, from)] ?? { start: 0, end: 0 })
     playingRef.current = true
     setPlaying(true)
-    void v.play().catch(() => stop())
     // The iPhone lets a player play with its sound only once a tap has
     // started it: this tap starts the hidden one too, and stops it at once,
     // so it may take over at the cuts later (his report, 2026-12-05: with
-    // the second player refused, playing stopped at every cut).
+    // the second player refused, playing stopped at every cut). First, and
+    // the one on screen started last: the iPhone plays one at a time, and
+    // the hidden one started after it paused it ("I press play, and it just
+    // goes back to the start").
     const other = players.current[1 - shownPlayer.current]
     if (other && twoPlayers.current) {
       other.muted = muteOwn
@@ -1639,10 +1641,11 @@ export function CutsEditor({
       other.pause()
       other.muted = true
     }
+    void v.play().catch(() => stop())
     /** Where the hidden player waits: the start of the clip after `t`'s. */
     let parked: number | null = null
-    /** Just handed over: its play may take a moment to start - not a stop. */
-    let handedAt = 0
+    /** Just started or handed over: its play may take a moment - not a stop. */
+    let handedAt = performance.now()
     const park = (t: number) => {
       const spare = players.current[1 - shownPlayer.current]
       const k = keepRef.current
@@ -1708,9 +1711,26 @@ export function CutsEditor({
       if (playing.playbackRate !== rate) playing.playbackRate = rate
       scrollTo(at)
       followTime(at)
-      if (!atCut && (playing.paused || playing.ended) && performance.now() - handedAt > 800) {
+      if (!atCut && playing.ended) {
         stop()
         return
+      }
+      if (!atCut && playing.paused) {
+        if (performance.now() - handedAt < 800) {
+          // Still starting - or paused by the phone: asked once more.
+          if (performance.now() - handedAt > 300) void playing.play().catch(() => {})
+        } else if (twoPlayers.current) {
+          // The phone keeps pausing it with two players: one player from now
+          // on, jumping each cut, and it plays on.
+          twoPlayers.current = false
+          parked = null
+          for (const p of players.current) if (p && p !== playing) p.pause()
+          handedAt = performance.now()
+          void playing.play().catch(() => stop())
+        } else {
+          stop()
+          return
+        }
       }
       frame.current = requestAnimationFrame(tick)
     }

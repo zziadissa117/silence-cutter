@@ -3,6 +3,17 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Edit screen: Play works again
+- His report (2026-12-05): "I press play, and it just goes back to the start. It doesn't work anymore."
+- Why: the iPhone plays one video with sound at a time. The last change started the hidden player right
+  after the one on screen (to let it take over at cuts later), which paused the one on screen - and with
+  sound it played the hidden one's spot, the start.
+- Now the hidden player is started-and-stopped first and the one on screen last; a player paused in its
+  first moment is asked to play again; and if the phone keeps pausing it with two players, it goes on with
+  one (jumping each cut) instead of stopping (`CutsEditor` `play`). Checked in Chrome for Testing with the
+  iPhone's rules copied in - one video playing at a time, a player not started by a tap refused - in each,
+  it played to the end; not on an iPhone.
+
 ## Edit screen: Play no longer stops at every cut on the iPhone
 - His report (2026-12-05): since the two players, playing stopped after every cut ("it stops every 3
   seconds") - worse than before.
