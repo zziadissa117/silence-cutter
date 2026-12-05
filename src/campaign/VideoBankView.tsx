@@ -10,7 +10,8 @@ import { TrackName } from './TrackPlayer'
 import { addVideos, posterOf, removeVideo, updateVideo, useVideoBank, videoFile, type BankVideo } from './videoBank'
 
 export function VideoBankView() {
-  const bank = useVideoBank()
+  // A campaign's own videos are on its page (Campaigns -> it).
+  const bank = useVideoBank().filter((v) => !v.campaignId)
   const [busy, setBusy] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
@@ -73,7 +74,7 @@ export function VideoBankView() {
   )
 }
 
-function VideoRow({ video }: { video: BankVideo }) {
+export function VideoRow({ video }: { video: BankVideo }) {
   const [still, setStill] = useState<string | null>(null)
   const [watching, setWatching] = useState<string | null>(null)
   const [words, setWords] = useState(video.words.join(', '))

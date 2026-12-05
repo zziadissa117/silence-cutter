@@ -12,6 +12,8 @@ import { BankRow } from './BankView'
 import type { Profile } from './posting'
 import { describeAngle, type Angle, type BankPicture, type Campaign } from './look'
 import { hueOf } from './HomeTop'
+import { addVideos, useVideoBank } from './videoBank'
+import { VideoRow } from './VideoBankView'
 
 function useObjectUrl(blob: Blob | null): string | null {
   const [url, setUrl] = useState<string | null>(null)
@@ -290,6 +292,51 @@ function CampaignPictures({
         />
       </label>
       {problem ? <p className="hint warn-text">{problem}</p> : null}
+      <CampaignVideos campaign={campaign} />
     </div>
+  )
+}
+
+/** A campaign's own videos on its page: the ones put on from his phone in
+ *  its edit screen are kept here by themselves (his ask, 2026-12-05). */
+function CampaignVideos({ campaign }: { campaign: Campaign }) {
+  const list = useVideoBank().filter((v) => v.campaignId === campaign.id)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
+  return (
+    <>
+      <div className="list-title">
+        Video bank <span className="bank-count">{list.length}</span>
+      </div>
+      <p className="hint">Videos from your phone that you put on {campaign.name}&rsquo;s videos are kept here by themselves. Name one and it pops up on its videos when you say it.</p>
+      {list.length > 0 ? (
+        <div className="bank campaign-bank-rows">
+          {list.map((v) => (
+            <VideoRow key={v.id} video={v} />
+          ))}
+        </div>
+      ) : null}
+      <label className="btn small picker">
+        {busy ? 'Adding…' : '+ Add videos'}
+        <input
+          type="file"
+          accept="video/*,.mp4,.mov"
+          multiple
+          hidden
+          disabled={busy !== null}
+          onChange={(e) => {
+            const files = Array.from(e.target.files ?? [])
+            e.target.value = ''
+            if (files.length === 0) return
+            setBusy('Adding…')
+            setProblem(null)
+            void addVideos(files, setBusy, undefined, campaign.id)
+              .then(({ failed }) => failed.length > 0 && setProblem(`Couldn't keep ${failed.join('; ')}.`))
+              .finally(() => setBusy(null))
+          }}
+        />
+      </label>
+      {problem ? <p className="hint warn-text">{problem}</p> : null}
+    </>
   )
 }

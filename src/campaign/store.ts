@@ -998,6 +998,15 @@ export async function heldVideos(): Promise<PendingJob[]> {
   return rows.sort((a, b) => (a.madeAt ?? 0) - (b.madeAt ?? 0)).map(({ addedAt: _added, ...meta }) => meta)
 }
 
+/** Every Trybe video kept, those being edited again too (his report,
+ *  2026-12-05: Edit again took the video off the Trybe tab, preview and all,
+ *  until the new one was made): `editing` is one being made again, shown
+ *  with its last version meanwhile. `at`: when it was made (or added). */
+export async function tribeKept(): Promise<(PendingJob & { editing: boolean; at: number })[]> {
+  const rows = await db.jobs.filter((j) => j.held !== undefined && j.tribe !== undefined).toArray()
+  return rows.map(({ addedAt, ...meta }) => ({ ...meta, editing: meta.madeAt === undefined, at: meta.madeAt ?? addedAt ?? 0 }))
+}
+
 /** A Tribe video kept: its finished MP4 held, its recording kept with it
  *  until he marks it approved (tribe.ts). */
 export async function holdTribe(id: string, video: Blob, held: HeldVideo, now = Date.now()): Promise<boolean> {

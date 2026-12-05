@@ -633,6 +633,8 @@ export function CutsEditor({
   bank = NO_PICTURES,
   onPhonePicture,
   onNamePicture,
+  onPhoneVideo,
+  onNameVideo,
   defaults,
   loadImage,
   videoBank = NO_VIDEOS,
@@ -679,6 +681,10 @@ export function CutsEditor({
   onPhonePicture?: (image: Blob) => Promise<BankPicture | null>
   /** The name he gives it there, so it pops up when he says it. */
   onNamePicture?: (pictureId: string, words: string[]) => void
+  /** A video from his phone put on: kept in the campaign's bank at once. */
+  onPhoneVideo?: (video: File) => Promise<{ id: string; words: string[] } | null>
+  /** Its name, given right there. */
+  onNameVideo?: (videoId: string, words: string[]) => void
   /** Where and how big a new picture starts: the angle's bank placement. */
   defaults?: { position: ManualPicture['position']; widthPct: number; seconds: number }
   /** The file of a picture or video picked from the phone, from storage. */
@@ -774,7 +780,7 @@ export function CutsEditor({
   const [overlays, setOverlays] = useState<ManualPicture[]>(initialOverlays)
   const [picking, setPicking] = useState(false)
   /** A phone picture just kept in the campaign's bank, waiting for a name. */
-  const [naming, setNaming] = useState<{ id: string; text: string } | null>(null)
+  const [naming, setNaming] = useState<{ id: string; text: string; video?: boolean } | null>(null)
   /** Add sound's picker open. */
   const [soundPicking, setSoundPicking] = useState(false)
   const soundEls = useRef(new Map<string, HTMLAudioElement>())
@@ -2270,23 +2276,23 @@ export function CutsEditor({
           ))}
         </div>
       ) : null}
-      {naming && onNamePicture ? (
+      {naming && (naming.video ? onNameVideo : onNamePicture) ? (
         <form
           className="pic-name-card"
           onSubmit={(e) => {
             e.preventDefault()
             const words = parseWordList(naming.text)
-            if (words.length > 0) onNamePicture(naming.id, words)
+            if (words.length > 0) (naming.video ? onNameVideo : onNamePicture)?.(naming.id, words)
             setNaming(null)
           }}
         >
-          <span className="hint">Saved to this campaign&rsquo;s pictures. Name it and it pops up when you say it:</span>
+          <span className="hint">Saved to this campaign&rsquo;s {naming.video ? 'videos' : 'pictures'}. Name it and it pops up when you say it:</span>
           <div className="pic-name-row">
             <input
               type="text"
               value={naming.text}
               placeholder="e.g. Claude"
-              aria-label="Picture name"
+              aria-label={naming.video ? 'Video name' : 'Picture name'}
               autoCapitalize="off"
               enterKeyHint="done"
               onChange={(e) => setNaming({ ...naming, text: e.target.value })}
@@ -2587,8 +2593,16 @@ export function CutsEditor({
               e.target.value = ''
               if (!file) return
               const type = file.type || (/\.(mov|mp4|m4v)$/i.test(file.name) ? 'video/mp4' : 'image/png')
-              if (type.startsWith('video/')) void lengthOf(file).then((length) => addOverlay({ kind: 'phone', name: file.name, type }, file, length))
-              else {
+              if (type.startsWith('video/')) {
+                void lengthOf(file).then((length) => addOverlay({ kind: 'phone', name: file.name, type }, file, length))
+                // Kept in the campaign's videos straight away too (his ask,
+                // 2026-12-05), then named right here like a picture.
+                void onPhoneVideo?.(file)
+                  .then((video) => {
+                    if (video && video.words.length === 0) setNaming({ id: video.id, text: '', video: true })
+                  })
+                  .catch(() => undefined)
+              } else {
                 addOverlay({ kind: 'phone', name: file.name, type }, file)
                 // Kept in the campaign's pictures straight away, then named
                 // right here (his ask, 2026-11-28).

@@ -18,7 +18,7 @@ vi.mock('./store', () => ({
 }))
 vi.mock('./fingerprint', () => ({ fingerprint: vi.fn(async (file: Blob) => `fp-${await file.text()}`) }))
 
-import { addVideos, loadVideoBank, popCue, posterOf, removeVideo, updateVideo, videoFile } from './videoBank'
+import { addVideos, keepCampaignVideo, loadVideoBank, popCue, posterOf, removeVideo, updateVideo, videoFile, videosFor } from './videoBank'
 
 const clip = (name: string, body = name) => new File([body], name, { type: 'video/mp4' })
 const probe = vi.fn(async () => ({ seconds: 4.2, width: 1920, height: 1080, poster: new Blob(['still'], { type: 'image/jpeg' }) }))
@@ -67,5 +67,19 @@ describe('the video bank', () => {
     await removeVideo(added[0].id)
     expect(await loadVideoBank()).toEqual([])
     expect(files.size).toBe(0)
+  })
+})
+
+describe("a campaign's own videos", () => {
+  it('keeps a video put on in the edit screen in its campaign, once, and only that campaign uses it', async () => {
+    const kept = await keepCampaignVideo(clip('demo.mov', 'v'), 'camp-1', probe)
+    expect(kept).toMatchObject({ campaignId: 'camp-1', words: [] })
+    const again = await keepCampaignVideo(clip('demo copy.mov', 'v'), 'camp-1', probe)
+    expect(again?.id).toBe(kept?.id)
+    await addVideos([clip('shared.mp4', 's')], undefined, probe)
+    const bank = await loadVideoBank()
+    expect(bank).toHaveLength(2)
+    expect(videosFor(bank, 'camp-1').map((v) => v.name).sort()).toEqual(['demo', 'shared'])
+    expect(videosFor(bank, 'camp-2').map((v) => v.name)).toEqual(['shared'])
   })
 })

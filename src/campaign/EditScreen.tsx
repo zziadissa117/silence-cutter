@@ -59,7 +59,7 @@ export function EditScreen({
   /** The timeline: everything the cuts editor shows. */
   cuts: Pick<
     CutsProps,
-    'duration' | 'initial' | 'words' | 'checks' | 'peaks' | 'noiseNote' | 'overlays' | 'bank' | 'onPhonePicture' | 'onNamePicture' | 'defaults' | 'loadImage' | 'videoBank' | 'loadVideo' | 'loadSound' | 'headline' | 'zooms' | 'pops'
+    'duration' | 'initial' | 'words' | 'checks' | 'peaks' | 'noiseNote' | 'overlays' | 'bank' | 'onPhonePicture' | 'onNamePicture' | 'onPhoneVideo' | 'onNameVideo' | 'defaults' | 'loadImage' | 'videoBank' | 'loadVideo' | 'loadSound' | 'headline' | 'zooms' | 'pops'
   >
   /** The captions he checks, through the cut as it is now. */
   shown: CaptionWord[]
@@ -178,6 +178,8 @@ export function EditScreen({
       bank={cuts.bank}
       onPhonePicture={cuts.onPhonePicture}
       onNamePicture={cuts.onNamePicture}
+      onPhoneVideo={cuts.onPhoneVideo}
+      onNameVideo={cuts.onNameVideo}
       defaults={cuts.defaults}
       loadImage={cuts.loadImage}
       videoBank={cuts.videoBank}

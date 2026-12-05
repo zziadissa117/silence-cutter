@@ -147,7 +147,7 @@ import { forgetSend, keepVoiceOnly, queueSend, replaceNow, sending, startSending
 import { headlineFor, listen, make, makeCampaignVideo, makeGreenScreen, makeMontage, makeReaction, makeSongCopy, makeSplit,
   makeTwin, plainCut, type CampaignResult, type PopSettings } from './pipeline'
 import { makeCutout } from './cutout'
-import { popCue, posterOf, useVideoBank, videoFile, type BankVideo } from './videoBank'
+import { keepCampaignVideo, popCue, posterOf, updateVideo, useVideoBank, videoFile, videosFor, type BankVideo } from './videoBank'
 import { wordMoments } from './moments'
 import { DEFAULT_POP_POSITION, POP_SIZE } from './popVideo'
 import { PostingEditor } from './PostingEditor'
@@ -493,7 +493,7 @@ export function CampaignApp() {
     const skipped = new Set(job.day?.skipPops ?? [])
     return {
       // Put on its timeline as his own: none pop up by themselves.
-      videos: job.day?.picturesByHand ? [] : videoBankRef.current.filter((v) => !skipped.has(v.id)).map(popCue),
+      videos: job.day?.picturesByHand ? [] : videosFor(videoBankRef.current, job.campaignId).filter((v) => !skipped.has(v.id)).map(popCue),
       sizePct: job.day?.popSize ?? POP_SIZE.default,
       position: job.day?.popPosition ?? DEFAULT_POP_POSITION,
       // Pop-in off for this video (the edit screen's switch).
@@ -1413,11 +1413,16 @@ export function CampaignApp() {
   const videoBank = useVideoBank()
   const videoBankRef = useRef<BankVideo[]>(videoBank)
   videoBankRef.current = videoBank
-  /** The video bank for the edit screen's + Overlay, each with its still. */
+  /** The video bank for the edit screen's + Overlay, each with its still:
+   *  the campaign's own videos first, then the shared ones. */
   const videoBankChoices = useMemo(
-    () => videoBank.map((v) => ({ id: v.id, name: v.name, seconds: v.seconds, loadStill: () => posterOf(v) })),
+    () => videoBank.map((v) => ({ id: v.id, name: v.name, seconds: v.seconds, campaignId: v.campaignId, loadStill: () => posterOf(v) })),
     [videoBank],
   )
+  const editorVideos = (campaignId: string) => {
+    const mine = videoBankChoices.filter((v) => !v.campaignId || v.campaignId === campaignId)
+    return [...mine.filter((v) => v.campaignId), ...mine.filter((v) => !v.campaignId)]
+  }
   bankRef.current = bank
 
   const campaign = useMemo(() => campaigns?.find((c) => c.id === campaignId) ?? null, [campaigns, campaignId])
@@ -4895,7 +4900,7 @@ export function CampaignApp() {
     const campaign = campaignsRef.current.find((c) => c.id === job.campaignId)
     const angle = campaign?.angles.find((a) => a.id === job.angleId)
     if (!campaign || !angle) return []
-    return [...new Set([...campaign.brandWords, ...wordsToHear(videoLook(campaign, angle, bankRef.current, null, [], videoBankRef.current.map(popCue)))])]
+    return [...new Set([...campaign.brandWords, ...wordsToHear(videoLook(campaign, angle, bankRef.current, null, [], videosFor(videoBankRef.current, campaign.id).map(popCue)))])]
   }
 
   /** The bank videos this take says, for sizing and placing them on the
@@ -5124,6 +5129,13 @@ export function CampaignApp() {
     const id = await campaignPictureId(into, image)
     return bankRef.current.find((p) => p.id === id) ?? null
   }
+  /** A video from his phone put on in the edit screen: in its campaign's
+   *  bank at once (General's: the shared one), like a picture. */
+  const keepPhoneVideo = async (campaignId: string, video: File) => {
+    const campaign = campaignsRef.current.find((c) => c.id === campaignId)
+    return keepCampaignVideo(video, campaign && !campaign.general ? campaignId : undefined)
+  }
+  const nameVideo = (videoId: string, words: string[]) => void updateVideo(videoId, { words }).catch(() => {})
   /** Its name, given right there: it pops up when he says it. */
   const namePicture = (pictureId: string, words: string[]) => {
     const picture = bankRef.current.find((p) => p.id === pictureId)
@@ -5386,10 +5398,12 @@ export function CampaignApp() {
         bank={editorBank(cutsJob.campaignId)}
         onPhonePicture={(image) => keepPhonePicture(cutsJob.campaignId, image)}
         onNamePicture={namePicture}
+        onPhoneVideo={(video) => keepPhoneVideo(cutsJob.campaignId, video)}
+        onNameVideo={nameVideo}
         defaults={angleBankDefaults(cutsJob)}
         loadImage={(m) => autoImage(cutsJob, m) ?? (ownFile(m) ? loadOverlayFile(cutsJob.id, m.id, ownFile(m)!) : Promise.resolve(null))}
         loadSound={(m) => soundFileOf(cutsJob.id, m)}
-        videoBank={videoBankChoices}
+        videoBank={editorVideos(cutsJob.campaignId)}
         loadVideo={bankVideoFile}
         headline={headlineEditFor(cutsJob)}
         onDone={(keep, overlays, files) => {
@@ -5445,10 +5459,12 @@ export function CampaignApp() {
           bank: editorBank(reviewJob.campaignId),
           onPhonePicture: (image) => keepPhonePicture(reviewJob.campaignId, image),
           onNamePicture: namePicture,
+          onPhoneVideo: (video) => keepPhoneVideo(reviewJob.campaignId, video),
+          onNameVideo: nameVideo,
           defaults: angleBankDefaults(reviewJob),
           loadImage: (m) => autoImage(reviewJob, m) ?? (ownFile(m) ? loadOverlayFile(reviewJob.id, m.id, ownFile(m)!) : Promise.resolve(null)),
           loadSound: (m) => soundFileOf(reviewJob.id, m),
-          videoBank: videoBankChoices,
+          videoBank: editorVideos(reviewJob.campaignId),
           loadVideo: bankVideoFile,
           headline: headlineEditFor(reviewJob),
           // Pictures popping in, or shown as they are, for this one video.

@@ -25,6 +25,15 @@ export interface BankVideo extends BankFile {
   height: number
   /** A small still of it, kept like the clip. */
   poster?: { id: string; size: number }
+  /** A campaign's own video (put on in its edit screen, or added on its
+   *  page): shown on that campaign's page, pops up on its videos only. No
+   *  campaign: the bank every campaign uses. */
+  campaignId?: string
+}
+
+/** The bank videos a campaign's videos may use: its own, and the shared ones. */
+export function videosFor(bank: readonly BankVideo[], campaignId: string | undefined): BankVideo[] {
+  return bank.filter((v) => !v.campaignId || v.campaignId === campaignId)
 }
 
 const KEY = 'video:bank'
@@ -106,17 +115,21 @@ export async function addVideos(
   files: File[],
   onStep?: (message: string) => void,
   probe: (file: Blob, name: string) => Promise<Probed> = probeVideo,
-): Promise<{ added: BankVideo[]; skipped: string[]; failed: string[] }> {
+  campaignId?: string,
+): Promise<{ added: BankVideo[]; skipped: string[]; failed: string[]; already: BankVideo[] }> {
   const bank = await loadVideoBank()
   const added: BankVideo[] = []
   const skipped: string[] = []
   const failed: string[] = []
+  const already: BankVideo[] = []
   for (const [i, file] of files.entries()) {
     try {
       if (file.size > MAX_MB * 1e6) throw new Error(`${file.name}: over ${MAX_MB} MB - trim it in Photos first`)
       const fp = await fingerprint(file)
-      if ([...bank, ...added].some((v) => v.fp === fp)) {
+      const same = [...bank, ...added].find((v) => v.fp === fp)
+      if (same) {
         skipped.push(file.name)
+        already.push(same)
         continue
       }
       onStep?.(`Checking ${file.name}${files.length > 1 ? ` (${i + 1} of ${files.length})` : ''}…`)
@@ -140,13 +153,22 @@ export async function addVideos(
         width: probed.width,
         height: probed.height,
         ...(poster ? { poster } : {}),
+        ...(campaignId ? { campaignId } : {}),
       })
     } catch (error) {
       failed.push(error instanceof Error ? error.message : String(error))
     }
   }
   if (added.length > 0) await saveVideoBank([...(await loadVideoBank()), ...added])
-  return { added, skipped, failed }
+  return { added, skipped, failed, already }
+}
+
+/** A video from his phone put on in a campaign's edit screen: kept in that
+ *  campaign's bank at once (his ask, 2026-12-05), like its pictures. The
+ *  same recording again is the one kept before. Null when it can't be kept. */
+export async function keepCampaignVideo(file: File, campaignId: string | undefined, probe: (file: Blob, name: string) => Promise<Probed> = probeVideo): Promise<BankVideo | null> {
+  const { added, already } = await addVideos([file], undefined, probe, campaignId)
+  return added[0] ?? already[0] ?? null
 }
 
 export async function updateVideo(id: string, fields: Partial<Pick<BankVideo, 'name' | 'words'>>): Promise<void> {

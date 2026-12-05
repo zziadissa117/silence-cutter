@@ -9,7 +9,7 @@ import { FullPage } from './FullPage'
 import { CloseIcon } from './icons'
 import { formatTime } from './jobs'
 import { canShareFiles, share } from './jobs'
-import { approveTribe, forgetJob, hasRecording, heldVideos, loadHeldVideo, unapproveTribe, type PendingJob, type StoredJob } from './store'
+import { approveTribe, forgetJob, hasRecording, loadHeldVideo, tribeKept, unapproveTribe, type StoredJob } from './store'
 import { approvedOnServer, backUpAll, backupOn, bringBack, deleteFromServer, needsBackup, serverOnly } from './tribeBackup'
 
 interface TribeVideo {
@@ -20,6 +20,8 @@ interface TribeVideo {
   madeAt: number
   version: number
   approvedAt?: number
+  /** Being made again (Edit again): its last version is what shows. */
+  editing?: boolean
   recording: boolean
   /** On his server too (tribeBackup.ts). */
   backedUp: boolean
@@ -51,15 +53,16 @@ export function TribeView({ version, editing, onEditAgain }: { version: number; 
 
   useEffect(() => {
     let alive = true
-    void heldVideos().then(async (rows: PendingJob[]) => {
-      const mine = rows.filter((r) => r.tribe && r.held && r.madeAt !== undefined)
+    void tribeKept().then(async (rows) => {
+      const all = rows.filter((r) => r.held)
       const list = await Promise.all(
-        mine.map(async (r) => ({
+        all.map(async (r) => ({
           id: r.id,
           name: r.fileName,
           headline: r.held!.headline || r.headlineText || '',
           seconds: r.held!.duration,
-          madeAt: r.madeAt!,
+          madeAt: r.at,
+          ...(r.editing ? { editing: true } : {}),
           version: r.version ?? 1,
           ...(r.tribe?.approvedAt ? { approvedAt: r.tribe.approvedAt } : {}),
           recording: await hasRecording(r.id),
@@ -68,6 +71,8 @@ export function TribeView({ version, editing, onEditAgain }: { version: number; 
       )
       if (!alive) return
       setVideos(list.sort((a, b) => b.madeAt - a.madeAt))
+      // One being made again goes up once it is made.
+      const mine = all.filter((r) => !r.editing)
       // What hasn't gone up to his server yet goes now, in the background.
       if (backupOn() && mine.some(needsBackup) && !backingUp.current) {
         backingUp.current = true
@@ -128,6 +133,7 @@ export function TribeView({ version, editing, onEditAgain }: { version: number; 
         <span className="hint">
           Made {dayOf(v.madeAt)}
           {v.version > 1 ? ` · edit ${v.version}` : ''}
+          {v.editing ? ' · being edited - this is the last version' : ''}
           {v.approvedAt ? ` · approved ${dayOf(v.approvedAt)}` : ''}
           {backupOn() ? (v.backedUp ? ' · on your server ✓' : ' · going to your server…') : ''}
         </span>
@@ -137,8 +143,8 @@ export function TribeView({ version, editing, onEditAgain }: { version: number; 
           </button>
           {!v.approvedAt ? (
             <>
-              <button type="button" className="btn small" disabled={busy !== null || !v.recording} onClick={() => onEditAgain(v.id)}>
-                Edit again
+              <button type="button" className="btn small" disabled={busy !== null || !v.recording || v.editing} onClick={() => onEditAgain(v.id)}>
+                {v.editing ? 'Being edited' : 'Edit again'}
               </button>
               <button
                 type="button"

@@ -3,6 +3,19 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## A video put on in the edit screen kept in the campaign's bank; Trybe videos stay listed while edited again
+- His ask (2026-12-05): "whenever we put a video, it also saves under the campaign's bank at the same time."
+  A video from the phone put on in the edit screen (Overlay -> A photo or video from my phone) is now kept in
+  that campaign's video bank at once, like its pictures, and named right there ("Saved to this campaign's
+  videos. Name it and it pops up when you say it"); the same recording twice is kept once. General's go to
+  the shared Videos bank. Each campaign's page shows its Video bank (+ Add videos); a campaign's own videos
+  pop up on its videos only and come first in its edit screen's Overlay; More -> Bank -> Videos shows the
+  shared ones (`videoBank.keepCampaignVideo`, `videosFor`, `BankVideo.campaignId`, `CutsEditor`
+  `onPhoneVideo`/`onNameVideo`, `CampaignApp.keepPhoneVideo`/`editorVideos`, `CampaignsView.CampaignVideos`).
+- His report: in Trybe, after Edit again the video was gone from the Trybe tab, no preview. Edit again took
+  it off the list until the new version was made. Now it stays, its last version showing, marked "being
+  edited", its button "Being edited" (`store.tribeKept`, `TribeView`).
+
 ## Edit screen: Play rolled back to exactly how it was
 - His ask (2026-12-05, for a student): "Just roll back to how it was. That's it."
 - `CutsEditor` is again exactly as it was before 2026-12-05 (one player, as on 2026-12-04), the only thing
