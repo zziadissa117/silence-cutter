@@ -800,23 +800,32 @@ export function CaptionReview({
       {/* The phrases: in a sheet over the screen, see-through, opened and
           closed here or with the edit screen's Captions tool (his ask,
           2026-11-13). */}
-      <button type="button" className="caption-sheet-open" aria-expanded={sheetOpen} onClick={() => setSheet(!sheetOpen)}>
-        <span className="row-name">Captions</span>
-        <span className="hint">
-          {phrases.length} phrase{phrases.length === 1 ? '' : 's'}
-          {rechecked && rechecked.changed.size > 0 ? ` · Claude fixed ${rechecked.changed.size}` : ''}
-          {flagged.size > 0 ? ` · ${flagged.size} to check` : ''}
-        </span>
-        <span className="caption-sheet-open-act">{sheetOpen ? 'Close' : 'Open'}</span>
-      </button>
+      {/* Only an arrow, floating in a corner - no row of words over his
+          screen (his ask, 2026-12-05): up opens the phrases, the sheet's own
+          arrow puts them down. A dot says how many are worth a look. */}
+      {sheetOpen ? null : (
+        <button
+          type="button"
+          className="caption-sheet-open"
+          aria-expanded={false}
+          aria-label={`Show the ${phrases.length} phrase${phrases.length === 1 ? '' : 's'}${flagged.size > 0 ? `, ${flagged.size} to check` : ''}`}
+          onClick={() => setSheet(true)}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden>
+            <path d="M6 15l6-6 6 6" />
+          </svg>
+          {flagged.size > 0 ? <span className="caption-sheet-open-dot">{flagged.size}</span> : null}
+        </button>
+      )}
       <CaptionSheet
         open={sheetOpen}
         onClose={() => setSheet(false)}
         title={
           <>
-            <span className="row-name">Captions</span>
             <span className="hint">
               {current + 1} / {phrases.length}
+              {rechecked && rechecked.changed.size > 0 ? ` · Claude fixed ${rechecked.changed.size}` : ''}
+              {flagged.size > 0 ? ` · ${flagged.size} to check` : ''}
               {checking ? ' · Claude is checking…' : ''}
             </span>
           </>

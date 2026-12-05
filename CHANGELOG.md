@@ -3,6 +3,15 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Captions' phrases opened by an arrow alone, on every caption check
+- His ask (2026-12-05): no "Captions" row taking part of the screen - just an arrow to put the phrases up
+  or down, everywhere in the Cutter.
+- The row "Captions · N phrases · Open/Close" under the video is gone from every caption check (his talking
+  videos, batch drop-ins, Two of you takes, the edit screen - all go through `CaptionReview`): a round arrow
+  floats in the bottom corner (above the edit screen's toolbar), with a small orange number when phrases
+  are worth checking; the sheet's own arrow puts them down. The sheet's head no longer says "Captions",
+  only "3 / 12" and what Claude fixed or is worth checking (`CaptionReview`, `.caption-sheet-open`).
+
 ## Two of you: the takes' caption check works like the Cutter's
 - His report (2026-12-05): "When I open the left takes or the right takes captions, that page is not done."
   The phrases' sheet was hidden under the page (it sat in a full page above the sheet's layer), so only the

@@ -47,7 +47,9 @@ describe("the captions' sheet", () => {
     // Over the whole screen (on the page's body), not in the page's flow.
     expect(sheet()?.parentElement).toBe(document.body)
     expect([...sheet()!.querySelectorAll('textarea')].map((t) => t.value)).toEqual(['This app rocks.', 'Link in bio.'])
-    expect(host.querySelector('.caption-sheet-open')?.textContent).toContain('2 phrases')
+    // Open: only the sheet's own arrow; no row saying "Captions" over the screen.
+    expect(host.querySelector('.caption-sheet-open')).toBeNull()
+    expect(sheet()!.textContent).not.toContain('Captions')
     await act(async () => (sheet()!.querySelector('[aria-label="Close the captions"]') as HTMLButtonElement).click())
     expect(sheet()).toBeNull()
     // The approve and the look are the page's, the screen his.

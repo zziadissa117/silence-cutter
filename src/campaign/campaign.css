@@ -2126,11 +2126,15 @@ main.tabbed > .drop-check-screen, .drop-check-screen { position: fixed; inset: 0
 .caption-sheet .phrase { scroll-margin: 8px; border-bottom-color: color-mix(in srgb, var(--text) 10%, transparent); }
 .caption-sheet .phrase textarea { color: var(--text); background: color-mix(in srgb, var(--ink) 35%, transparent); }
 .caption-sheet .phrase.on textarea { background: color-mix(in srgb, var(--text) 13%, transparent); }
-/* Where the phrases were: one row to open or close the sheet. */
-.caption-sheet-open { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 8px 14px;
-  border-radius: 14px; cursor: pointer; background: color-mix(in srgb, var(--text) 7%, transparent); }
-.caption-sheet-open .hint { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.caption-sheet-open-act { flex: none; color: var(--accent); font-weight: 600; }
+/* The phrases' sheet opened by an arrow alone, floating in the corner: no
+   row over his screen (his ask, 2026-12-05). */
+.caption-sheet-open { all: unset; box-sizing: border-box; position: fixed; right: 16px; bottom: calc(env(safe-area-inset-bottom, 0px) + 16px); z-index: 79;
+  width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; cursor: pointer;
+  background: rgb(255 255 255 / 0.16); border: 1px solid rgb(255 255 255 / 0.22); color: #fff; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.caption-sheet-open svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.caption-sheet-open-dot { position: absolute; top: -3px; right: -3px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px;
+  background: #f5a524; color: #000; font-size: 11px; font-weight: 700; display: grid; place-items: center; }
 /* Over the dark edit screen: dark, whatever the phone's setting. */
 html.editor-dark .caption-sheet { --ink: #000000; --text: #ffffff; --dim: #aeaeb2; --muted: #8e8e93; --now: #ffffff; --surface: #1c1c1e; --accent: #fe2c55; color-scheme: dark; }
 
@@ -2646,3 +2650,6 @@ textarea.lines-input { resize: none; line-height: 1.35; overflow: hidden; }
 .post .field input[type='datetime-local'], .post .field input[type='date'], .post .field input[type='time'] { max-width: 100%; min-width: 0; box-sizing: border-box; }
 /* "Posts at" never runs off the right edge on the iPhone (his report, 2026-12-05). */
 .field input[type='datetime-local'], .field input[type='date'], .field input[type='time'] { max-width: 100%; min-width: 0; box-sizing: border-box; }
+/* In the edit screen: above its toolbar, never on a tool. */
+.cuts.tiktok:not(.quick) .caption-sheet-open { bottom: calc(env(safe-area-inset-bottom, 0px) + 112px); }
+.cuts.tiktok.typing .caption-sheet-open { display: none; }
