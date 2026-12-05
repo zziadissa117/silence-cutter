@@ -1309,6 +1309,7 @@ html.editor-dark, html.editor-dark body { background: #000; }
   display: grid; place-items: center; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); cursor: pointer;
 }
 .tl-seam:active { transform: scale(0.92); }
+.review-frame video.cuts-spare-player { pointer-events: none; }
 .tl-handle {
   position: absolute; top: -2px; bottom: -2px; width: 18px; display: grid; place-items: center;
   background: #fff; touch-action: none; cursor: ew-resize; z-index: 3;

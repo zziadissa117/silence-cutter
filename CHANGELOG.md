@@ -3,6 +3,19 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Edit screen: smooth Play again, with no word heard twice at the cuts
+- His report (2026-12-05): back on one player, "it's not as good as it once was" - it stops at each cut.
+  The two-player version was smoother but played the start of the cut word before moving on.
+- Why the word: the iPhone says where a video is only roughly and late, so the check that waited for a
+  clip's end saw it after the next (cut) word had started.
+- Now the two players take turns again (the one on screen plays a clip, the other waits at the next), and
+  each hand-over is timed ahead from the exact frame playing (`requestVideoFrameCallback`): the clip is
+  stopped 12 ms before its end, never after (`CutsEditor` `play`, `cross`, `watch`, `HAND_OVER_EARLY_MS`).
+  A phone without it uses the old check. Everything kept from before: the + on each cut, and falling back
+  to one player if the phone refuses the second.
+- Checked in Chrome for Testing, also with the iPhone's play rules copied in: clips ending at 2.0, 4.5,
+  7.5 s were stopped at 1.974-1.978, 4.484-4.485, 7.484-7.491 s. Not checked on a real iPhone.
+
 ## Edit screen: Play back to how it was; the + on each cut kept
 - His ask (2026-12-05): "just go back to how it used to be. Obviously, keep the little pluses." With two
   players he heard a word twice at the cuts ("it starts the clip with the same word").
