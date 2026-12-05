@@ -3,6 +3,11 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Edit screen: Play rolled back to exactly how it was
+- His ask (2026-12-05, for a student): "Just roll back to how it was. That's it."
+- `CutsEditor` is again exactly as it was before 2026-12-05 (one player, as on 2026-12-04), the only thing
+  added being the red + on each cut. The two-player hand-over is gone for good.
+
 ## Edit screen: smooth Play again, with no word heard twice at the cuts
 - His report (2026-12-05): back on one player, "it's not as good as it once was" - it stops at each cut.
   The two-player version was smoother but played the start of the cut word before moving on.
