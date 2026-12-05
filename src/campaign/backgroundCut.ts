@@ -58,3 +58,39 @@ export function backgroundGaps(
   }
   return cuts
 }
+
+/** A pause found by the sound this long or more is always cut, whatever
+ *  the words step does after (his report, 2026-12-05: a 2.7 s silence the
+ *  pause finder had found came back - a word timed into it kept its "end").
+ *  Its middle goes; this much is left at each side, room for a word's soft
+ *  start or end. */
+export const SURE_PAUSE_SEC = 0.8
+export const SURE_EDGE_SEC = 0.25
+
+/** The middles of the long pauses found by the sound, to cut again after
+ *  everything the words put back. */
+export function surePauses(silences: readonly Range[], duration: number): Range[] {
+  return silences
+    .filter((s) => s.end - s.start >= SURE_PAUSE_SEC)
+    .map((s) => ({
+      // At the very start or end of the video, no word is beside it there.
+      start: s.start <= 0.01 ? 0 : s.start + SURE_EDGE_SEC,
+      end: s.end >= duration - 0.01 ? duration : s.end - SURE_EDGE_SEC,
+    }))
+    .filter((r) => r.end - r.start > 0.05)
+}
+
+/** `range` with every one of `holes` taken out of it. */
+export function without(range: Range, holes: readonly Range[]): Range[] {
+  let parts: Range[] = [{ ...range }]
+  for (const h of holes) {
+    parts = parts.flatMap((p) => {
+      if (h.end <= p.start || h.start >= p.end) return [p]
+      const out: Range[] = []
+      if (h.start > p.start) out.push({ start: p.start, end: h.start })
+      if (h.end < p.end) out.push({ start: h.end, end: p.end })
+      return out
+    })
+  }
+  return parts.filter((p) => p.end - p.start > 0.05)
+}

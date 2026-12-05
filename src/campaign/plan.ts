@@ -41,7 +41,7 @@ import { LONG_SEC, TINY_SEC, cutNoise, cutOut, loneSounds, peakDbIn, peaksOf, pr
 import { partWindows } from './timedWords'
 import { findUms, heardOnlyFiller } from './umFind'
 import { withoutLoops } from './heardLoops'
-import { BACKGROUND_RUN_SEC, backgroundGaps } from './backgroundCut'
+import { BACKGROUND_RUN_SEC, backgroundGaps, surePauses, without } from './backgroundCut'
 import { chosenVoice, loadProfiles, percentile, withProfile, type Voices } from './voiceProfile'
 
 /** How long the letter model may go without a word before it is given up
@@ -500,6 +500,23 @@ export async function planCampaignCut(
     exactWords = spoken.filter((w) => !isFillerWord(w.text) && w.end > w.start).map((w) => ({ start: w.start, end: w.end + HEARD_LATE_SEC }))
   }
   if (exactWords.length > 0) keep = keepWordEnds(keep, exactWords.filter(soundedWords(levels)), mergeRanges([...fillerWords, ...stutters, ...ums]), duration)
+  // A long pause the sound says is a pause is never put back by the words
+  // (backgroundCut.surePauses; his report, 2026-12-05: "There should not be
+  // a single time where there's a silence"): its middle is cut again, only
+  // a little kept beside each word.
+  if (!options.keepWhole) {
+    // A word with real sound in it (soundedWords) inside one is his, said
+    // quietly: kept, with a little room either side.
+    const real = soundedWords(levels)
+    const said = [...words, ...(spoken ?? [])].filter((w) => !isFillerWord(w.text) && real(w)).map((w) => ({ start: w.start - 0.15, end: w.end + 0.1 }))
+    const back = surePauses(silences, duration)
+      .flatMap((p) => without(p, said))
+      .filter((p) => keep.some((k) => k.start < p.end && k.end > p.start))
+    if (back.length > 0) {
+      for (const p of back) keep = cutOut(keep, p)
+      report({ page: 'campaign', kind: 'check', phase: 'pause back', message: `${back.length} long pause(s) the words had put back cut again: ${back.map((p) => `${p.start.toFixed(1)}-${p.end.toFixed(1)} s`).join(', ')}` })
+    }
+  }
   return {
     keep,
     duration,

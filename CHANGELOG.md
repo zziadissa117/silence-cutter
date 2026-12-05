@@ -3,6 +3,25 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## The Cutter: a long pause the sound found is always cut (frozen cut - his ask)
+- His report (2026-12-05) with the recording (money-pilot.mov, a TikTok green screen then him; made on his
+  Cutter server): right after the switch to him, no captions and a 2.7 s silence (15.4-18.2 s, at -65 dB)
+  left in; after it, cut and captioned perfectly. "This should be a repeatable algorithm that works every
+  single time."
+- Found on his file: the pause finder (`findSilentRanges`, every preset) does find 15.42-18.18 s and the
+  cut without words removes it (keep 0-15.47, 18.13-41.13, run in Chrome for Testing). So a step after
+  the words are heard put it back - a word timed into the pause keeping its "end" (`keepWordEnds` joins two
+  parts when a word's end reaches the next) or brought back by its start (`protectWords`). The speech model
+  could not be run here (its download is blocked in this workspace), so which word is not known.
+- Change (in the frozen `plan.planCampaignCut`, asked for by him): last of all, every pause the sound found
+  that is 0.8 s or longer has its middle cut again - 0.25 s kept at each side for a word's soft start or end
+  (`backgroundCut.surePauses`); a word with real sound in it inside one (`soundedWords`) is kept, with 0.15 s
+  before and 0.1 s after (`without`). What could cut differently: only pauses of 0.8 s+ that the words had
+  put back; each now keeps at most 0.25 s at each side. A `check`/`pause back` report lists each one.
+- Captions missing on his first line: that line is heard in the same stretch as the green screen (no pause
+  between), and the speech model heard nothing in it; the `background` report lists such stretches. Not
+  changed yet.
+
 ## The Cutter: pauses under a sound that never stops are cut (frozen cut - his ask)
 - His report (2026-12-05), in his words: "There should not be a single time where there's a silence in the
   cutter." A video starting as a TikTok green screen (a video playing behind him, a woman talking) then him
