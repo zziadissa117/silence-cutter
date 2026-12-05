@@ -6,10 +6,9 @@
 import { useEffect, useState } from 'react'
 
 import type { BatchBank, BatchFormat } from './batch'
-import type { BatchVideo } from './batchRun'
 import { PHASE_LABEL, canShareFiles, formatTime, share, type Job } from './jobs'
 import { forgetJob, heldVideos, loadHeldVideo, type PendingJob } from './store'
-import { pairsToMake, twinVideos } from './twinMake'
+import { pairsToMake } from './twinMake'
 import { Still, Viewer } from './VariationsPanel'
 
 interface Made {
@@ -20,7 +19,6 @@ interface Made {
 }
 
 export function TwinMade({
-  bank,
   format,
   jobs,
   heldVersion,
@@ -30,18 +28,27 @@ export function TwinMade({
   lefts,
   rights,
   onCaptions,
+  takeLabel = () => '',
+  listening = 0,
 }: {
   /** Fix the captions of a made video's takes (its pair, by combo). */
   onCaptions: (combo: string) => void
+  /** A take's short name on the card, "L1" or "R2": which takes each video
+   *  is made of (his question, 2026-12-05: "Is there even a difference?"). */
+  takeLabel?: (id: string) => string
+  /** Takes still being listened to: the videos wait for their captions. */
+  listening?: number
   /** Left and right takes in the pairs: what one more take adds. */
   lefts: number
   rights: number
-  bank: BatchBank
+  bank?: BatchBank
   format: BatchFormat
   /** This campaign's batch jobs on this phone (the ones of this format are picked out). */
   jobs: Job[]
   heldVersion?: number
-  onMake: (videos: BatchVideo[]) => void
+  /** Makes these pairs (`from`: how many were made before, for the songs
+   *  and headlines in turn) - after his caption check. */
+  onMake: (pairs: { left: string; right: string }[], from: number) => void
   onRetry: (id: string) => void
   onRemove: (id: string) => void
 }) {
@@ -79,7 +86,7 @@ export function TwinMade({
   const make = () => {
     if (toMake.length === 0) return
     setSaid(null)
-    onMake(twinVideos(bank, format, toMake, { from: taken.size }))
+    onMake(toMake, taken.size)
   }
 
   const fileOf = async (m: Made, n: number): Promise<File | null> => {
@@ -117,10 +124,18 @@ export function TwinMade({
   }
 
   const pairs = format.pairs?.length ?? 0
+  const pairLabel = (combo: string) => {
+    const [l, r] = combo.slice(`twin:${format.id}:`.length).split('+')
+    const a = takeLabel(l)
+    const b = takeLabel(r)
+    return a && b ? `${a} + ${b}` : ''
+  }
   return (
     <div className="twin-made">
-      <button type="button" className="btn primary batch-make" disabled={toMake.length === 0} onClick={make}>
-        {toMake.length === 0
+      <button type="button" className="btn primary batch-make" disabled={toMake.length === 0 || listening > 0} onClick={make}>
+        {listening > 0 && toMake.length > 0
+          ? `Listening to your takes… ${listening} left`
+          : toMake.length === 0
           ? pairs > 0 && taken.size >= pairs
             ? 'Every video is made'
             : 'Make them now'
@@ -128,6 +143,11 @@ export function TwinMade({
             ? `Make the ${toMake.length} not made yet`
             : `Make ${toMake.length === 1 ? 'it' : `all ${toMake.length}`} now`}
       </button>
+      {lefts > 0 && rights > 0 ? (
+        <p className="hint">
+          Every left take with every right take: {lefts} left × {rights} right = {lefts * rights} video{lefts * rights === 1 ? '' : 's'}, each a different pair (L1 + R2 is left take 1 talking to right take 2). The captions of every take are checked first.
+        </p>
+      ) : null}
       <p className="hint">Made right away, first in line, and kept on your phone - here and in the Trybe tab, under this campaign - to watch and save. Never posted. Keep the app open while they&rsquo;re made.</p>
       {pairs > 0 && toMake.length === 0 && taken.size >= pairs ? (
         <p className="hint warn-text twin-more">
@@ -187,7 +207,7 @@ export function TwinMade({
               <li key={m.id}>
                 <button type="button" className="var-cell" onClick={() => setWatching(i)} aria-label={`Watch video ${i + 1}: ${m.name}`}>
                   <Still id={m.id} />
-                  <span className="var-num">{i + 1}</span>
+                  <span className="var-num">{pairLabel(m.combo) || i + 1}</span>
                   <span className="var-len">{formatTime(m.seconds)}</span>
                 </button>
               </li>

@@ -3,6 +3,17 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Two of you: which takes each video is made of; captions checked before making
+- His question (2026-12-05): "I'm dropping in four videos, two pairs of takes, and it makes four videos ...
+  is there even a difference?" Every left take goes with every right take (his ask of 2026-12-04): 2 left
+  x 2 right = 4, each a different pair. The card says so, and each made video shows its pair, e.g.
+  "L1 + R2" (`TwinMade` `takeLabel`).
+- His ask: "make sure that I can check the captions before I make the video". Make them now first opens
+  the caption check of every take in those videos he hasn't checked yet, one after another, and makes the
+  videos once he is through (closing it part way makes nothing); a take gone through counts as checked
+  and isn't asked again (`BatchView` `makeAfter`, `makePairs`, `markChecked`). While takes are still
+  being listened to, the button waits ("Listening to your takes... N left").
+
 ## Two of you: a line never plays into the start of the next one
 - His report (2026-12-05): after the right side says "I lost 10 lbs", a fraction of its next line plays,
   then the left cuts in, then the order goes on.

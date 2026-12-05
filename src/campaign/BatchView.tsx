@@ -90,7 +90,7 @@ import { filmingOf } from './filming'
 import { faceAndLook, pairsOf, readTake, withSides } from './twinDrop'
 import { parseTwinScript } from './twinScript'
 import { TwinMade } from './TwinMade'
-import { TwinCaptions } from './TwinCaptions'
+import { TwinCaptions, shownWords } from './TwinCaptions'
 import { twinVideos } from './twinMake'
 import { shortNumber } from './analytics'
 import {
@@ -530,7 +530,10 @@ export function BatchView({
   const [twinTexts, setTwinTexts] = useState<string | null>(null)
   /** Its takes being read as they are dropped in. */
   /** Two of you: the takes whose captions he is fixing (TwinCaptions.tsx). */
-  const [twinCaptions, setTwinCaptions] = useState<{ format: string; takes: string[] } | null>(null)
+  /** Takes whose captions are being checked; `makeAfter`: the pairs to make once
+   *  he is through (his ask, 2026-12-05: "make sure that I can check the
+   *  captions before I make the video"). */
+  const [twinCaptions, setTwinCaptions] = useState<{ format: string; takes: string[]; makeAfter?: { pairs: { left: string; right: string }[]; from: number } } | null>(null)
   // From the Trybe tab: once this campaign's bank is here, its format opened
   // on the video's takes.
   useEffect(() => {
@@ -1983,6 +1986,29 @@ export function BatchView({
     keep({ ...latest, reactions: latest.reactions.map((r) => (r.id === take.id ? { ...r, captions: words, checked: true } : r)) })
   }
 
+  /** Two of you pairs made now, first in line, from the takes as they are. */
+  const makePairs = (formatId: string, pairs: { left: string; right: string }[], from: number) => {
+    const latest = bankRef.current
+    const format = latest ? formatsOf(latest).find((x) => x.id === formatId) : undefined
+    if (!latest || !format || !campaign || pairs.length === 0) return
+    onMake(campaign, angle, twinVideos(latest, format, pairs, { from }))
+    onRush(campaign.id)
+  }
+  /** Takes he went through in the caption check: not asked again. */
+  const markChecked = (format: BatchFormat, ids: string[]) => {
+    const latest = bankRef.current
+    if (!latest) return
+    keep({
+      ...latest,
+      reactions: latest.reactions.map((r) => {
+        if (!ids.includes(r.id) || r.checked) return r
+        // As he saw them in the check: with the script's spelling.
+        const words = shownWords(r, format)
+        return words ? { ...r, captions: words, checked: true } : r
+      }),
+    })
+  }
+
   /** The videos already made with these takes made again, with their
    *  captions as he fixed them - by themselves, first in line. */
   const remakeWith = async (formatId: string, takeIds: string[]) => {
@@ -2089,10 +2115,23 @@ export function BatchView({
                 bank={bank}
                 format={f}
                 jobs={jobs.filter((j) => j.campaignId === campaign.id)}
-                onMake={(videos) => {
-                  onMake(campaign, angle, videos)
-                  onRush(campaign.id)
+                onMake={(pairs, from) => {
+                  // The captions of every take in them he hasn't checked, first.
+                  const ids = [...new Set(pairs.flatMap((p) => [p.left, p.right]))]
+                  const unchecked = ids.filter((id) => {
+                    const t = takes.find((x) => x.id === id)
+                    return t && !t.checked && keptWords(t)
+                  })
+                  if (unchecked.length > 0) setTwinCaptions({ format: f.id, takes: unchecked, makeAfter: { pairs, from } })
+                  else makePairs(f.id, pairs, from)
                 }}
+                takeLabel={(id) => {
+                  const t = takes.find((x) => x.id === id)
+                  if (!t || (t.role !== 'left' && t.role !== 'right')) return ''
+                  const list = takes.filter((x) => x.role === t.role)
+                  return `${t.role === 'left' ? 'L' : 'R'}${list.indexOf(t) + 1}`
+                }}
+                listening={twinHearing?.format === f.id ? twinHearing.left : 0}
                 onRetry={onRetry}
                 onRemove={onRemove}
                 lefts={pairedLefts}
@@ -2191,9 +2230,16 @@ export function BatchView({
               takes={twinCaptions.takes.map((id) => takes.find((t) => t.id === id)).filter((t): t is BankFile => Boolean(t) && Boolean(keptWords(t!)))}
               format={f}
               onSave={saveTakeCaptions}
-              onClose={(saved) => {
+              onClose={(saved, finished) => {
+                const after = finished ? twinCaptions.makeAfter : undefined
                 setTwinCaptions(null)
                 void remakeWith(f.id, saved)
+                // Checked: the takes he went through count as checked even
+                // when kept as they were, and the videos are made now.
+                if (after) {
+                  markChecked(f, twinCaptions.takes)
+                  makePairs(f.id, after.pairs, after.from)
+                }
               }}
             />
           ) : null}

@@ -39,8 +39,8 @@ export function TwinCaptions({
   format: BatchFormat
   /** One take's captions as he left them. */
   onSave: (take: BankFile, words: CaptionWord[]) => void
-  /** All done (or closed): the takes he saved. */
-  onClose: (saved: string[]) => void
+  /** All done (`finished`), or closed part way: the takes he saved. */
+  onClose: (saved: string[], finished: boolean) => void
 }) {
   const [at, setAt] = useState(0)
   const [saved, setSaved] = useState<string[]>([])
@@ -69,7 +69,7 @@ export function TwinCaptions({
   const words = shownWords(take, format)
   const next = (done: string[]) => {
     if (at + 1 < takes.length) setAt(at + 1)
-    else onClose(done)
+    else onClose(done, true)
   }
   if (!words) {
     // Not heard yet (it is, in the background, from the card): nothing to fix.
@@ -98,7 +98,7 @@ export function TwinCaptions({
       }}
       skipLabel={at + 1 < takes.length ? 'Keep it as it is · next take' : 'Keep it as it is'}
       onSkip={() => next(saved)}
-      onClose={() => onClose(saved)}
+      onClose={() => onClose(saved, false)}
     />
     </FullPage>
   )
