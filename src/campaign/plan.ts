@@ -41,6 +41,7 @@ import { LONG_SEC, TINY_SEC, cutNoise, cutOut, loneSounds, peakDbIn, peaksOf, pr
 import { partWindows } from './timedWords'
 import { findUms, heardOnlyFiller } from './umFind'
 import { withoutLoops } from './heardLoops'
+import { BACKGROUND_RUN_SEC, backgroundGaps } from './backgroundCut'
 import { chosenVoice, loadProfiles, percentile, withProfile, type Voices } from './voiceProfile'
 
 /** How long the letter model may go without a word before it is given up
@@ -386,6 +387,28 @@ export async function planCampaignCut(
     throw new SilenceCutError(
       "No talking could be heard in this video - it is silent or very quiet, so cutting the pauses would leave nothing. A clip with no talking goes in Batch; if you do talk in it, record closer to the phone.",
     )
+  }
+
+  // Pauses under a sound that never stops - a video playing behind him (a
+  // TikTok green screen): none is quiet enough to be found above, so a long
+  // stretch kept with no pause in it is cut by the gaps between his words
+  // (backgroundCut.ts; his report, 2026-12-05). A normal take, where a pause
+  // is found every few seconds, is cut exactly as before.
+  const heardHere = (spoken ?? words).filter((w) => !options.cleanSpeech || !isFillerWord(w.text))
+  const underSound = backgroundGaps(keep, heardHere, settings)
+  // Long stretches with sound the whole time and no word heard: no captions
+  // there, and nothing known to cut by - written down to be looked into.
+  const unheard = keep.filter((k) => k.end - k.start >= BACKGROUND_RUN_SEC && !heardHere.some((w) => w.end > k.start && w.start < k.end))
+  if (underSound.length > 0 || unheard.length > 0) {
+    for (const gap of underSound) keep = cutOut(keep, gap)
+    report({
+      page: 'campaign',
+      kind: 'check',
+      phase: 'background',
+      message: `${underSound.length} pause(s) under a sound that never stops cut by his words (${underSound.reduce((n, g) => n + g.end - g.start, 0).toFixed(1)} s)${
+        unheard.length > 0 ? `; ${unheard.length} long stretch(es) with sound and no word heard: ${unheard.map((k) => `${k.start.toFixed(1)}-${k.end.toFixed(1)} s`).join(', ')}` : ''
+      }`,
+    })
   }
 
   // Sounds with no speech in them (noiseCuts.ts): a heard word is never cut,

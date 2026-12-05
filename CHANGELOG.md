@@ -3,6 +3,21 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## The Cutter: pauses under a sound that never stops are cut (frozen cut - his ask)
+- His report (2026-12-05), in his words: "There should not be a single time where there's a silence in the
+  cutter." A video starting as a TikTok green screen (a video playing behind him, a woman talking) then him
+  to the camera: the first part was not cut at all and had no captions; the rest was cut perfectly.
+- Why: pauses are found by how quiet the sound gets (`findSilentRanges`); under a video or music playing the
+  whole time it never gets quiet, so nothing there was a pause.
+- Change (in the frozen `plan.planCampaignCut`, asked for by him): after the usual cut, a kept stretch of
+  6 s or more with no pause found in it is cut by his words instead - each gap between heard words of 0.5 s
+  or more (and the preset's shortest pause) goes, 0.15 s kept beside each word (`backgroundCut.ts`). What
+  could cut differently: only stretches of 6 s+ with no pause found - in a normal take a pause is found every
+  few seconds, so those cut exactly as before; a long unbroken stretch of talk (no pause at all for 6 s) has
+  its 0.5 s+ gaps between words cut too. A long stretch where no word was heard is left as it is.
+- A `check`/`background` report says what was cut that way, and lists long stretches with sound and no
+  word heard (that is where captions go missing) - to see next time why that part had none.
+
 ## Two of you: captions can be fixed
 - His ask (2026-12-04): "we can't even change the captions at all".
 - A take's captions are fixed once and are right in every video that take is in. Two ways in: each take on

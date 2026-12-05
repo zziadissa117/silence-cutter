@@ -103,6 +103,7 @@ it back.)
 ## Where things are
 
 - Render: `src/campaign/{pipeline,plan,render,reactionRender,montageRender,joinRender}.ts`
+- Pauses under a sound that never stops (a TikTok green screen video behind him): a 6 s+ kept stretch with no pause found is cut by the gaps between his words (`backgroundCut.ts`, in `plan.planCampaignCut` - his ask 2026-12-05)
 - His voice measured once per person and mic (Settings -> Your voice): `VoiceSetup.tsx`, `voiceProfile.ts` (`withProfile` in `plan.planCampaignCut`); "um"s found by their sound, heard again, cut and listed (captions `UmFlags`, CutCheck kind `um`): `umFind.ts`
 - Audio: `voice.ts`, `music.ts`, `sounds.ts`; captions `captions.ts`; headline `overlay.ts`, `look.ts`; effects `effects.ts`
 - English or French, told from each video by itself (`media/speechLanguage.ts`, `transcribe.detectLanguage`, the multilingual `whisper-tiny` in `transcribe.worker.ts`; `plan.language`, `plan.frenchWords`); French skips the English letter aligner; Claude's captions, caption check, headline and motion graphics write in the language he speaks
