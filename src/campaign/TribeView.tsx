@@ -20,6 +20,8 @@ interface TribeVideo {
   madeAt: number
   version: number
   approvedAt?: number
+  /** Its campaign's name ('' for Trybe's own). */
+  campaign: string
   /** Being made again (Edit again): its last version is what shows. */
   editing?: boolean
   recording: boolean
@@ -29,7 +31,19 @@ interface TribeVideo {
 
 const dayOf = (ms: number) => new Date(ms).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
 
-export function TribeView({ version, editing, onEditAgain }: { version: number; editing: number; onEditAgain: (id: string) => void }) {
+export function TribeView({
+  version,
+  editing,
+  onEditAgain,
+  campaignName = () => '',
+}: {
+  version: number
+  editing: number
+  onEditAgain: (id: string) => void
+  /** The campaign a video was made for: Two of you videos come in from
+   *  every campaign's Batch tab (his ask, 2026-12-05), listed under its name. */
+  campaignName?: (campaignId: string) => string
+}) {
   const [videos, setVideos] = useState<TribeVideo[] | null>(null)
   const [readAgain, setReadAgain] = useState(0)
   const [watching, setWatching] = useState<TribeVideo | null>(null)
@@ -62,6 +76,7 @@ export function TribeView({ version, editing, onEditAgain }: { version: number; 
           headline: r.held!.headline || r.headlineText || '',
           seconds: r.held!.duration,
           madeAt: r.at,
+          campaign: campaignName(r.campaignId),
           ...(r.editing ? { editing: true } : {}),
           version: r.version ?? 1,
           ...(r.tribe?.approvedAt ? { approvedAt: r.tribe.approvedAt } : {}),
@@ -255,7 +270,16 @@ export function TribeView({ version, editing, onEditAgain }: { version: number; 
           <div className="group-title">
             Waiting on Trybe <span className="bank-count">{waiting.length}</span>
           </div>
-          <ul className="tribe-list">{waiting.map(row)}</ul>
+          {[...new Set(waiting.map((v) => v.campaign))].map((name) => (
+            <div key={name || '-'}>
+              {name ? (
+                <div className="list-title">
+                  {name} <span className="bank-count">{waiting.filter((v) => v.campaign === name).length}</span>
+                </div>
+              ) : null}
+              <ul className="tribe-list">{waiting.filter((v) => v.campaign === name).map(row)}</ul>
+            </div>
+          ))}
         </div>
       )}
       {approved.length > 0 ? (

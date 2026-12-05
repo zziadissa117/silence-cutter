@@ -3,6 +3,16 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Two of you: screen recordings stay screen recordings; made videos go to the Trybe tab
+- His report (2026-12-05): a screen recording dropped in Screen recordings sometimes turned up in the left
+  or right takes. Pairing the takes again gave every clip of the format a side, screen recordings too. Now
+  they are never given one, and one an older version put in the takes goes back to Screen recordings by
+  itself (`twinDrop.withSides`).
+- His ask: every Two of you video made goes to the Trybe tab, under its campaign's name (still in the
+  format card's grid too). Never posted; Save and Approved there as for any Trybe video (`CampaignApp`
+  `holdTribeVideo` for `twin:` kept jobs, `TribeView` `campaignName`). The Trybe tab shows when Trybe is on
+  in Settings.
+
 ## A video put on in the edit screen kept in the campaign's bank; Trybe videos stay listed while edited again
 - His ask (2026-12-05): "whenever we put a video, it also saves under the campaign's bank at the same time."
   A video from the phone put on in the edit screen (Overlay -> A photo or video from my phone) is now kept in

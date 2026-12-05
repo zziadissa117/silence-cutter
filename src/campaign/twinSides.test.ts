@@ -12,4 +12,12 @@ describe('two of you: every take gets a side', () => {
     expect(out.find((t) => t.id === 'c')?.sideGuessed).toBeUndefined()
     expect(out.find((t) => t.id === 'b')?.sideGuessed).toBe(true)
   })
+
+  it('never gives a screen recording a side, and puts back one an older version did', () => {
+    const screen: BankFile = { id: 's', name: 's', type: 'video/mp4', size: 1, role: 'screen' }
+    const lost: BankFile = { id: 'l', name: 'l', type: 'video/mp4', size: 1, role: 'right', sideGuessed: true }
+    const out = withSides([take('a', 1, 'left'), screen, lost, take('b', 2)])
+    expect(out.map((t) => t.role)).toEqual(['left', 'screen', 'screen', 'right'])
+    expect(out.find((t) => t.id === 'l')?.sideGuessed).toBeUndefined()
+  })
 })

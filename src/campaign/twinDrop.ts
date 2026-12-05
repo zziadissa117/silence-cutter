@@ -86,7 +86,13 @@ export async function readTake(file: Blob): Promise<Partial<BankFile>> {
 /** A side for every take: his face's where it was seen (or his own pick);
  *  else from the order they were filmed - he films a script on the left,
  *  then on the right - the other side from the take before it. */
-export function withSides(takes: readonly BankFile[]): BankFile[] {
+export function withSides(clips: readonly BankFile[]): BankFile[] {
+  // A screen recording is never a take (his report, 2026-12-05: one dropped
+  // in Screen recordings turned up in the left or right takes). One that was
+  // given a side before goes back: it was added with no filming time and no
+  // pictures read, which every take has (readTake).
+  const fixed = clips.map((c) => (lostScreen(c) ? { ...c, role: 'screen' as const, sideGuessed: undefined } : c))
+  const takes = fixed.filter((c) => c.role !== 'screen')
   const sorted = [...takes].sort((a, b) => (a.filmedAt ?? 0) - (b.filmedAt ?? 0))
   const out = new Map<string, BankFile>()
   let before: TwinSide | null = null
@@ -100,7 +106,12 @@ export function withSides(takes: readonly BankFile[]): BankFile[] {
     out.set(t.id, { ...t, role: side, sideGuessed: true })
     before = side
   }
-  return takes.map((t) => out.get(t.id) ?? t)
+  return fixed.map((t) => out.get(t.id) ?? t)
+}
+
+/** A screen recording an older version put in the takes. */
+function lostScreen(c: BankFile): boolean {
+  return (c.role === 'left' || c.role === 'right') && c.sideGuessed === true && c.filmedAt === undefined && c.look === undefined
 }
 
 /** A format's takes paired again, from its clips as they are now. */

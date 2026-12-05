@@ -128,7 +128,7 @@ export function TwinMade({
             ? `Make the ${toMake.length} not made yet`
             : `Make ${toMake.length === 1 ? 'it' : `all ${toMake.length}`} now`}
       </button>
-      <p className="hint">Made right away, first in line, and kept here on your phone to watch and save. Never posted. Keep the app open while they&rsquo;re made.</p>
+      <p className="hint">Made right away, first in line, and kept on your phone - here and in the Trybe tab, under this campaign - to watch and save. Never posted. Keep the app open while they&rsquo;re made.</p>
       {pairs > 0 && toMake.length === 0 && taken.size >= pairs ? (
         <p className="hint warn-text twin-more">
           All {pairs} are made. To make more, film this script again in the same spot: one more left take makes {rights} new video{rights === 1 ? '' : 's'}, one more right take {lefts}. Or film a new script and give it its own Two of you format.

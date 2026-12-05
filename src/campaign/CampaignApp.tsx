@@ -2676,6 +2676,13 @@ export function CampaignApp() {
           setJobs((js) => js.filter((j) => j.id !== next.id))
           return
         }
+        // Two of you: made, never posted - in the Trybe tab under its
+        // campaign's name (his ask, 2026-12-05), and in its card's grid.
+        if (next.batch?.kept?.combo.startsWith('twin:')) {
+          await holdTribeVideo(next, result, plan ?? result.plan ?? null)
+          setJobs((js) => js.filter((j) => j.id !== next.id))
+          return
+        }
         // A variation (More -> Variations): kept on the phone for his grid,
         // never sent anywhere.
         if (next.batch?.variation || next.batch?.kept) {
@@ -5690,6 +5697,10 @@ export function CampaignApp() {
         version={heldVersion}
         editing={jobs.filter((j) => j.status !== 'done' && campaigns?.find((c) => c.id === j.campaignId)?.tribe).length}
         onEditAgain={(id) => void editTribe(id)}
+        campaignName={(id) => {
+          const c = campaigns?.find((x) => x.id === id)
+          return c && !c.tribe ? c.name : ''
+        }}
       />
     ) : tab === 'variations' ? (
       <>
