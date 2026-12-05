@@ -6,17 +6,18 @@
 
 import { BufferTarget, CanvasSource, Mp4OutputFormat, Output, QUALITY_HIGH } from 'mediabunny'
 
-import { splitScript, timeLines, type PrompterLine } from './lines'
+import { parseTwinScript } from '../campaign/twinScript'
+import { sideLines, splitScript, timeLines, type PrompterLine, type Side } from './lines'
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const scriptBox = $<HTMLTextAreaElement>('script')
 const speed = $<HTMLInputElement>('speed')
 const speedSaid = $<HTMLSpanElement>('speedSaid')
-const prepare = $<HTMLButtonElement>('prepare')
 const widget = $<HTMLButtonElement>('widget')
 const said = $<HTMLParagraphElement>('said')
 const video = $<HTMLVideoElement>('video')
 const list = $<HTMLOListElement>('lines')
+const sides = $<HTMLDivElement>('sides')
 
 const SAMPLE =
   "Stop paying for prop firms that never pay you out. I tested twelve of them this year, and only one actually paid me on time. It's called Gold Funding, and the drawdown is twelve percent. Use code WELCOME50 for half off your first challenge. Link in bio."
@@ -39,22 +40,53 @@ const kept = (key: string) => {
   }
 }
 
+type Reading = Side | 'both'
+const asked = new URLSearchParams(location.search).get('side')
 scriptBox.value = kept('script') ?? SAMPLE
 speed.value = kept('speed') ?? '155'
 let shape: 'wide' | 'tall' = kept('shape') === 'tall' ? 'tall' : 'wide'
-const showSpeed = () => (speedSaid.textContent = `· ${speed.value} words a minute`)
-showSpeed()
-speed.addEventListener('input', showSpeed)
-const shapeButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-shape]')]
-const showShape = () => shapeButtons.forEach((b) => b.classList.toggle('on', b.dataset.shape === shape))
-showShape()
-shapeButtons.forEach((b) =>
-  b.addEventListener('click', () => {
-    shape = b.dataset.shape === 'tall' ? 'tall' : 'wide'
-    keep('shape', shape)
-    showShape()
-  }),
-)
+/** Which side of a LEFT:/RIGHT: script he is filming. */
+let reading: Reading = asked === 'left' || asked === 'right' ? asked : kept('side') === 'right' ? 'right' : kept('side') === 'both' ? 'both' : 'left'
+
+const pick = <T extends string>(name: string, now: () => T, set: (value: T) => void) => {
+  const buttons = [...document.querySelectorAll<HTMLButtonElement>(`[data-${name}]`)]
+  const show = () => buttons.forEach((b) => b.classList.toggle('on', b.dataset[name] === now()))
+  show()
+  buttons.forEach((b) =>
+    b.addEventListener('click', () => {
+      set(b.dataset[name] as T)
+      keep(name, now())
+      show()
+      void make()
+    }),
+  )
+}
+pick<'wide' | 'tall'>('shape', () => shape, (v) => (shape = v))
+pick<Reading>('side', () => reading, (v) => (reading = v))
+
+/** The speed the video was made at; the slider then only plays it faster or
+ *  slower, so a change of speed never waits for it to be made again. */
+let madeAt = Number(speed.value)
+let seconds = 0
+const rate = () => Number(speed.value) / madeAt
+const showSpeed = () => {
+  speedSaid.textContent = `· ${speed.value} words a minute`
+  // A video is only played between half and twice its speed: past that it is made again.
+  if (seconds > 0 && (rate() < 0.5 || rate() > 2)) return void make()
+  video.defaultPlaybackRate = video.playbackRate = rate()
+  if (seconds > 0 && !widget.disabled) said.textContent = ready()
+}
+const ready = () => `Ready - ${timed.length} lines, ${Math.round(seconds / rate())} s.`
+speed.addEventListener('input', () => {
+  keep('speed', speed.value)
+  showSpeed()
+})
+// Made again by itself when the script changes: never a button for it.
+let typing = 0
+scriptBox.addEventListener('input', () => {
+  clearTimeout(typing)
+  typing = window.setTimeout(() => void make(), 900)
+})
 
 const ease = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x * x * (3 - 2 * x))
 
@@ -78,7 +110,7 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, width: number): strin
 export function draw(ctx: CanvasRenderingContext2D, lines: PrompterLine[], t: number, w: number, h: number) {
   ctx.fillStyle = '#000'
   ctx.fillRect(0, 0, w, h)
-  const big = Math.round(Math.min(w, h * 1.5) * 0.085)
+  const big = Math.round(Math.min(w, h * 1.5) * 0.1)
   const gap = big * 2.1
   if (t < LEAD) {
     ctx.fillStyle = '#fff'
@@ -105,7 +137,11 @@ export function draw(ctx: CanvasRenderingContext2D, lines: PrompterLine[], t: nu
     const near = Math.max(0, 1 - Math.abs(k - pos))
     const size = Math.round(big * (0.72 + 0.28 * near))
     ctx.font = `${near > 0.5 ? 800 : 600} ${size}px -apple-system, system-ui, sans-serif`
-    ctx.fillStyle = k < pos - 0.5 ? 'rgba(255,255,255,0.28)' : `rgba(255,255,255,${0.38 + 0.62 * near})`
+    ctx.fillStyle = lines[k].wait
+      ? `rgba(139,124,255,${0.5 + 0.5 * near})`
+      : k < pos - 0.5
+        ? 'rgba(255,255,255,0.28)'
+        : `rgba(255,255,255,${0.38 + 0.62 * near})`
     const rows = wrap(ctx, lines[k].text, w * 0.9)
     rows.forEach((row, r) => ctx.fillText(row, w / 2, y + (r - (rows.length - 1) / 2) * size * 1.1))
   }
@@ -117,18 +153,37 @@ export function draw(ctx: CanvasRenderingContext2D, lines: PrompterLine[], t: nu
 
 let timed: PrompterLine[] = []
 let url: string | null = null
+/** Counts each making: a newer one stops the one before. */
+let making = 0
 
-prepare.addEventListener('click', () => void make())
+/** The lines he reads: one side of a LEFT:/RIGHT: script, or all of it. */
+function linesOf(script: string): string[] {
+  const turns = parseTwinScript(script)
+  sides.hidden = !turns
+  if (!turns) return splitScript(script)
+  return (reading === 'both' ? null : sideLines(turns, reading)) ?? turns.flatMap((t) => splitScript(t.text))
+}
 
 async function make() {
+  const mine = ++making
+  clearTimeout(typing)
   const script = scriptBox.value.trim()
-  if (!script) return
-  keep('script', script)
-  keep('speed', speed.value)
-  timed = timeLines(splitScript(script), Number(speed.value))
-  list.replaceChildren(...timed.map((l) => Object.assign(document.createElement('li'), { textContent: l.text })))
-  prepare.disabled = true
   widget.disabled = true
+  seconds = 0
+  keep('script', script)
+  const lines = script ? linesOf(script) : []
+  madeAt = Number(speed.value)
+  timed = timeLines(lines, madeAt)
+  list.replaceChildren(...timed.map((l) => Object.assign(document.createElement('li'), { textContent: l.text })))
+  if (timed.length === 0) {
+    said.textContent = 'Paste your script above.'
+    return
+  }
+  if (typeof VideoEncoder === 'undefined') {
+    said.textContent = "This browser can't make the widget. Open this page in Safari on your iPhone."
+    return
+  }
+  said.textContent = 'Getting ready…'
   const [w, h] = shape === 'wide' ? [960, 540] : [540, 720]
   const canvas = document.createElement('canvas')
   canvas.width = w
@@ -142,11 +197,13 @@ async function make() {
     const end = LEAD + timed[timed.length - 1].end + 2
     const frames = Math.ceil(end * FPS)
     for (let n = 0; n < frames; n++) {
+      if (mine !== making) return void output.cancel().catch(() => {})
       draw(ctx, timed, n / FPS, w, h)
       await source.add(n / FPS, 1 / FPS)
-      if (n % 30 === 0) said.textContent = `Preparing… ${Math.round((n / frames) * 100)}%`
+      if (n % 30 === 0) said.textContent = `Getting ready… ${Math.round((n / frames) * 100)}%`
     }
     await output.finalize()
+    if (mine !== making) return
     const buffer = (output.target as BufferTarget).buffer!
     if (url) URL.revokeObjectURL(url)
     url = URL.createObjectURL(new Blob([buffer], { type: 'video/mp4' }))
@@ -156,18 +213,22 @@ async function make() {
     video.addEventListener(
       'loadedmetadata',
       () => {
-        said.textContent = `Ready - ${timed.length} lines, ${Math.round(end)} s. Tap Start widget.`
+        if (mine !== making) return
+        seconds = end
+        video.defaultPlaybackRate = video.playbackRate = rate()
+        said.textContent = ready()
         widget.disabled = false
       },
       { once: true },
     )
     video.load()
   } catch (error) {
-    said.textContent = `It couldn't be made: ${error instanceof Error ? error.message : String(error)}`
-  } finally {
-    prepare.disabled = false
+    if (mine === making) said.textContent = `It couldn't be made: ${error instanceof Error ? error.message : String(error)}`
   }
 }
+
+showSpeed()
+void make()
 
 /** Back or forward one line from where the video is. */
 function jump(by: number) {
@@ -205,6 +266,7 @@ function startWidget() {
   }
   try {
     video.currentTime = 0
+    video.playbackRate = rate()
     if (v.webkitSupportsPresentationMode?.('picture-in-picture') && v.webkitSetPresentationMode) {
       // iPhone Safari: its own way, which never waits.
       v.webkitSetPresentationMode('picture-in-picture')

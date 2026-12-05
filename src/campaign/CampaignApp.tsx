@@ -10,6 +10,7 @@
 // Its own page, its own queue, its own storage. The plain cutter is not
 // touched by any of this; see ModeNav.tsx for why the two are separate pages.
 
+import { openPrompter } from './prompterLink'
 import { LinesInput } from './LinesInput'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
@@ -5737,6 +5738,13 @@ export function CampaignApp() {
         onPostingChanged={() => setPosting(postingHere())}
         openCaptions={twinFix}
         onOpenedCaptions={() => setTwinFix(null)}
+        onPrompter={(script, side) =>
+          void workToLose()
+            .catch(() => null)
+            .then((warning) => {
+              if (!warning || window.confirm(warning)) openPrompter(script, side)
+            })
+        }
       />
     ) : tab === 'settings' ? (
       <SettingsView

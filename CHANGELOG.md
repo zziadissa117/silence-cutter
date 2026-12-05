@@ -3,6 +3,24 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Teleprompter: no Prepare button, speed changed on the spot, one side of a Two of you script
+- Review while he was away (2026-12-05), to make the teleprompter test usable for filming.
+- **No Prepare button.** The widget is made by itself when the page opens and whenever the script, the side
+  or the shape changes; the only button is Start widget (it stays at the bottom of the screen).
+- **Speed without waiting.** Moving Speed plays the same widget faster or slower at once (90-240 words a
+  minute) - come back from the Camera app, move it, Start widget again. It is only made again when the
+  speed is more than twice or less than half what it was made at.
+- **Two of you scripts.** A LEFT:/RIGHT: script shows Left's lines / Right's lines / Both: one side's lines
+  only, with "· · ·" where the other side talks, so each take is read straight through. Directions in
+  brackets are never shown. Under a Two of you format's script, **Teleprompter: left** and
+  **Teleprompter: right** open it on that script and side - nothing to paste.
+- The line being read is a little bigger.
+- Underneath: `src/prompter/lines.ts` `sideLines` (reads the script with `twinScript.parseTwinScript`),
+  `main.ts` (`make` stops an older making; `video.playbackRate` for the speed), `prompterLink.ts`
+  (`openPrompter`: the script kept where the page reads it), `BatchView` `onPrompter` (the app asks first
+  when a video is being made). Checked in Chromium at phone width (page, frames drawn); the widget over
+  the Camera app and the speed inside it could not be tried here - iPhone only.
+
 ## Edit screen: a video put on muted or with its sound; a campaign's videos beside its pictures
 - His ask (2026-12-05): "make it so I can choose to either have these videos muted or unmuted ... muted by
   default". A video put on (from the phone or a bank) has a Muted / Sound on tool in the toolbar when

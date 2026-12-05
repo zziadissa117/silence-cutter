@@ -23,6 +23,8 @@
       .seg { display: flex; gap: 6px; }
       .seg button { flex: 1; height: 42px; font-size: 15px; }
       .seg button.on { background: #6d5cf6; }
+      [hidden] { display: none !important; }
+      .go { position: sticky; bottom: calc(12px + env(safe-area-inset-bottom)); }
       #said { min-height: 1.4em; }
       ol { margin: 0; padding-left: 22px; color: #d4d4d8; line-height: 1.5; }
     </style>
@@ -31,24 +33,27 @@
     <main>
       <a href="/campaign.html" style="color:#8b7cff;text-decoration:none;font-weight:600">‹ Back to the Cutter</a>
       <h1>Teleprompter</h1>
-      <p>Test: paste a script, tap Prepare, then Start widget. Then swipe home and open the Camera app - the script keeps scrolling in a small window over it.</p>
       <label>
         Your script
         <textarea id="script"></textarea>
       </label>
+      <div id="sides" class="seg" role="radiogroup" aria-label="Which side you are filming" hidden>
+        <button type="button" data-side="left">Left's lines</button>
+        <button type="button" data-side="right">Right's lines</button>
+        <button type="button" data-side="both">Both</button>
+      </div>
       <label>
-        Speed <span id="speedSaid"></span>
-        <div class="row"><span>Slower</span><input id="speed" type="range" min="100" max="230" step="5" /><span>Faster</span></div>
+        <span>Speed <span id="speedSaid"></span></span>
+        <div class="row"><span>Slower</span><input id="speed" type="range" min="90" max="240" step="5" /><span>Faster</span></div>
       </label>
       <div class="seg" role="radiogroup" aria-label="Widget shape">
         <button type="button" data-shape="wide">Wide</button>
         <button type="button" data-shape="tall">Tall</button>
       </div>
-      <button id="prepare" type="button" class="go">Prepare</button>
-      <p id="said"></p>
       <video id="video" muted playsinline controls autopictureinpicture preload="auto"></video>
+      <p id="said"></p>
       <button id="widget" type="button" class="go" disabled>Start widget</button>
-      <p><b>On the widget:</b> pause / play stops and starts the script. If the ⏪ ⏩ buttons show, they go back or forward one line. Drag it anywhere, pinch it bigger or smaller.</p>
+      <p>Then open the Camera app: the script floats over it. Pause and play on the widget; ⏪ ⏩ go back or on one line. Too fast or slow? Come back, move Speed, start again.</p>
       <ol id="lines"></ol>
     </main>
     <script type="module" src="/src/prompter/main.ts"></script>

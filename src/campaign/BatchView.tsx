@@ -88,6 +88,7 @@ import { describeClip } from './clipCheck'
 import { report as reportProblem } from '../report'
 import { filmingOf } from './filming'
 import { faceAndLook, pairsOf, readTake, withSides } from './twinDrop'
+import { openPrompter } from './prompterLink'
 import { parseTwinScript } from './twinScript'
 import { TwinMade } from './TwinMade'
 import { TwinCaptions, shownWords } from './TwinCaptions'
@@ -308,7 +309,11 @@ export function BatchView({
   onPostingChanged = () => {},
   openCaptions = null,
   onOpenedCaptions = () => {},
+  onPrompter = openPrompter,
 }: {
+  /** A Two of you script read on the teleprompter page, one side's lines:
+   *  the app asks before leaving work that would be lost. */
+  onPrompter?: (script: string, side: 'left' | 'right') => void
   /** A Two of you video's captions to fix, asked for from the Trybe tab:
    *  its campaign, format and takes opened here (his ask, 2026-12-05). */
   openCaptions?: { campaignId: string; combo: string } | null
@@ -2171,10 +2176,16 @@ export function BatchView({
           ) : null}
           {script.trim() ? (
             lines ? (
-              <p className="hint">
-                {lines.length} lines · {lines[0].side === 'left' ? 'the left' : 'the right'} talks first
-                {screenLines > 0 ? ` · screen recording for ${screenLines} line${screenLines === 1 ? '' : 's'}` : ''}
-              </p>
+              <>
+                <p className="hint">
+                  {lines.length} lines · {lines[0].side === 'left' ? 'the left' : 'the right'} talks first
+                  {screenLines > 0 ? ` · screen recording for ${screenLines} line${screenLines === 1 ? '' : 's'}` : ''}
+                </p>
+                <div className="seg full" role="group" aria-label="Read it on the teleprompter">
+                  <button type="button" onClick={() => onPrompter(script, 'left')}>Teleprompter: left</button>
+                  <button type="button" onClick={() => onPrompter(script, 'right')}>Teleprompter: right</button>
+                </div>
+              </>
             ) : (
               <p className="hint warn-text">No LEFT: and RIGHT: lines in it - start each line with who says it.</p>
             )
