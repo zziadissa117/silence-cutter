@@ -832,6 +832,8 @@ export function CutsEditor({
    *  at the cut they swap - no jump for the phone to find while it plays. */
   const video = useRef<HTMLVideoElement | null>(null)
   const players = useRef<(HTMLVideoElement | null)[]>([null, null])
+  /** The two take turns, unless the phone refused the second. */
+  const twoPlayers = useRef(true)
   const shownPlayer = useRef(0)
   const top = useRef<HTMLDivElement>(null)
   const phonePicker = useRef<HTMLInputElement>(null)
@@ -1626,8 +1628,21 @@ export function CutsEditor({
     playingRef.current = true
     setPlaying(true)
     void v.play().catch(() => stop())
+    // The iPhone lets a player play with its sound only once a tap has
+    // started it: this tap starts the hidden one too, and stops it at once,
+    // so it may take over at the cuts later (his report, 2026-12-05: with
+    // the second player refused, playing stopped at every cut).
+    const other = players.current[1 - shownPlayer.current]
+    if (other && twoPlayers.current) {
+      other.muted = muteOwn
+      void other.play()?.catch(() => {})
+      other.pause()
+      other.muted = true
+    }
     /** Where the hidden player waits: the start of the clip after `t`'s. */
     let parked: number | null = null
+    /** Just handed over: its play may take a moment to start - not a stop. */
+    let handedAt = 0
     const park = (t: number) => {
       const spare = players.current[1 - shownPlayer.current]
       const k = keepRef.current
@@ -1635,6 +1650,7 @@ export function CutsEditor({
       const next = i >= 0 ? k[i + 1] : k.find((r) => r.start > t)
       parked = null
       if (!spare || !next) return
+      if (!twoPlayers.current) return
       spare.pause()
       spare.muted = true
       spare.currentTime = next.start
@@ -1663,9 +1679,19 @@ export function CutsEditor({
           spare.muted = muteOwn
           spare.preservesPitch = true
           spare.playbackRate = part >= 0 ? speedOf(k[part]) : 1
-          void spare.play().catch(() => {})
-          showPlayer(1 - shownPlayer.current)
+          const from = shownPlayer.current
+          showPlayer(1 - from)
           cur.pause()
+          handedAt = performance.now()
+          void spare.play().catch(() => {
+            // Refused after all: back to the one player, jumping each cut -
+            // slower at a cut, but it never stops.
+            twoPlayers.current = false
+            if (!playingRef.current) return
+            showPlayer(from)
+            cur.currentTime = next
+            void cur.play().catch(() => stop())
+          })
           park(next)
         } else {
           // Not ready (a cut just changed): the old way, a jump - once.
@@ -1682,7 +1708,7 @@ export function CutsEditor({
       if (playing.playbackRate !== rate) playing.playbackRate = rate
       scrollTo(at)
       followTime(at)
-      if (!atCut && (playing.paused || playing.ended)) {
+      if (!atCut && (playing.paused || playing.ended) && performance.now() - handedAt > 800) {
         stop()
         return
       }

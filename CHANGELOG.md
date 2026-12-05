@@ -3,6 +3,18 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Edit screen: Play no longer stops at every cut on the iPhone
+- His report (2026-12-05): since the two players, playing stopped after every cut ("it stops every 3
+  seconds") - worse than before.
+- Why: the iPhone lets a video play with its sound only if a tap started it. The second player was started
+  by the page at the cut, not by his tap, so it was refused - and a player that didn't move was taken as
+  the end of playing. Chrome (where it was checked) allows it, so it didn't show there.
+- Now his Play tap starts the hidden player too and stops it at once, so it may take over later; just
+  after a hand-over a player still starting is not taken for a stop; and if the phone refuses the second
+  player anyway, it goes back to the one player jumping each cut - slower at a cut, never stopping
+  (`CutsEditor` `play`, `twoPlayers`). Checked in Chrome for Testing with its own autoplay rules on;
+  not on an iPhone.
+
 ## Posts: the caption beside the video
 - His ask (2026-12-05): the caption in the room beside the video, between the buttons, not under it all.
   A waiting post is now the video on the left and, beside it, Approve, Post now, Schedule, Save video, the
