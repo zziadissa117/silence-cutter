@@ -12,4 +12,5 @@ describe('dayAndTime (his ask, 2026-11-24)', () => {
     expect(dayAndTime(at(28), now)).toMatch(/^November 28th · /)
     expect(dayAndTime(at(21 + 10), now)).toMatch(/^December 1st · /)
   })
+  it('a day gone by: no time that reads as today', () => expect(dayAndTime(at(23, 19, 55), now)).toBe('Goes when approved'))
 })

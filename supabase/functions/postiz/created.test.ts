@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { CREATED_WITHIN_MS, createdAround, isCreatedAround, sentDate } from './created'
+import { CREATED_WITHIN_MS, RELEASE_GAP_MS, createdAround, isCreatedAround, releaseTime, sentDate } from './created'
 
 const MINUTE = 60_000
 /** The run that was stopped marked the post as going in at this moment... */
@@ -45,5 +45,23 @@ describe('isCreatedAround', () => {
     expect(isCreatedAround(new Date(at - CREATED_WITHIN_MS - 1000).toISOString(), at)).toBe(false)
     expect(isCreatedAround(undefined, at)).toBe(false)
     expect(isCreatedAround('garbage', at)).toBe(false)
+  })
+})
+
+describe('held videos let go once an account is free again (review, 2026-12-05)', () => {
+  const soon = Date.parse('2026-12-05T10:03:00.000Z')
+  it('the first goes at its time; each next one of the account a while after the last', () => {
+    expect(releaseTime(soon, [undefined])).toBe(soon)
+    const second = releaseTime(soon, [soon])
+    expect(second).toBe(soon + RELEASE_GAP_MS)
+    // Two accounts: after the later of the two.
+    expect(releaseTime(soon, [soon, second, undefined])).toBe(second + RELEASE_GAP_MS)
+    // One whose own time is further ahead keeps it.
+    expect(releaseTime(soon + 3 * 60 * MINUTE, [soon])).toBe(soon + 3 * 60 * MINUTE)
+  })
+  it('never close enough for one to be taken for another in Postiz', () => {
+    const second = releaseTime(soon, [soon])
+    expect(isCreatedAround(new Date(soon).toISOString(), second)).toBe(false)
+    expect(RELEASE_GAP_MS).toBeGreaterThan(CREATED_WITHIN_MS)
   })
 })

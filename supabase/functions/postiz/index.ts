@@ -144,7 +144,7 @@ import {
 import { attachMove, summarise, type AttachMove } from './attach.ts'
 import { mergeAccounts } from './accountsMerge.ts'
 import { rangeStream } from './rangeStream.ts'
-import { createdAround, isCreatedAround, sentDate } from './created.ts'
+import { createdAround, isCreatedAround, releaseTime, sentDate } from './created.ts'
 import { cleanMode, pickRecaption, recaptionMode } from './recaption.ts'
 import { batchLeftNote, batchRoom, cleanLimits, firstDayWithRoom, heldNote, releasable, split, usedOn, type Limits, type PostAccount } from './limits.ts'
 import { PENDING_STATUSES, channelReport, endPlan, isPending, splitStop, type EndPost, type Integration, type PendingPost } from './channels.ts'
@@ -1773,14 +1773,27 @@ async function saveTimezone(profile: Profile, body: Record<string, unknown>): Pr
  *  has room, or in a few minutes when that has passed. Nothing held is ever
  *  dropped; the others the video already went to are not touched. */
 async function releaseHeld(now: number): Promise<void> {
-  const { data } = await db
-    .from('cutter_posts')
-    .select('*')
-    .in('status', ['scheduled', 'posted'])
-    .gt('created_at', new Date(now - 14 * 24 * 60 * MINUTE).toISOString())
-    .order('updated_at', { ascending: false })
-    .limit(300)
-  const rows = ((data ?? []) as Post[]).filter((p) => p.accounts.some((a) => a.held) && p.media && p.caption?.trim())
+  // Every held video of the last two weeks, a page at a time: with only the
+  // 300 last touched read, one held for more than a day or two was never
+  // looked at again and stayed "Held back" for good.
+  type HeldRow = Pick<Post, 'id' | 'profile_id' | 'accounts' | 'media' | 'caption'>
+  const rows: HeldRow[] = []
+  for (let page = 0; page < 5; page++) {
+    const { data } = await db
+      .from('cutter_posts')
+      .select('id, profile_id, accounts, media, caption')
+      .in('status', ['scheduled', 'posted'])
+      .gt('created_at', new Date(now - 14 * 24 * 60 * MINUTE).toISOString())
+      .order('created_at', { ascending: true })
+      .order('id', { ascending: true })
+      .range(page * 1000, page * 1000 + 999)
+    const got = (data ?? []) as HeldRow[]
+    rows.push(...got.filter((p) => p.accounts.some((a) => a.held) && p.media && p.caption?.trim()))
+    if (got.length < 1000) break
+  }
+  // When each account's last video let go in this run goes out: the next
+  // one follows RELEASE_GAP_MS later, never in the same minute.
+  const lastFor = new Map<string, number>()
   const profiles = new Map<string, Profile>()
   for (const row of rows) {
     try {
@@ -1794,6 +1807,8 @@ async function releaseHeld(now: number): Promise<void> {
       if (free.length === 0) continue
       const owned = await claim(row.id)
       if (!owned) continue
+      // Whether Postiz took any of it in this run.
+      let sent = false
       try {
         const tz = profile.timezone
         const keys = await keysFor(profile.id)
@@ -1818,11 +1833,21 @@ async function releaseHeld(now: number): Promise<void> {
         const ids = [...(owned.postiz_ids ?? [])]
         const gone = new Set<string>()
         let latest = owned.post_at ? new Date(owned.post_at).getTime() : 0
+        // A run that stopped after creating the post in Postiz left its mark
+        // (creating_at: the time that post was sent with): only then is it
+        // looked for there. Looked for every time, around a time every held
+        // video of the account shared, each one "found" the one let go just
+        // before it and was never posted (review, 2026-12-05).
+        const marked = owned.creating_at ? Date.parse(owned.creating_at) : NaN
+        // Today's go a while after the account's last one let go in this run;
+        // a run picking up after a stopped one keeps that one's time.
+        const today = Number.isNaN(marked) ? releaseTime(soon, free.map((a) => lastFor.get(a.id))) : Math.max(marked, now + MINUTE)
+        if (Number.isNaN(marked)) await update(owned.id, { creating_at: new Date(today).toISOString() })
         for (const [day, accounts] of byDay) {
           // Another day: the same time of day.
-          const at = day === baseDay ? new Date(soon) : zoned(day, timeOfDay, tz)
+          const at = day === baseDay ? new Date(today) : zoned(day, timeOfDay, tz)
           const date = at.toISOString()
-          const found = await findCreated(keys.postiz, { ...owned, accounts }, at.getTime())
+          const found = Number.isNaN(marked) ? null : await findCreated(keys.postiz, { ...owned, accounts }, day === baseDay ? marked : at.getTime())
           const made =
             found ??
             (await postiz<{ postId: string; integration: string }[]>(
@@ -1846,7 +1871,11 @@ async function releaseHeld(now: number): Promise<void> {
               needOf(owned),
             ))
           ids.push(...(Array.isArray(made) ? made : []))
-          for (const a of accounts) gone.add(a.id)
+          sent = true
+          for (const a of accounts) {
+            gone.add(a.id)
+            lastFor.set(a.id, Math.max(lastFor.get(a.id) ?? 0, at.getTime()))
+          }
           latest = Math.max(latest, at.getTime())
         }
         const accountsNow: PostAccount[] = owned.accounts.map((a): PostAccount => {
@@ -1863,7 +1892,13 @@ async function releaseHeld(now: number): Promise<void> {
           error: heldNote(accountsNow.filter((a) => a.held)),
           checks: 0,
           checked_at: null,
+          creating_at: null,
         })
+      } catch (error) {
+        // Postiz not asked at all (its hour is used up): nothing is there, no
+        // mark to keep. Anything else: the mark stays, and the next run looks.
+        if (error instanceof PostizWait && !sent) await update(owned.id, { creating_at: owned.creating_at ?? null }).catch(() => {})
+        throw error
       } finally {
         await release(row.id)
       }
@@ -2340,7 +2375,9 @@ async function start(profile: Profile, body: Record<string, unknown>): Promise<R
   // RestORTrain, Pumpfun in November). A byte-for-byte equal size within
   // SAME_VIDEO_DAYS is that same video: it is kept, turned down, and says why.
   // A video made again (carry) is a new version and goes.
-  const twin = post || carry ? null : await sameVideo(profile.id, campaign.id, size)
+  // One he added again on purpose (New post's "Add anyway", its key ending
+  // ~again-<n>) is his say: it was turned down here all the same.
+  const twin = post || carry || /~again-\d+/.test(key) ? null : await sameVideo(profile.id, campaign.id, size)
   if (!post) {
     const { data, error } = await db
       .from('cutter_posts')
@@ -2629,7 +2666,10 @@ async function prepare(start: Post): Promise<Post> {
   // A batch video arriving after he has approved 3 of its batch goes too.
   const trusted = Boolean(post.batch) && post.rules.approval === 'me' && hasCaption && (await batchHasHisYes(post))
   const ready = ((post.rules.approval === 'direct' || post.by_hand) && hasCaption) || trusted
-  post = await update(post.id, {
+  // Only while it is still being written: one he stopped or rejected while
+  // its caption was being written (or its video put in Postiz) stays as he
+  // left it - it used to come back approved and go out.
+  const kept = await updateIf(post.id, 'writing', {
     accounts,
     status: ready ? 'approved' : 'waiting',
     // "Claude didn't write this one" stays until he writes it.
@@ -2637,6 +2677,8 @@ async function prepare(start: Post): Promise<Post> {
     attempts: 0,
     retry_at: null,
   })
+  if (!kept) return reload(post.id)
+  post = kept
   if (post.status === 'waiting') {
     if (post.batch) await notifyBatch(post.profile_id, post.batch.id)
     else if (isWarmupKey(post.client_key) && post.post_at) await notify(post.profile_id, { ...warmupReady(post.campaign_name, post.post_at, profile.timezone || 'UTC'), tag: `warmup-${post.id}` })
@@ -3211,9 +3253,16 @@ async function schedule(start: Post): Promise<Post> {
     const made: { postId: string; integration: string; at?: string }[] = [...(post.postiz_ids ?? [])]
     const has = (group: (typeof groups)[number]) => group.accounts.every((a) => made.some((ref) => ref.integration === a.id))
     if (post.creating_at) {
-      for (const group of groups.filter((g) => !has(g))) {
-        const refs = await findCreated(keys.postiz, { ...post, accounts: group.accounts }, createdAround(group, post.creating_at))
-        if (refs) made.push(...refs.map((ref) => (group.at ? { ...ref, at: group.at } : ref)))
+      try {
+        for (const group of groups.filter((g) => !has(g))) {
+          const refs = await findCreated(keys.postiz, { ...post, accounts: group.accounts }, createdAround(group, post.creating_at))
+          if (refs) made.push(...refs.map((ref) => (group.at ? { ...ref, at: group.at } : ref)))
+        }
+      } catch (error) {
+        // Postiz couldn't be looked in: the mark stays for the next run
+        // (failed), or that run would post without looking - twice.
+        if (error && typeof error === 'object') (error as { keepMark?: boolean }).keepMark = true
+        throw error
       }
     }
     if (groups.every(has)) return withNote(made)
@@ -3367,7 +3416,10 @@ async function failed(post: Post, error: unknown): Promise<void> {
     const wait = busy ? Math.max(5 * MINUTE, free - Date.now()) : [2, 5, 10, 20, 30][Math.min(attempts - 1, 4)] * MINUTE
     // creating_at cleared: while it is set, Take back says the post is going
     // to Postiz this moment, and it could stay set through a whole outage.
-    await update(post.id, { error: `${problem.message} Trying again by itself.`, attempts, retry_at: new Date(Date.now() + wait).toISOString(), creating_at: null })
+    // (Kept when it was the look for what a stopped run left in Postiz that
+    // failed: cleared, the next run would post it again without looking.)
+    const mark = (error as { keepMark?: boolean } | null)?.keepMark ? {} : { creating_at: null }
+    await update(post.id, { error: `${problem.message} Trying again by itself.`, attempts, retry_at: new Date(Date.now() + wait).toISOString(), ...mark })
     return
   }
   if (problem.later && post.status === 'approved' && attempts < LATER_GIVE_UP) {
@@ -3387,11 +3439,12 @@ async function failed(post: Post, error: unknown): Promise<void> {
   }
   if (post.status === 'approved') {
     // Back to him, with the reason, so he can fix it and approve again.
-    await update(post.id, { status: 'waiting', error: problem.message, attempts, retry_at: null, creating_at: null })
+    // (Not one he stopped meanwhile: that stays stopped.)
+    if (!(await updateIf(post.id, 'approved', { status: 'waiting', error: problem.message, attempts, retry_at: null, creating_at: null }))) return
     await notifyWaiting(post.profile_id)
     return
   }
-  await update(post.id, { status: 'failed', error: problem.message, attempts, retry_at: null, slot: null, post_at: null, spread: null })
+  if (!(await updateIf(post.id, post.status, { status: 'failed', error: problem.message, attempts, retry_at: null, slot: null, post_at: null, spread: null }))) return
   await notify(post.profile_id, {
     title: `${post.campaign_name}: a post failed`,
     body: `${problem.message} Tap to post it yourself, or let the Cutter try again.`,

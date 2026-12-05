@@ -25,7 +25,7 @@ import { NewPost } from './NewPost'
 import { SavePicker } from './SavePicker'
 import { StopPicker } from './StopPicker'
 import { jobOfPostKey, EDIT_WINDOW_MS } from './store'
-import { dateInput, scheduledAt } from './schedulePick'
+import { dateInput, scheduledAt, timeGone } from './schedulePick'
 import { MusicAfter, useCanChangeMusic } from './MusicAfter'
 import { JUST_POSTED_MS, byDay, campaignsIn, goingAgain, localDay, missedAccounts, missedPost, postsOrder, rememberShown, shownCampaign } from './postsList'
 import { PlatformIcons } from './PlatformIcons'
@@ -122,17 +122,35 @@ function useCopy(key: string, remote: string | null = null): Copy {
   return { file, load, loading, failed }
 }
 
+/** Whether `el` is on screen or within a screen of it. A phone that can't
+ *  tell says yes. */
+function useNearScreen(el: Element | null): boolean {
+  const [near, setNear] = useState(typeof IntersectionObserver === 'undefined')
+  useEffect(() => {
+    if (!el || typeof IntersectionObserver === 'undefined') return
+    const watch = new IntersectionObserver((seen) => setNear(seen[seen.length - 1].isIntersecting), { rootMargin: '100% 0px' })
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [el])
+  return near
+}
+
 function SaveVideo({ post, primary = false, auto = false }: { post: ServerPost; primary?: boolean; auto?: boolean }) {
   const { file: copy, load, loading } = useCopy(post.key, post.videoUrl)
+  // Only for the cards on screen or about to be: with 20 videos to approve,
+  // every one fetched and held in memory at once can empty the page on an
+  // iPhone (review, 2026-12-05). One scrolled away lets go of its copy.
+  const [el, setEl] = useState<Element | null>(null)
+  const near = useNearScreen(el)
   // Fetched as the card shows (a waiting post), so Save is one tap - the
   // share sheet only opens straight from a tap (his ask, 2026-12-05: "Why
   // do we have to get the video before?").
   useEffect(() => {
-    if (auto) load?.()
-  }, [auto, load])
+    if (auto && near) load?.()
+  }, [auto, near, load])
   // In memory for the share sheet (shareFile.ts): Save opened an empty
   // preview on his iPhone when it was read from storage.
-  const sharable = useSharable(copy, videoName(post))
+  const sharable = useSharable(near ? copy : null, videoName(post))
   const [shareFailed, setShareFailed] = useState(false)
   const [url, setUrl] = useState<string | null>(null)
   useEffect(() => {
@@ -144,14 +162,14 @@ function SaveVideo({ post, primary = false, auto = false }: { post: ServerPost; 
   const className = `btn small${primary ? ' primary' : ''}`
   if (load) {
     return (
-      <button type="button" className={className} disabled={loading} onClick={load}>
+      <button ref={setEl} type="button" className={className} disabled={loading} onClick={load}>
         {loading ? 'Getting it…' : 'Get video'}
       </button>
     )
   }
   if (copy && hasShareSheet()) {
     return (
-      <button type="button" className={className} disabled={!sharable} onClick={() => sharable && void shareVideo(sharable).then((ok) => setShareFailed(!ok))}>
+      <button ref={setEl} type="button" className={className} disabled={!sharable} onClick={() => sharable && void shareVideo(sharable).then((ok) => setShareFailed(!ok))}>
         {!sharable ? 'Getting it…' : shareFailed ? 'Save video · try again' : 'Save video'}
       </button>
     )
@@ -159,7 +177,7 @@ function SaveVideo({ post, primary = false, auto = false }: { post: ServerPost; 
   const href = url ?? post.videoUrl
   if (!href) return null
   return (
-    <a className={className} href={href} download={videoName(post)} target={url ? undefined : '_blank'} rel="noreferrer">
+    <a ref={setEl} className={className} href={href} download={videoName(post)} target={url ? undefined : '_blank'} rel="noreferrer">
       {url ? 'Save video' : 'Open video'}
     </a>
   )
@@ -265,7 +283,8 @@ function WaitingPost({
     if (typed !== null && typed === (post.caption ?? '')) setTyped(null)
   }, [post.caption, typed])
   const [scheduling, setScheduling] = useState(false)
-  const [day, setDay] = useState(() => dateInput(post.postAt ? new Date(post.postAt) : new Date()))
+  // The post's own day, or today when that day has gone by.
+  const [day, setDay] = useState(() => dateInput(post.postAt && Date.parse(post.postAt) > Date.now() ? new Date(post.postAt) : new Date()))
   const [time, setTime] = useState('')
   const brand = post.approval === 'brand'
   const paste = post.captionBy === 'paste'
@@ -355,10 +374,14 @@ function WaitingPost({
             <span className="label">Time</span>
             <input type="time" value={time} onChange={(e) => setTime(e.target.value)} />
           </label>
-          <button type="button" className="btn small primary" disabled={busy || !scheduledAt(day, time, () => 0)} onClick={schedule}>
+          <button type="button" className="btn small primary" disabled={busy || !scheduledAt(day, time, () => 0) || timeGone(day, time)} onClick={schedule}>
             Schedule it
           </button>
-          {time ? null : <span className="hint">No time: it goes out in the morning, a time picked for you.</span>}
+          {timeGone(day, time) ? (
+            <span className="hint warn-text">That time has gone.</span>
+          ) : time ? null : (
+            <span className="hint">No time: one is picked for you, in the morning when it can be.</span>
+          )}
         </div>
       ) : null}
       {problem ? <p className="hint warn-text">{problem}</p> : null}
@@ -547,7 +570,19 @@ function MissedChoice({ post, busy, onAct }: { post: ServerPost; busy: boolean; 
   if (chose === 'self' || mine) {
     return (
       <div className="missed-choice">
-        <p className="hint">Save the video, copy the caption, and post it on {missedAccounts(post).map(accountLabel).join(', ')}. The Cutter won't post it again.</p>
+        <p className="hint">
+          Save the video, copy the caption, and post it on {missedAccounts(post).map(accountLabel).join(', ')}.{mine ? " The Cutter won't post it again." : ''}
+        </p>
+        {/* Only said once the server has it: a tap that didn't get through
+            leaves the Cutter's own try on, and it would go out twice. */}
+        {mine || busy ? null : (
+          <p className="hint warn-text">
+            The Cutter didn't get that - it may still post it.{' '}
+            <button type="button" className="btn small" onClick={() => onAct('self')}>
+              Tell it again
+            </button>
+          </p>
+        )}
         <div className="post-actions">
           <SaveVideo post={post} primary />
           {post.caption ? <CopyCaption text={post.caption} /> : null}
@@ -663,7 +698,9 @@ export function dayAndTime(iso: string | null, now = new Date()): string {
   const time = at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
   const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
   const days = Math.round((day(at) - day(now)) / 86_400_000)
-  if (days <= 0) return time
+  // Its day has gone by: yesterday's 7:55 PM would read as tonight's.
+  if (days < 0) return 'Goes when approved'
+  if (days === 0) return time
   if (days === 1) return `Tomorrow · ${time}`
   const n = at.getDate()
   const th = n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'

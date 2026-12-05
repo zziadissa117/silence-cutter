@@ -3,6 +3,39 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Posting server: held videos all go out once an account is free; a stopped video stays stopped
+- Review while he was away (2026-12-05). **Needs deploying: run ./deploy-server.sh**
+- **Un-pausing an account lost most of its held videos.** Each held video was first looked for in Postiz
+  around the time it would go out - the same time for all of them - so the second, third... each "found" the
+  first one's post, was marked as gone out, and never was. Now a video is only looked for when a run was cut
+  off while sending it (its mark, `creating_at`), and an account's held videos go out 15 minutes apart, never
+  in the same minute (`releaseHeld`, `created.releaseTime`).
+- **Videos held for more than a day or two were never let go.** Only the 300 posts last touched were read;
+  now every held one of the last two weeks is (read in pages).
+- **A video stopped or rejected while its caption was being written came back and went out.** It now stays
+  as he left it (`prepare` saves only while still "writing"; `failed` leaves a stopped one alone).
+- **A rare double post.** When the look for "did the cut-off run already post this?" itself failed (Postiz's
+  hour used up, no answer), the mark was wiped and the next try posted without looking. The mark now stays
+  until the look has an answer (`schedule`, `failed` `keepMark`).
+- **New post -> Add anyway works.** The server turned the video down as "already sent" although he had asked
+  for it again (`start`: a key ending `~again-` skips the same-video check).
+- Only reasoned from the code and unit tests (`created.test.ts`); nothing here can run against Postiz.
+
+## Posts: Schedule never sends at once; a long approve list is lighter; "Post it myself" tells the truth
+- Review while he was away (2026-12-05).
+- **Schedule with no time** picked a minute between 8:00 and 11:30 even when that was already behind - and
+  a time behind is sent straight away. Now it is always ahead: what is left of the morning, else later that
+  day (before 10 pm), else ten minutes from now. A time he types that has gone greys the button ("That time
+  has gone"). The day starts on today when the post's own day has gone by (`schedulePick.scheduledAt`,
+  `timeGone`).
+- **To approve with many videos**: every card fetched its video and held a copy in memory at once so Save
+  is one tap - 20 cards, 20 videos in memory. Now only the cards on screen or about to be; one scrolled away
+  lets go (`PostsView` `useNearScreen`). Save is still one tap on what he is looking at.
+- **Post it myself** said "The Cutter won't post it again" before the server had answered. With no signal
+  the Cutter would still post it - twice with his. It now says so only once the server has it, and offers
+  "Tell it again" when it didn't get through.
+- A video to approve whose day has gone by says "Goes when approved" instead of yesterday's time.
+
 ## Teleprompter: no Prepare button, speed changed on the spot, one side of a Two of you script
 - Review while he was away (2026-12-05), to make the teleprompter test usable for filming.
 - **No Prepare button.** The widget is made by itself when the page opens and whenever the script, the side
