@@ -247,24 +247,29 @@ function CampaignPictures({
   pictures: { of: (campaignId: string) => BankPicture[]; onAdd: (campaignId: string, files: File[]) => Promise<void>; onRemove: (id: string) => void; onChange: (id: string, fields: Partial<BankPicture>) => void }
 }) {
   const list = pictures.of(campaign.id)
+  // Its own videos beside its pictures, in one list (his ask, 2026-12-05).
+  const videos = useVideoBank().filter((v) => v.campaignId === campaign.id)
   const [adding, setAdding] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   return (
     <div className="campaign-pictures">
       <div className="list-title">
-        Picture bank <span className="bank-count">{list.length}</span>
+        Pictures and videos <span className="bank-count">{list.length + videos.length}</span>
       </div>
       <p className="hint">
         {campaign.name}&rsquo;s own pictures. Give each a name: it pops up on {campaign.name}&rsquo;s videos when you say it. They also come first in the
-        edit screen&rsquo;s Overlay. Pictures from your phone that you use on its videos are kept here by themselves.
+        edit screen&rsquo;s Overlay. Pictures and videos from your phone that you put on its videos are kept here by themselves.
       </p>
       {list.some((p) => p.words.length === 0) ? (
         <p className="hint warn-text">
           {list.filter((p) => p.words.length === 0).length} without a name yet - name it so it pops up when you say it.
         </p>
       ) : null}
-      {list.length > 0 ? (
+      {list.length + videos.length > 0 ? (
         <div className="bank campaign-bank-rows">
+          {videos.map((v) => (
+            <VideoRow key={v.id} video={v} />
+          ))}
           {list.map((p) => (
             <BankRow key={p.id} picture={p} onChange={(fields) => pictures.onChange(p.id, fields)} onRemove={() => pictures.onRemove(p.id)} />
           ))}
@@ -292,30 +297,17 @@ function CampaignPictures({
         />
       </label>
       {problem ? <p className="hint warn-text">{problem}</p> : null}
-      <CampaignVideos campaign={campaign} />
+      <AddCampaignVideos campaign={campaign} />
     </div>
   )
 }
 
-/** A campaign's own videos on its page: the ones put on from his phone in
- *  its edit screen are kept here by themselves (his ask, 2026-12-05). */
-function CampaignVideos({ campaign }: { campaign: Campaign }) {
-  const list = useVideoBank().filter((v) => v.campaignId === campaign.id)
+/** + Add videos to a campaign's own bank (listed with its pictures). */
+function AddCampaignVideos({ campaign }: { campaign: Campaign }) {
   const [busy, setBusy] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   return (
     <>
-      <div className="list-title">
-        Video bank <span className="bank-count">{list.length}</span>
-      </div>
-      <p className="hint">Videos from your phone that you put on {campaign.name}&rsquo;s videos are kept here by themselves. Name one and it pops up on its videos when you say it.</p>
-      {list.length > 0 ? (
-        <div className="bank campaign-bank-rows">
-          {list.map((v) => (
-            <VideoRow key={v.id} video={v} />
-          ))}
-        </div>
-      ) : null}
       <label className="btn small picker">
         {busy ? 'Adding…' : '+ Add videos'}
         <input

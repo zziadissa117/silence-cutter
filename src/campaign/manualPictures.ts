@@ -33,6 +33,9 @@ export interface ManualPicture {
   center?: { x: number; y: number }
   /** A video's own length: it stays up no longer. */
   length?: number
+  /** A video put on plays with its own sound (his ask, 2026-12-05); muted
+   *  when absent, the default. */
+  withSound?: boolean
 }
 
 /** A sound he put on in the edit screen's sound row (his ask, 2026-11-10:

@@ -690,7 +690,7 @@ export function CutsEditor({
   /** The file of a picture or video picked from the phone, from storage. */
   loadImage?: (picture: ManualPicture) => Promise<Blob | null>
   /** The video bank, to put a video on from: each with its still. */
-  videoBank?: { id: string; name: string; seconds: number; loadStill: () => Promise<Blob | null> }[]
+  videoBank?: { id: string; name: string; seconds: number; campaignId?: string; loadStill: () => Promise<Blob | null> }[]
   /** A bank video's file, to show it on the video once it is put on. */
   loadVideo?: (videoId: string) => Promise<Blob | null>
   /** A sound's file, to hear it while playing: from the music bank, or kept
@@ -1362,7 +1362,13 @@ export function CutsEditor({
       if (playing) {
         if (el.paused) {
           el.currentTime = local
-          void el.play().catch(() => {})
+          void el.play().catch(() => {
+            // With its sound the phone may refuse it: it plays muted here
+            // (the finished video still has its sound).
+            if (el.muted) return
+            el.muted = true
+            void el.play().catch(() => {})
+          })
         } else if (Math.abs(el.currentTime - local) > 0.3) el.currentTime = local
       } else {
         if (!el.paused) el.pause()
@@ -2066,7 +2072,7 @@ export function CutsEditor({
                 className={`${className} cuts-video-preview`}
                 src={urls[o.id]}
                 playsInline
-                muted
+                muted={!o.withSound}
                 preload="auto"
                 style={style}
                 onLoadedMetadata={(e) => {
@@ -2349,6 +2355,22 @@ export function CutsEditor({
         ) : selectedPic ? (
           <>
             <ToolButton label="Done" onClick={() => setSelectedPic(null)} icon={<path d="M5 12l5 5 9-10" />} />
+            {selectedPicture && isVideo(selectedPicture) ? (
+              // Its own sound on or off (his ask, 2026-12-05: muted unless he
+              // turns it on).
+              <ToolButton
+                label={selectedPicture.withSound ? 'Sound on' : 'Muted'}
+                active={selectedPicture.withSound === true}
+                onClick={() => updatePicture(selectedPicture.id, { withSound: selectedPicture.withSound ? undefined : true })}
+                icon={
+                  selectedPicture.withSound ? (
+                    <path d="M4 10v4h4l5 4V6L8 10H4zM16 9a4 4 0 010 6M18.5 6.5a7.5 7.5 0 010 11" />
+                  ) : (
+                    <path d="M4 10v4h4l5 4V6L8 10H4zM16 9l6 6M22 9l-6 6" />
+                  )
+                }
+              />
+            ) : null}
             {selectedPic !== HEADLINE ? (
               <ToolButton label="Delete" onClick={() => removePicture(selectedPic)} icon={<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" />} />
             ) : null}
@@ -2523,7 +2545,7 @@ export function CutsEditor({
             <p className="hint">
               Drag its bar to move it, its arrows to make it longer or shorter. {isText(selectedPicture) ? 'Drag them' : 'Drag it'} on the
               video to move {isText(selectedPicture) ? 'them' : 'it'}, pinch to make {isText(selectedPicture) ? 'them' : 'it'} bigger or smaller.
-              {isVideo(selectedPicture) ? ' Plays without its sound.' : ''}
+              {isVideo(selectedPicture) ? (selectedPicture.withSound ? ' Plays with its own sound - Muted below turns it off.' : ' Plays muted - Muted below turns its sound on.') : ''}
             </p>
           )}
           {/* Exact timing, without dragging (his ask, 2026-11-30: "I can't do
@@ -2566,10 +2588,20 @@ export function CutsEditor({
       {picking ? (
         <div className="pic-picker" ref={picPanel}>
           <div className="group-title">Put on at {formatPrecise(outT)}</div>
-          {bank.some((b) => b.campaignId) ? (
+          {bank.some((b) => b.campaignId) || videoBank.some((v) => v.campaignId) ? (
             <>
-              <span className="hint">This campaign&rsquo;s pictures:</span>
+              {/* Its own videos on top beside its pictures (his ask,
+                  2026-12-05), not down in the shared bank. */}
+              <span className="hint">This campaign&rsquo;s pictures and videos:</span>
               <div className="pic-grid">
+                {videoBank
+                  .filter((v) => v.campaignId)
+                  .map((v) => (
+                    <button key={v.id} type="button" className="pic-cell" onClick={() => addOverlay({ kind: 'video', videoId: v.id }, undefined, v.seconds)}>
+                      {bankUrls[`video:${v.id}`] ? <img alt="" src={bankUrls[`video:${v.id}`]} /> : <span className="pic-glyph">▶</span>}
+                      <span>{v.name}</span>
+                    </button>
+                  ))}
                 {bank
                   .filter((b) => b.campaignId)
                   .map((b) => (
@@ -2627,11 +2659,11 @@ export function CutsEditor({
               </div>
             </>
           ) : null}
-          {videoBank.length > 0 ? (
+          {videoBank.some((v) => !v.campaignId) ? (
             <>
               <span className="hint">Or from the video bank:</span>
               <div className="pic-grid">
-                {videoBank.map((v) => (
+                {videoBank.filter((v) => !v.campaignId).map((v) => (
                   <button key={v.id} type="button" className="pic-cell" onClick={() => addOverlay({ kind: 'video', videoId: v.id }, undefined, v.seconds)}>
                     {bankUrls[`video:${v.id}`] ? <img alt="" src={bankUrls[`video:${v.id}`]} /> : <span className="pic-glyph">▶</span>}
                     <span>{v.name}</span>

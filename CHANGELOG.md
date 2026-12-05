@@ -3,6 +3,16 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Edit screen: a video put on muted or with its sound; a campaign's videos beside its pictures
+- His ask (2026-12-05): "make it so I can choose to either have these videos muted or unmuted ... muted by
+  default". A video put on (from the phone or a bank) has a Muted / Sound on tool in the toolbar when
+  tapped: muted unless he turns it on; with its sound on, the edit screen plays it with its sound and the
+  finished video mixes its sound in for as long as it is up, like a sound put on by hand
+  (`ManualPicture.withSound`, `CutsEditor`, `pipeline` hand sounds - on the Cutter server too).
+- His report: a phone video put on was kept, but showed at the bottom in the shared video bank. A
+  campaign's own videos now come first in Overlay, in "This campaign's pictures and videos", and on the
+  campaign's page in one list with its pictures ("Pictures and videos").
+
 ## Captions' phrases opened by an arrow alone, on every caption check
 - His ask (2026-12-05): no "Captions" row taking part of the screen - just an arrow to put the phrases up
   or down, everywhere in the Cutter.

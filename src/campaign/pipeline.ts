@@ -317,7 +317,13 @@ export async function make(
         const effect = source.from === 'effect' ? (source.ref as MotionSound) : undefined
         if (!effect && !file) return []
         return [{ file, ...(effect ? { effect } : {}), name: source.name, at: picture.at, seconds: picture.seconds, volumeDb: source.volumeDb }]
-      }),
+      }).concat(
+        // A video put on with its own sound on (his ask, 2026-12-05): its
+        // sound plays with it, as long as it is up.
+        (byHand.videos ?? [])
+          .filter((v) => isVideo(v.picture) && v.picture.withSound)
+          .map(({ picture, file }) => ({ file, name: 'the video you put on', at: picture.at, seconds: picture.seconds, volumeDb: 0 })),
+      ),
     },
     onRenderProgress,
   )
