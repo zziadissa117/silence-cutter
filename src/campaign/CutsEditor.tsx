@@ -826,15 +826,7 @@ export function CutsEditor({
   // Object URLs for showing pictures: the bank's and the video's own.
   const [urls, setUrls] = useState<Record<string, string>>({})
   const made = useRef<string[]>([])
-  /** The player on screen. Two players take turns while it plays (his
-   *  report, 2026-12-05: "it goes, it stops, it goes, and stops"): while one
-   *  plays a clip, the other already waits at the start of the next one, and
-   *  at the cut they swap - no jump for the phone to find while it plays. */
-  const video = useRef<HTMLVideoElement | null>(null)
-  const players = useRef<(HTMLVideoElement | null)[]>([null, null])
-  /** The two take turns, unless the phone refused the second. */
-  const twoPlayers = useRef(true)
-  const shownPlayer = useRef(0)
+  const video = useRef<HTMLVideoElement>(null)
   const top = useRef<HTMLDivElement>(null)
   const phonePicker = useRef<HTMLInputElement>(null)
   const notePanel = useRef<HTMLParagraphElement>(null)
@@ -1053,7 +1045,7 @@ export function CutsEditor({
 
   const stop = useCallback(() => {
     cancelAnimationFrame(frame.current)
-    for (const p of players.current) p?.pause()
+    video.current?.pause()
     playingRef.current = false
     setPlaying(false)
     setT(tRef.current)
@@ -1593,24 +1585,8 @@ export function CutsEditor({
     restore(next)
   }
 
-  /** Puts player `i` on screen (the other hidden behind it, silent). */
-  const showPlayer = (i: number) => {
-    const on = players.current[i]
-    const off = players.current[1 - i]
-    if (!on) return
-    on.style.opacity = '1'
-    if (off) {
-      off.style.opacity = '0'
-      off.muted = true
-    }
-    shownPlayer.current = i
-    video.current = on
-  }
-
-  /** Plays the kept parts from the playhead, the timeline following along.
-   *  Smooth across every cut: the hidden player waits at the next clip's
-   *  start, and at the cut it takes over at once (showPlayer) while the one
-   *  that played goes to wait at the clip after. */
+  /** Plays the kept parts from the playhead, jumping every gap, the
+   *  timeline following along. */
   const play = () => {
     const v = video.current
     if (!v) return
@@ -1627,110 +1603,25 @@ export function CutsEditor({
     v.playbackRate = speedOf(keepRef.current[partAt(keepRef.current, from)] ?? { start: 0, end: 0 })
     playingRef.current = true
     setPlaying(true)
-    // The iPhone lets a player play with its sound only once a tap has
-    // started it: this tap starts the hidden one too, and stops it at once,
-    // so it may take over at the cuts later (his report, 2026-12-05: with
-    // the second player refused, playing stopped at every cut). First, and
-    // the one on screen started last: the iPhone plays one at a time, and
-    // the hidden one started after it paused it ("I press play, and it just
-    // goes back to the start").
-    const other = players.current[1 - shownPlayer.current]
-    if (other && twoPlayers.current) {
-      other.muted = muteOwn
-      void other.play()?.catch(() => {})
-      other.pause()
-      other.muted = true
-    }
     void v.play().catch(() => stop())
-    /** Where the hidden player waits: the start of the clip after `t`'s. */
-    let parked: number | null = null
-    /** Just started or handed over: its play may take a moment - not a stop. */
-    let handedAt = performance.now()
-    const park = (t: number) => {
-      const spare = players.current[1 - shownPlayer.current]
-      const k = keepRef.current
-      const i = partAt(k, t)
-      const next = i >= 0 ? k[i + 1] : k.find((r) => r.start > t)
-      parked = null
-      if (!spare || !next) return
-      if (!twoPlayers.current) return
-      spare.pause()
-      spare.muted = true
-      spare.currentTime = next.start
-      parked = next.start
-    }
-    park(from)
     const tick = () => {
-      const cur = video.current
-      if (!cur) return
-      const k = keepRef.current
-      const now = cur.currentTime
-      const i = partAt(k, now)
-      // At (or just before) a cut: on to the next clip.
-      const atCut = i < 0 || now >= k[i].end - 0.02
-      let at = now
-      if (atCut) {
-        const next = i >= 0 ? (k[i + 1]?.start ?? null) : playableFrom(k, now)
-        if (next === null) {
-          stop()
-          return
-        }
-        const spare = players.current[1 - shownPlayer.current]
-        if (spare && parked !== null && Math.abs(parked - next) < 0.01 && spare.readyState >= 2 && !spare.seeking) {
-          // The other player is already there: it takes over, no stop.
-          const part = partAt(k, next)
-          spare.muted = muteOwn
-          spare.preservesPitch = true
-          spare.playbackRate = part >= 0 ? speedOf(k[part]) : 1
-          const from = shownPlayer.current
-          showPlayer(1 - from)
-          cur.pause()
-          handedAt = performance.now()
-          void spare.play().catch(() => {
-            // Refused after all: back to the one player, jumping each cut -
-            // slower at a cut, but it never stops.
-            twoPlayers.current = false
-            if (!playingRef.current) return
-            showPlayer(from)
-            cur.currentTime = next
-            void cur.play().catch(() => stop())
-          })
-          park(next)
-        } else {
-          // Not ready (a cut just changed): the old way, a jump - once.
-          if (!cur.seeking) cur.currentTime = next
-          if (parked === null || Math.abs(parked - next) < 0.01) park(next)
-        }
-        at = next
-      }
-      const playing = video.current!
-      // Each clip at its own speed, his voice at its own pitch (the
-      // finished video stretches it the same way - timeStretch.ts).
-      const part = partAt(k, at)
-      const rate = part >= 0 ? speedOf(k[part]) : 1
-      if (playing.playbackRate !== rate) playing.playbackRate = rate
-      scrollTo(at)
-      followTime(at)
-      if (!atCut && playing.ended) {
+      const now = v.currentTime
+      const next = playableFrom(keepRef.current, now)
+      if (next === null) {
         stop()
         return
       }
-      if (!atCut && playing.paused) {
-        if (performance.now() - handedAt < 800) {
-          // Still starting - or paused by the phone: asked once more.
-          if (performance.now() - handedAt > 300) void playing.play().catch(() => {})
-        } else if (twoPlayers.current) {
-          // The phone keeps pausing it with two players: one player from now
-          // on, jumping each cut, and it plays on.
-          twoPlayers.current = false
-          parked = null
-          for (const p of players.current) if (p && p !== playing) p.pause()
-          handedAt = performance.now()
-          void playing.play().catch(() => stop())
-        } else {
-          stop()
-          return
-        }
+      if (next > now + 0.02) v.currentTime = next
+      // Each clip at its own speed, his voice at its own pitch (the
+      // finished video stretches it the same way - timeStretch.ts).
+      const part = partAt(keepRef.current, next)
+      const rate = part >= 0 ? speedOf(keepRef.current[part]) : 1
+      if (v.playbackRate !== rate) v.playbackRate = rate
+      scrollTo(next)
+      followTime(next)
+      if (v.paused || v.ended) {
+        stop()
+        return
       }
       frame.current = requestAnimationFrame(tick)
     }
@@ -2126,47 +2017,22 @@ export function CutsEditor({
             </span>
           ) : null}
           {url ? (
-            <>
-              <video
-                ref={(el) => {
-                  players.current[0] = el
-                  if (shownPlayer.current === 0) video.current = el
-                }}
-                src={url}
-                playsInline
-                muted
-                preload="auto"
-                onLoadedMetadata={(e) => {
-                  const v = e.currentTarget
-                  if (v.videoWidth && v.videoHeight) setAspect(v.videoWidth / v.videoHeight)
-                  seek(tRef.current)
-                }}
-                onSeeked={(e) => {
-                  if (e.currentTarget !== video.current) return
-                  seeking.current.busy = false
-                  pumpSeek()
-                }}
-              />
-              {/* The second player, waiting at the next clip while one plays. */}
-              <video
-                ref={(el) => {
-                  players.current[1] = el
-                  if (el && shownPlayer.current !== 1) el.style.opacity = '0'
-                  if (shownPlayer.current === 1) video.current = el
-                }}
-                className="cuts-spare-player"
-                src={url}
-                playsInline
-                muted
-                preload="auto"
-                aria-hidden
-                onSeeked={(e) => {
-                  if (e.currentTarget !== video.current) return
-                  seeking.current.busy = false
-                  pumpSeek()
-                }}
-              />
-            </>
+            <video
+              ref={video}
+              src={url}
+              playsInline
+              muted
+              preload="auto"
+              onLoadedMetadata={(e) => {
+                const v = e.currentTarget
+                if (v.videoWidth && v.videoHeight) setAspect(v.videoWidth / v.videoHeight)
+                seek(tRef.current)
+              }}
+              onSeeked={() => {
+                seeking.current.busy = false
+                pumpSeek()
+              }}
+            />
           ) : (
             <div className="review-loading hint">
               {missing ? "This video isn't on the phone any more, so there's nothing to cut." : 'Opening the video…'}

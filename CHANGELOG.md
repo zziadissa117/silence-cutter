@@ -3,6 +3,12 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Edit screen: Play back to how it was; the + on each cut kept
+- His ask (2026-12-05): "just go back to how it used to be. Obviously, keep the little pluses." With two
+  players he heard a word twice at the cuts ("it starts the clip with the same word").
+- Play is the one player again, exactly as before 2026-12-05 (it jumps each cut); the two-player hand-over
+  and its iPhone workarounds are gone. The red + on each cut (bring back what was cut there) stays.
+
 ## Edit screen: Play works again
 - His report (2026-12-05): "I press play, and it just goes back to the start. It doesn't work anymore."
 - Why: the iPhone plays one video with sound at a time. The last change started the hidden player right
