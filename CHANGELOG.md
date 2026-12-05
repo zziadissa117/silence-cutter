@@ -3,6 +3,20 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Edit screen: plays smoothly across every cut; a cut brought back with one tap
+- His report (2026-12-05): "it goes, it stops, it goes, and stops ... I want it to be smooth the whole way",
+  and "let's say it did a cut I don't want. How can I fix it? There's no way to fix it."
+- Why it stopped: Play ran one player through the recording and jumped it over every cut while playing -
+  each jump the phone had to find, so the picture and sound stopped at every cut.
+- Now two players take turns (`CutsEditor` `players`, `showPlayer`, `play`): while one plays a clip, the
+  other already waits at the start of the next one; at the cut it takes over at once and the first goes to
+  wait at the clip after. Checked in Chrome for Testing: the players swap at each cut and the picture never
+  stood still before the end. A cut changed while playing falls back to a jump, once.
+- Each cut on the timeline has a red + where the two clips meet: one tap brings back what was cut there
+  (Undo takes it out again; `Track` `onBringBack`, `bringBack`). Dragging a clip's arrow outward still
+  brings back part of it.
+- Not checked on an iPhone.
+
 ## The Cutter: a long pause the sound found is always cut (frozen cut - his ask)
 - His report (2026-12-05) with the recording (money-pilot.mov, a TikTok green screen then him; made on his
   Cutter server): right after the switch to him, no captions and a 2.7 s silence (15.4-18.2 s, at -65 dB)

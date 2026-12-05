@@ -1303,6 +1303,13 @@ html.editor-dark, html.editor-dark body { background: #000; }
   content: ''; position: absolute; inset: -2px 0; border: 2px solid #fff; border-radius: 4px; pointer-events: none;
 }
 /* The arrows at a tapped clip's ends: white tabs, wide enough for a thumb. */
+.tl-seam {
+  position: absolute; z-index: 3; width: 22px; height: 22px; padding: 0; border-radius: 50%;
+  border: 2px solid #fff; background: var(--accent, #ff2d55); color: #fff; font: 700 15px/1 system-ui, sans-serif;
+  display: grid; place-items: center; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); cursor: pointer;
+}
+.tl-seam:active { transform: scale(0.92); }
+.review-frame video.cuts-spare-player { pointer-events: none; }
 .tl-handle {
   position: absolute; top: -2px; bottom: -2px; width: 18px; display: grid; place-items: center;
   background: #fff; touch-action: none; cursor: ew-resize; z-index: 3;
