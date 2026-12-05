@@ -3,6 +3,12 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Posts: the caption beside the video
+- His ask (2026-12-05): the caption in the room beside the video, between the buttons, not under it all.
+  A waiting post is now the video on the left and, beside it, Approve, Post now, Schedule, Save video, the
+  caption box (it takes the space left), then Edit again, Fix sync and Reject - all as tall as the video
+  (slimmer buttons, the video a little wider).
+
 ## Posts: a waiting post is its video and seven buttons; Schedule picks the day; no emoji in headlines
 - His ask (2026-12-05): the video always there (no Watch); the time changed right there, not under More
   options > Change time; only Approve, Post now, Edit again, Fix sync, Reject, a Schedule button and Save -

@@ -319,6 +319,17 @@ function WaitingPost({
             Schedule
           </button>
           <SaveVideo post={post} auto />
+          {/* The caption beside the video, in the room between the buttons
+              (his ask, 2026-12-05), not under it all. */}
+          <textarea
+            className="post-caption beside"
+            rows={3}
+            value={caption}
+            aria-label={`Caption for ${post.campaignName}`}
+            placeholder={paste ? 'Paste the tracking caption' : 'Caption'}
+            onChange={(e) => setTyped(e.target.value)}
+            onBlur={() => edited && onAct('edit', { caption })}
+          />
           {/* Always in sight while it waits (his ask, 2026-11-13). */}
           <EditAgain post={post} editable={editable} onEdit={onEdit} />
           <button
@@ -351,15 +362,6 @@ function WaitingPost({
         </div>
       ) : null}
       {problem ? <p className="hint warn-text">{problem}</p> : null}
-      <textarea
-        className="post-caption"
-        rows={3}
-        value={caption}
-        aria-label={`Caption for ${post.campaignName}`}
-        placeholder={paste ? 'Paste the tracking caption' : 'Caption'}
-        onChange={(e) => setTyped(e.target.value)}
-        onBlur={() => edited && onAct('edit', { caption })}
-      />
     </li>
   )
 }
