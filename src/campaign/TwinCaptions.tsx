@@ -8,10 +8,9 @@
 
 import { useEffect, useState } from 'react'
 
-import type { BankFile, BatchFormat } from './batch'
+import { batchCaptionLook, type BankFile, type BatchBank, type BatchFormat } from './batch'
 import { CaptionReview } from './CaptionReview'
-import { FullPage } from './FullPage'
-import { fitToScript } from './captionScript'
+import { fitToScript, scriptWords } from './captionScript'
 import { defaultCaptionPosition, defaultCaptionSize, defaultCaptionStyle, type CaptionWord } from './captions'
 import { loadBankFile } from './store'
 import { keptWords } from './talkCaptions'
@@ -28,12 +27,31 @@ export function shownWords(take: BankFile, format: BatchFormat): CaptionWord[] |
   return side ? fitToScript(heard, lines.filter((l) => l.side === side).map((l) => l.text).join(' ')).words : heard
 }
 
+/** Words only, no box behind them - his choice in the Cutter's check. */
+function bareCaptions(): boolean {
+  try {
+    return localStorage.getItem('campaign.bareCaptions') === 'true'
+  } catch {
+    return false
+  }
+}
+
 export function TwinCaptions({
   takes,
   format,
+  bank = null,
+  brandWords = [],
+  onFormat = () => {},
   onSave,
   onClose,
 }: {
+  /** The batch: the caption look the videos are made with. */
+  bank?: Pick<BatchBank, 'cutterCaptions'> | null
+  /** The campaign's own names, spelled right. */
+  brandWords?: string[]
+  /** Caption size, look or height changed here: kept on the format, so the
+   *  videos look exactly like this check. */
+  onFormat?: (patch: Partial<Pick<BatchFormat, 'captionSize' | 'captionStyle' | 'captionY'>>) => void
   /** The takes to fix, one after another. */
   takes: BankFile[]
   format: BatchFormat
@@ -75,9 +93,12 @@ export function TwinCaptions({
     // Not heard yet (it is, in the background, from the card): nothing to fix.
     return null
   }
+  const look = batchCaptionLook(format, bank, { style: defaultCaptionStyle(), size: defaultCaptionSize() })
   const side = take.role === 'left' ? 'Left take' : take.role === 'right' ? 'Right take' : 'Take'
   return (
-    <FullPage>
+    // Over the whole screen like the Cutter's own check (DropCheck): under
+    // the phrases' sheet, which a full page would hide.
+    <div className="drop-check-screen">
     <CaptionReview
       key={take.id}
       name={`${side}${takes.length > 1 ? ` (${at + 1} of ${takes.length})` : ''} · ${take.name}`}
@@ -86,9 +107,17 @@ export function TwinCaptions({
       initial={words}
       backLabel="Batch"
       approveLabel={at + 1 < takes.length ? 'Save · next take' : 'Save'}
+      bare={bareCaptions()}
+      // The look the videos are made with (CampaignApp's twin make).
       position={format.captionY ?? defaultCaptionPosition()}
-      size={defaultCaptionSize()}
-      captionStyle={defaultCaptionStyle()}
+      onPosition={(spot) => {
+        if (typeof spot === 'number') onFormat({ captionY: spot })
+      }}
+      size={look.size}
+      onSize={(captionSize) => onFormat({ captionSize })}
+      captionStyle={look.style}
+      onCaptionStyle={(captionStyle) => onFormat({ captionStyle })}
+      vocabulary={[...brandWords, ...(format.scripts ?? []).flatMap((s) => scriptWords(s))]}
       onChange={() => {}}
       onApprove={(fixed) => {
         onSave(take, fixed)
@@ -100,6 +129,6 @@ export function TwinCaptions({
       onSkip={() => next(saved)}
       onClose={() => onClose(saved, false)}
     />
-    </FullPage>
+    </div>
   )
 }

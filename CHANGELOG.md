@@ -3,6 +3,16 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Two of you: the takes' caption check works like the Cutter's
+- His report (2026-12-05): "When I open the left takes or the right takes captions, that page is not done."
+  The phrases' sheet was hidden under the page (it sat in a full page above the sheet's layer), so only the
+  video and a "Captions" bar showed.
+- Now it is laid out like the Cutter's own check (DropCheck's screen): the phrases list over the screen,
+  each phrase played and typed into, the words worth checking marked (his brand words and the script's
+  words), his no-punctuation setting, and the caption size, look and height - the ones the Two of you
+  videos are made with, kept on the format when changed here (`TwinCaptions` `bank`, `brandWords`,
+  `onFormat`). Checked in Chrome for Testing. No Claude read (his call: these are never posted).
+
 ## Two of you: which takes each video is made of; captions checked before making
 - His question (2026-12-05): "I'm dropping in four videos, two pairs of takes, and it makes four videos ...
   is there even a difference?" Every left take goes with every right take (his ask of 2026-12-04): 2 left

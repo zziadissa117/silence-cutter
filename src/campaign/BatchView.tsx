@@ -2229,6 +2229,9 @@ export function BatchView({
             <TwinCaptions
               takes={twinCaptions.takes.map((id) => takes.find((t) => t.id === id)).filter((t): t is BankFile => Boolean(t) && Boolean(keptWords(t!)))}
               format={f}
+              bank={bank}
+              brandWords={campaign.brandWords ?? []}
+              onFormat={(patch) => changeFormat(f.id, patch)}
               onSave={saveTakeCaptions}
               onClose={(saved, finished) => {
                 const after = finished ? twinCaptions.makeAfter : undefined
