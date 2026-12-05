@@ -185,10 +185,11 @@ describe('then a block per day', () => {
 })
 
 describe('a new batch to approve', () => {
-  it('shows its first 3 open with their video, and the button approves everything waiting', async () => {
+  it('shows every one with its video, no Watch to tap, and the button approves everything waiting', async () => {
     const nova = toApprove().filter((row) => row.textContent?.includes('Nova'))
     expect(nova).toHaveLength(5)
-    expect(nova.map((row) => button('Hide video', row).length)).toEqual([1, 1, 1, 0, 0])
+    expect(nova.map((row) => row.querySelectorAll('.post-body').length)).toEqual([1, 1, 1, 1, 1])
+    expect(nova.map((row) => button('Watch', row).length)).toEqual([0, 0, 0, 0, 0])
     expect(host.textContent).toContain('the rest of it goes by itself')
     postAction.mockClear()
     await act(async () => button('Approve all 6', group('To approve'))[0].click())
@@ -196,11 +197,32 @@ describe('a new batch to approve', () => {
   })
 })
 
-describe('approve, post later', () => {
-  it('sits next to Approve and holds the post instead of sending it', async () => {
-    expect(button('Approve').length).toBeGreaterThanOrEqual(1)
-    await act(async () => button('Approve, post later')[0].click())
-    expect(postAction).toHaveBeenCalledWith('ready', 'w1')
+describe('the buttons beside a waiting video (his ask, 2026-12-05)', () => {
+  it('has only Approve, Post now, Schedule, Save, Edit again, Fix sync and Reject - no More options', () => {
+    const row = toApprove()[0]
+    expect(button('Approve', row).length + button('Brand approved', row).length + button('Post', row).length).toBeGreaterThanOrEqual(1)
+    expect(button('Schedule', row)).toHaveLength(1)
+    expect(row.textContent).not.toContain('More options')
+    expect(row.textContent).not.toContain('A different caption for one platform')
+    expect(row.textContent).not.toContain('Change time')
+  })
+
+  it('Schedule: a day and a time, and it is approved for then', async () => {
+    const row = toApprove()[0]
+    await act(async () => button('Schedule', row)[0].click())
+    const [date, time] = [...row.querySelectorAll('.post-schedule input')] as HTMLInputElement[]
+    const set = (el: HTMLInputElement, value: string) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, value)
+      el.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+    await act(async () => {
+      set(date, '2030-03-04')
+      set(time, '15:45')
+    })
+    await act(async () => button('Schedule it', row)[0].click())
+    expect(postAction).toHaveBeenLastCalledWith('approve', expect.any(String))
+    const at = new Date((sentFields as { at: string }).at)
+    expect([at.getFullYear(), at.getMonth(), at.getDate(), at.getHours(), at.getMinutes()]).toEqual([2030, 2, 4, 15, 45])
   })
 
   it('has Post now beside Approve: approved with a time of now', async () => {

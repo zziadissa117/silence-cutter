@@ -3,6 +3,25 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Posts: a waiting post is its video and seven buttons; Schedule picks the day; no emoji in headlines
+- His ask (2026-12-05): the video always there (no Watch); the time changed right there, not under More
+  options > Change time; only Approve, Post now, Edit again, Fix sync, Reject, a Schedule button and Save -
+  "a different caption for one platform has never mattered"; the "Posts at" box running off the right.
+- A waiting post (`PostsView.WaitingPost`): the video on the left, its first moment showing (`#t=0.1`),
+  and beside it Approve (Post / Brand approved), Post now, Schedule, Save video, Edit again, Fix sync,
+  Reject; the caption under them. More options is gone - Approve post later, Change time, Add/Change music,
+  the batch's caption redo and a caption per platform are no longer on a waiting post (redo stays on a
+  scheduled one).
+- Schedule: a day and a time inside the card; only a day and it goes out at a random time of the morning,
+  8:00-11:30 (`schedulePick.ts` `scheduledAt`); Schedule it approves it for then.
+- Save video is one tap: the video is fetched as the card shows (`SaveVideo auto`), not after "Get video".
+- Date and time boxes never wider than the card (campaign.css).
+- Headlines Claude writes have no emoji any more (video headline, new headline ideas, trial headlines: told
+  so, and any left are taken out - `cleanVideoHeadline`, `cleanIdeas`, `cleanTrialHeadlines`). Why the skull
+  kept coming: Claude writes in the style of his past headlines, emoji included; once one had 💀 every new one
+  copied it, and those became the past headlines. Headlines already made keep theirs.
+- Needs deploying: run ./deploy-server.sh
+
 ## Edit screen: plays smoothly across every cut; a cut brought back with one tap
 - His report (2026-12-05): "it goes, it stops, it goes, and stops ... I want it to be smooth the whole way",
   and "let's say it did a cut I don't want. How can I fix it? There's no way to fix it."

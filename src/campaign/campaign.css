@@ -2627,3 +2627,19 @@ textarea.lines-input { resize: none; line-height: 1.35; overflow: hidden; }
 .twin-take-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .twin-take-name { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .twin-side { margin-top: 4px; max-width: 220px; }
+
+/* A waiting post (his ask, 2026-12-05): the video always there, beside it
+   everything to do with it; Schedule's day and time inside the card. */
+.post-body { display: grid; grid-template-columns: minmax(0, 42%) minmax(0, 1fr); gap: 10px; align-items: start; margin: 8px 0; }
+.post-body .post-video { width: 100%; aspect-ratio: 9 / 16; max-height: 340px; object-fit: cover; border-radius: 12px; background: #000; display: block; }
+.post-body > .hint { grid-column: 1; }
+.post-buttons { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.post-buttons > .btn, .post-buttons > a.btn, .post-buttons > .linkbtn { width: 100%; box-sizing: border-box; text-align: center; justify-content: center; margin: 0; }
+.post-buttons > .btn.on { outline: 2px solid var(--accent); }
+.post-schedule { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-items: end; margin: 4px 0 8px; min-width: 0; }
+.post-schedule .field { min-width: 0; margin: 0; }
+.post-schedule input { width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; -webkit-appearance: none; appearance: none; }
+.post-schedule > .btn, .post-schedule > .hint { grid-column: 1 / -1; }
+.post .field input[type='datetime-local'], .post .field input[type='date'], .post .field input[type='time'] { max-width: 100%; min-width: 0; box-sizing: border-box; }
+/* "Posts at" never runs off the right edge on the iPhone (his report, 2026-12-05). */
+.field input[type='datetime-local'], .field input[type='date'], .field input[type='time'] { max-width: 100%; min-width: 0; box-sizing: border-box; }

@@ -25,6 +25,7 @@ import { NewPost } from './NewPost'
 import { SavePicker } from './SavePicker'
 import { StopPicker } from './StopPicker'
 import { jobOfPostKey, EDIT_WINDOW_MS } from './store'
+import { dateInput, scheduledAt } from './schedulePick'
 import { MusicAfter, useCanChangeMusic } from './MusicAfter'
 import { JUST_POSTED_MS, byDay, campaignsIn, goingAgain, localDay, missedAccounts, missedPost, postsOrder, rememberShown, shownCampaign } from './postsList'
 import { PlatformIcons } from './PlatformIcons'
@@ -37,7 +38,6 @@ import {
   isBeingRemade,
   lastPosts,
   listPosts,
-  localInput,
   placeFor,
   postAction,
   postingHere,
@@ -52,8 +52,6 @@ import {
 } from './posting'
 
 const POLL_MS = 15_000
-/** How many of a batch waiting for him are shown open, to check. */
-const PREVIEW = 3
 /** As the server's batch.ts BATCH_TRUST: his 3rd yes in a batch approves the rest. */
 const BATCH_TRUST = 3
 /** Where he disconnects and reconnects an account that won't post. */
@@ -124,8 +122,14 @@ function useCopy(key: string, remote: string | null = null): Copy {
   return { file, load, loading, failed }
 }
 
-function SaveVideo({ post, primary = false }: { post: ServerPost; primary?: boolean }) {
+function SaveVideo({ post, primary = false, auto = false }: { post: ServerPost; primary?: boolean; auto?: boolean }) {
   const { file: copy, load, loading } = useCopy(post.key, post.videoUrl)
+  // Fetched as the card shows (a waiting post), so Save is one tap - the
+  // share sheet only opens straight from a tap (his ask, 2026-12-05: "Why
+  // do we have to get the video before?").
+  useEffect(() => {
+    if (auto) load?.()
+  }, [auto, load])
   // In memory for the share sheet (shareFile.ts): Save opened an empty
   // preview on his iPhone when it was read from storage.
   const sharable = useSharable(copy, videoName(post))
@@ -172,7 +176,8 @@ export function Watch({ post }: { post: ServerPost }) {
     return () => URL.revokeObjectURL(next)
   }, [copy])
   const src = url ?? post.videoUrl
-  if (src) return <video className="post-video" src={src} controls playsInline preload="metadata" />
+  // "#t=0.1": its first moment shows before Play, on the iPhone too.
+  if (src) return <video className="post-video" src={`${src}#t=0.1`} controls playsInline preload="metadata" />
   return <div className="hint">No copy of this video on the phone, and Postiz has none yet.</div>
 }
 
@@ -239,55 +244,39 @@ function WaitingPost({
   post,
   busy,
   problem,
-  watchFirst = false,
   onAct,
   editable,
   onEdit,
-  campaigns,
-  onChanged,
-  onRedo,
 }: {
   post: ServerPost
   busy: boolean
   editable: Record<string, number>
   onEdit: (key: string) => void
-  campaigns: Campaign[]
-  onChanged: (message: string) => void
   /** What his last tap on it came back with. */
   problem?: string
-  /** One of the first of its batch: shown with its video, to check it. */
-  watchFirst?: boolean
-  /** A batch post: its batch's captions redone (hashtags added, rewritten). */
-  onRedo?: (mode: RedoMode) => Promise<void>
-  onAct: (action: PostAction, fields?: { caption?: string; at?: string; captions?: Record<string, { caption?: string }>; disliked?: boolean }) => void
+  onAct: (action: PostAction, fields?: { caption?: string; at?: string; disliked?: boolean }) => void
 }) {
   // His own words while he types; null means the box shows the caption as
   // the server has it - so a caption the server rewrites or re-tags
   // meanwhile shows up, instead of the old one going back on the next tap.
   const [typed, setTyped] = useState<string | null>(null)
   const caption = typed ?? post.caption ?? ''
-  const setCaption = setTyped
   useEffect(() => {
     if (typed !== null && typed === (post.caption ?? '')) setTyped(null)
   }, [post.caption, typed])
-  const [own, setOwn] = useState<Record<string, string>>(() =>
-    Object.fromEntries(Object.entries(post.captions ?? {}).map(([id, t]) => [id, t.caption ?? ''])),
-  )
-  const ownCaptions = () => Object.fromEntries(Object.entries(own).filter(([, text]) => text.trim()).map(([id, text]) => [id, { caption: text }]))
-  const ownEdited = JSON.stringify(ownCaptions()) !== JSON.stringify(Object.fromEntries(Object.entries(post.captions ?? {}).map(([id, t]) => [id, { caption: t.caption ?? '' }]).filter(([, t]) => (t as { caption: string }).caption.trim())))
-  const [changingTime, setChangingTime] = useState(false)
-  const [addingMusic, setAddingMusic] = useState(false)
-  const musicWord = useCanChangeMusic(post) ? 'Change music' : 'Add music'
-  const [at, setAt] = useState(localInput(post.postAt))
-  const [watching, setWatching] = useState(watchFirst)
+  const [scheduling, setScheduling] = useState(false)
+  const [day, setDay] = useState(() => dateInput(post.postAt ? new Date(post.postAt) : new Date()))
+  const [time, setTime] = useState('')
   const brand = post.approval === 'brand'
   const paste = post.captionBy === 'paste'
   const edited = typed !== null && typed !== (post.caption ?? '')
-  const fields = () => ({
-    ...(edited ? { caption } : {}),
-    ...(ownEdited ? { captions: ownCaptions() } : {}),
-    ...(changingTime ? { at: new Date(at).toISOString() } : {}),
-  })
+  const fields = () => (edited ? { caption } : {})
+  const schedule = () => {
+    const at = scheduledAt(day, time)
+    if (!at) return
+    setScheduling(false)
+    onAct('approve', { ...fields(), at: at.toISOString() })
+  }
 
   return (
     <li className="post">
@@ -313,104 +302,64 @@ function WaitingPost({
       ) : brand ? (
         <div className="hint">Send it to the brand first - Save video - then Brand approved when they say yes.</div>
       ) : null}
+      {/* The video always there, its first moment showing; beside it, all
+          there is to do with it (his ask, 2026-12-05). */}
+      <div className="post-body">
+        <Watch post={post} />
+        <div className="post-buttons">
+          <button type="button" className="btn small primary" disabled={busy || !caption.trim()} onClick={() => onAct('approve', fields())}>
+            {busy ? 'Sending…' : post.ready ? 'Post' : brand ? 'Brand approved' : 'Approve'}
+          </button>
+          {/* Approved and out now, whatever its time (2026-10-29, his ask):
+              a time of now goes to Postiz as "post now" (postiz schedule). */}
+          <button type="button" className="btn small" disabled={busy || !caption.trim()} onClick={() => onAct('approve', { ...fields(), at: new Date().toISOString() })}>
+            Post now
+          </button>
+          <button type="button" className={`btn small${scheduling ? ' on' : ''}`} disabled={busy || !caption.trim()} onClick={() => setScheduling((on) => !on)}>
+            Schedule
+          </button>
+          <SaveVideo post={post} auto />
+          {/* Always in sight while it waits (his ask, 2026-11-13). */}
+          <EditAgain post={post} editable={editable} onEdit={onEdit} />
+          <button
+            type="button"
+            className="linkbtn danger"
+            disabled={busy}
+            onClick={() =>
+              window.confirm(`Reject this ${post.campaignName} post? It won't be posted.${post.batch ? ' The batch makes another in its place.' : ''}`) &&
+              onAct('reject', { disliked: true })
+            }
+          >
+            Reject
+          </button>
+        </div>
+      </div>
+      {scheduling ? (
+        <div className="post-schedule">
+          <label className="field">
+            <span className="label">Day</span>
+            <input type="date" value={day} min={dateInput()} onChange={(e) => setDay(e.target.value)} />
+          </label>
+          <label className="field">
+            <span className="label">Time</span>
+            <input type="time" value={time} onChange={(e) => setTime(e.target.value)} />
+          </label>
+          <button type="button" className="btn small primary" disabled={busy || !scheduledAt(day, time, () => 0)} onClick={schedule}>
+            Schedule it
+          </button>
+          {time ? null : <span className="hint">No time: it goes out in the morning, a time picked for you.</span>}
+        </div>
+      ) : null}
+      {problem ? <p className="hint warn-text">{problem}</p> : null}
       <textarea
         className="post-caption"
-        rows={4}
+        rows={3}
         value={caption}
         aria-label={`Caption for ${post.campaignName}`}
         placeholder={paste ? 'Paste the tracking caption' : 'Caption'}
-        onChange={(e) => setCaption(e.target.value)}
+        onChange={(e) => setTyped(e.target.value)}
         onBlur={() => edited && onAct('edit', { caption })}
       />
-      {changingTime ? (
-        <label className="field">
-          <span className="label">Posts at</span>
-          <input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} />
-        </label>
-      ) : null}
-      {watching ? <Watch post={post} /> : null}
-      {addingMusic ? <MusicAfter post={post} campaigns={campaigns} caption={caption} onDone={onChanged} onClose={() => setAddingMusic(false)} /> : null}
-      {problem ? <p className="hint warn-text">{problem}</p> : null}
-      {/* What he does with nearly every post, in one row: approve (or post
-          it now), watch it, turn it down. The rest behind More options. */}
-      <div className="post-actions">
-        <button
-          type="button"
-          className="btn small primary"
-          disabled={busy || !caption.trim()}
-          onClick={() => onAct('approve', fields())}
-        >
-          {busy ? 'Sending…' : post.ready ? 'Post' : brand ? 'Brand approved' : 'Approve'}
-        </button>
-        {/* Approved and out now, whatever its time (2026-10-29, his ask):
-            a time of now goes to Postiz as "post now" (postiz schedule). */}
-        <button
-          type="button"
-          className="btn small"
-          disabled={busy || !caption.trim()}
-          onClick={() => onAct('approve', { ...fields(), at: new Date().toISOString() })}
-        >
-          Post now
-        </button>
-        {brand ? <SaveVideo post={post} primary /> : null}
-        <button type="button" className="linkbtn" onClick={() => setWatching((w) => !w)}>
-          {watching ? 'Hide video' : 'Watch'}
-        </button>
-        {/* Always in sight while it waits (his ask, 2026-11-13). */}
-        <EditAgain post={post} editable={editable} onEdit={onEdit} />
-        <button
-          type="button"
-          className="linkbtn danger"
-          disabled={busy}
-          onClick={() =>
-            window.confirm(`Reject this ${post.campaignName} post? It won't be posted.${post.batch ? ' The batch makes another in its place.' : ''}`) &&
-            onAct('reject', { disliked: true })
-          }
-        >
-          Reject
-        </button>
-      </div>
-      <details className="post-more">
-        <summary className="linkbtn">More options</summary>
-        <div className="post-actions">
-          {post.ready ? null : (
-            <button type="button" className="btn small" disabled={busy || !caption.trim()} onClick={() => onAct('ready', fields())}>
-              Approve, post later
-            </button>
-          )}
-          <button type="button" className="btn small" onClick={() => setChangingTime((c) => !c)}>
-            {changingTime ? 'Keep its time' : 'Change time'}
-          </button>
-          {canAddMusic(post) ? (
-            <button type="button" className="btn small" onClick={() => setAddingMusic((m) => !m)}>
-              {addingMusic ? 'Hide music' : musicWord}
-            </button>
-          ) : null}
-          {brand ? null : <SaveVideo post={post} primary={false} />}
-        </div>
-        {onRedo ? <RedoBatch onRedo={onRedo} /> : null}
-        {post.accounts.filter((a) => !a.held).length > 1 ? (
-          <details className="per-platform">
-            <summary className="linkbtn">A different caption for one platform</summary>
-            {post.accounts
-              .filter((a) => !a.held)
-              .map((a) => (
-                <label key={a.id} className="field">
-                  <span className="label">{accountLabel(a)}</span>
-                  <textarea
-                    className="post-caption"
-                    rows={3}
-                    value={own[a.id] ?? ''}
-                    placeholder="Same as above"
-                    aria-label={`Caption for ${accountLabel(a)}`}
-                    onChange={(e) => setOwn({ ...own, [a.id]: e.target.value })}
-                    onBlur={() => ownEdited && onAct('edit', { captions: ownCaptions() })}
-                  />
-                </label>
-              ))}
-          </details>
-        ) : null}
-      </details>
     </li>
   )
 }
@@ -1054,12 +1003,6 @@ export function PostsView({
   // To approve on top; then what is set to go, by day; then what went out in
   // the last hours (postsList.postsOrder). Approved is scheduled, to him.
   const order = postsOrder(view)
-  // The first few of a batch waiting for him open with their video, to check.
-  const firstOfBatch = new Set(
-    [...new Set(waiting.filter((p) => p.batch).map((p) => p.campaignId))].flatMap((id) =>
-      order.toApprove.filter((p) => p.batch && p.campaignId === id).slice(0, PREVIEW).map((p) => p.id),
-    ),
-  )
   /** A batch post still to go: its batch's captions can be redone. */
   const redoFor = (post: ServerPost) => {
     if (!post.batch) return undefined
@@ -1235,16 +1178,12 @@ export function PostsView({
             {order.toApprove.map((post) => (
               <WaitingPost
                 key={post.id}
-                watchFirst={firstOfBatch.has(post.id)}
                 editable={editable}
                 onEdit={onEditAgain}
-                campaigns={campaigns}
-                onChanged={onMusicDone}
                 post={post}
                 busy={busy.has(post.id)}
                 problem={postProblems[post.id]}
                 onAct={(action, fields) => void act(post, action, fields)}
-                onRedo={redoFor(post)}
               />
             ))}
           </ul>

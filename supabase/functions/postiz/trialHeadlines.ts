@@ -20,7 +20,7 @@ You are given what the creator says in the video, headlines he has used before (
 Write the number of headlines asked for:
 - Each about what the video really says - its main point, promise, surprise or claim - taken from the whole video.
 - Really different from each other: different angles (a question, a bold claim, a "POV", a number, a warning, a result, curiosity), not the same sentence reworded.
-- Written like a person, not like an AI: plain words, no "unlock", "game-changer", "secret weapon", "level up", no colons, no em dashes, no title case. In the style of his past headlines: their length, tone, casing, use of emoji. Never copy one of them or one this video already has.
+- Written like a person, not like an AI: plain words, no "unlock", "game-changer", "secret weapon", "level up", no colons, no em dashes, no title case. In the style of his past headlines: their length, tone, casing. No emoji. Never copy one of them or one this video already has.
 - Only say what the video itself says. Never invent facts, numbers, prices or results.
 - At most ${MAX_WORDS} words each, one line, no hashtags, no quotation marks around it.
 - In the language the video is spoken in.
@@ -62,6 +62,10 @@ export function cleanTrialHeadlines(value: unknown, have: readonly string[], cou
     if (typeof h !== 'string') continue
     const text = h
       .replace(/\s*#\S+/g, '')
+      // No emoji (his ask, 2026-12-05: "why is it always doing the skull emoji?"):
+      // copied from one past headline, every new one had it, and those became
+      // the past headlines the next ones copied.
+      .replace(/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}\u200D\uFE0F\u20E3]/gu, '')
       .replace(/\s+/g, ' ')
       .trim()
       .replace(/^["'“”‘’]+|["'“”‘’]+$/g, '')

@@ -17,7 +17,8 @@ You are given what the creator says in the video, the campaign's name, and headl
 
 Write ONE headline:
 - About what this video is really about - its main point or promise, taken from the whole video, not just its first sentence.
-- Written to grab attention, in the style of his past headlines: their length, tone, wording, casing, use of numbers, "POV", emoji. Do not copy one of them.
+- Written to grab attention, in the style of his past headlines: their length, tone, wording, casing, use of numbers, "POV". Do not copy one of them.
+- No emoji at all, whatever the past headlines have.
 - Only say what the video itself says. Never invent facts, numbers, prices or results that are not in it.
 - At most ${MAX_WORDS} words, one line, no hashtags, no quotation marks around it.
 - In the language the video is spoken in.
@@ -74,6 +75,10 @@ export function cleanVideoHeadline(value: unknown): string {
   if (typeof raw !== 'string') return ''
   const text = raw
     .replace(/\s*#\S+/g, '')
+    // No emoji (his ask, 2026-12-05: "why is it always doing the skull emoji?"):
+    // copied from one past headline, every new one had it, and those became
+    // the past headlines the next ones copied.
+    .replace(/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}\u200D\uFE0F\u20E3]/gu, '')
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/^["'“”‘’]+|["'“”‘’]+$/g, '')

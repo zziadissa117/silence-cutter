@@ -17,7 +17,7 @@ export const IDEAS_SYSTEM = `You write the headline that sits over a short verti
 You are given the campaign's name, its headlines with how many views a video each one gets (best first), and the headlines it already has.
 
 Write new headlines that would do as well as the best ones:
-- Take what the best ones have in common - their angle, promise, wording, length, tone, use of numbers or "POV", casing, emoji - and write fresh ones in that style. Do not copy them, and do not repeat any headline it already has, even reworded slightly.
+- Take what the best ones have in common - their angle, promise, wording, length, tone, use of numbers or "POV", casing - and write fresh ones in that style. Do not copy them, and do not repeat any headline it already has, even reworded slightly.
 - Steer away from what the weakest ones do.
 - Each one short: at most ${MAX_WORDS} words, one line, no hashtags, no quotation marks around it.
 - Only say what the existing headlines already claim about the product. Never invent new facts, numbers, prices, features or results the existing headlines don't support.
@@ -63,6 +63,10 @@ export function cleanIdeas(value: unknown, have: readonly string[]): string[] {
   for (const item of list) {
     if (typeof item !== 'string') continue
     const text = item
+      // No emoji (his ask, 2026-12-05: "why is it always doing the skull emoji?"):
+      // copied from one past headline, every new one had it, and those became
+      // the past headlines the next ones copied.
+      .replace(/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}\u200D\uFE0F\u20E3]/gu, '')
       .replace(/\s+/g, ' ')
       .trim()
       .replace(/^["'“”‘’]+|["'“”‘’]+$/g, '')
