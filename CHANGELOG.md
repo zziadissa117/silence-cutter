@@ -3,6 +3,18 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Tonight's posting fixes, checked again
+- A second, separate read of tonight's changes (2026-12-05) found five things in them; all fixed before he
+  deploys. **Needs deploying: run ./deploy-server.sh**
+- Letting held videos go: the row is read again once it is this run's (two runs at once could send one video
+  twice, or send one he had just stopped); another day's time no longer pushes today's videos to that day;
+  the "was it already sent?" mark is dropped when Postiz plainly said no, so the next try can't take
+  another video's post for this one (`releaseHeld`).
+- The double-post mark also survives a long Postiz outage (`failed`, the approved-stays-approved branch).
+- Schedule with no time is never behind now on the day the clocks go forward (`schedulePick`).
+- A waiting video isn't fetched twice when scrolled away and back; a top-up that waited its turn isn't
+  taken for "already asked" (`PostsView`, `BatchView`).
+
 ## Batch: Two of you videos not made again for nothing, not counted in the running batch; two things that got stuck
 - Review while he was away (2026-12-05).
 - **Two of you: Save in the caption check made every video of that take again**, even with nothing changed

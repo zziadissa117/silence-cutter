@@ -139,15 +139,16 @@ function SaveVideo({ post, primary = false, auto = false }: { post: ServerPost; 
   const { file: copy, load, loading } = useCopy(post.key, post.videoUrl)
   // Only for the cards on screen or about to be: with 20 videos to approve,
   // every one fetched and held in memory at once can empty the page on an
-  // iPhone (review, 2026-12-05). One scrolled away lets go of its copy.
+  // iPhone (review, 2026-12-05). One scrolled away lets go of the copy
+  // made for the share sheet.
   const [el, setEl] = useState<Element | null>(null)
   const near = useNearScreen(el)
   // Fetched as the card shows (a waiting post), so Save is one tap - the
   // share sheet only opens straight from a tap (his ask, 2026-12-05: "Why
   // do we have to get the video before?").
   useEffect(() => {
-    if (auto && near) load?.()
-  }, [auto, near, load])
+    if (auto && near && !loading) load?.()
+  }, [auto, near, load, loading])
   // In memory for the share sheet (shareFile.ts): Save opened an empty
   // preview on his iPhone when it was read from storage.
   const sharable = useSharable(near ? copy : null, videoName(post))

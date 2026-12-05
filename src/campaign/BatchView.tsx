@@ -1080,6 +1080,8 @@ export function BatchView({
     }
     setTopping(true)
     let nothing: NothingToMake | null = null
+    // What it is asked for, as of now: a change while it waits its turn is new.
+    const askedFor = { bank: from, signal: dueSignal.current }
     void oneAtATime(campaign.id, () =>
       topUp({
         bank: from,
@@ -1109,7 +1111,7 @@ export function BatchView({
         // Nothing came of it: not asked again by itself until something
         // changes (the bank, the number, a new day) - it was asked again
         // every second, for nothing, the whole tab drawn again each time.
-        setIdle(nothing ? { bank: bankRef.current, signal: dueSignal.current } : null)
+        setIdle(nothing ? askedFor : null)
       })
       .catch(() => setProblem("The bank couldn't be saved on this phone. Free some space and try again."))
       .finally(() => setTopping(false))

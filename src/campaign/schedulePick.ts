@@ -28,7 +28,8 @@ export function scheduledAt(date: string, time: string, rand: () => number = Mat
     return Number.isNaN(at.getTime()) ? null : at
   }
   if (Number.isNaN(on(0).getTime())) return null
-  const between = (from: number, to: number) => on(from + Math.floor(rand() * (to - from + 1)))
+  // Never behind, whatever the clocks did that day (an hour skipped in spring).
+  const between = (from: number, to: number) => new Date(Math.max(on(from + Math.floor(rand() * (to - from + 1))).getTime(), now + AHEAD_MS))
   // The first minute of that day still far enough ahead.
   const first = Math.max(0, Math.ceil((now + AHEAD_MS - on(0).getTime()) / 60_000))
   if (first <= MORNING_FROM_MIN) return between(MORNING_FROM_MIN, MORNING_TO_MIN)

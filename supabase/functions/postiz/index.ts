@@ -1803,10 +1803,16 @@ async function releaseHeld(now: number): Promise<void> {
         profile = found as Profile
         profiles.set(row.profile_id, profile)
       }
-      const free = releasable(row.accounts, profile.settings.limits)
-      if (free.length === 0) continue
+      if (releasable(row.accounts, profile.settings.limits).length === 0) continue
       const owned = await claim(row.id)
       if (!owned) continue
+      // As the row is now, not as this run read it a moment ago: another run
+      // may have let it go since (it would go out twice), or he stopped it.
+      const free = ['scheduled', 'posted'].includes(owned.status) ? releasable(owned.accounts, profile.settings.limits) : []
+      if (free.length === 0) {
+        await release(row.id)
+        continue
+      }
       // Whether Postiz took any of it in this run.
       let sent = false
       try {
@@ -1874,7 +1880,8 @@ async function releaseHeld(now: number): Promise<void> {
           sent = true
           for (const a of accounts) {
             gone.add(a.id)
-            lastFor.set(a.id, Math.max(lastFor.get(a.id) ?? 0, at.getTime()))
+            // Only today's: another day's time is not one to follow today.
+            if (day === baseDay) lastFor.set(a.id, Math.max(lastFor.get(a.id) ?? 0, at.getTime()))
           }
           latest = Math.max(latest, at.getTime())
         }
@@ -1895,9 +1902,12 @@ async function releaseHeld(now: number): Promise<void> {
           creating_at: null,
         })
       } catch (error) {
-        // Postiz not asked at all (its hour is used up): nothing is there, no
-        // mark to keep. Anything else: the mark stays, and the next run looks.
-        if (error instanceof PostizWait && !sent) await update(owned.id, { creating_at: owned.creating_at ?? null }).catch(() => {})
+        // Postiz not asked at all (its hour is used up) or it said no: nothing
+        // is there, no mark to keep - a mark left would have the next run take
+        // another video's post for this one. No answer at all: the mark
+        // stays, and the next run looks.
+        const refused = error instanceof PostizProblem && error.status >= 400 && error.status < 500
+        if (refused && !sent) await update(owned.id, { creating_at: owned.creating_at ?? null }).catch(() => {})
         throw error
       } finally {
         await release(row.id)
@@ -3433,7 +3443,7 @@ async function failed(post: Post, error: unknown): Promise<void> {
       error: `${problem.message} Trying again ${busy ? 'by itself' : 'every half hour'}.`,
       attempts,
       retry_at: new Date(Date.now() + (busy ? Math.max(5 * MINUTE, free - Date.now()) : 30 * MINUTE)).toISOString(),
-      creating_at: null,
+      ...((error as { keepMark?: boolean } | null)?.keepMark ? {} : { creating_at: null }),
     })
     return
   }
