@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { CaptionWord } from './captions'
-import { colourMatch, conversation, pairTakes, pairTurns, piecesOf, scriptOf, seamColumn, sideOf, splitTurns } from './twin'
+import { colourMatch, conversation, pairTakes, pairTurns, piecesOf, scriptOf, seamColumn, sideOf, splitTurns, voiceEnds, type Turn } from './twin'
 
 /** Words said one after another from `at`, `each` seconds apiece, with a
  *  short breath inside a line. */
@@ -194,5 +194,45 @@ describe('two of you: which takes go together', () => {
 
   it('says plainly what a take is missing', () => {
     expect(pairTakes([{ id: 'L', side: 'left', at: 1 }]).alone[0].why).toBe('no right take yet')
+  })
+})
+
+describe('a line never plays into the same take\'s next line', () => {
+  // His report (2026-12-05): right says "I lost ten pounds", then a bit of
+  // its next line plays before the left answers. The reader stretched
+  // "pounds" over the pause, right up to "Got".
+  const lost = line(2, 'I lost ten pounds')
+  lost[3] = { ...lost[3], end: 4.95 }
+  const got = line(5, 'Got mine down to three')
+  const right: Turn[] = [
+    { start: lost[0].start, end: lost[3].end, words: lost },
+    { start: got[0].start, end: got[got.length - 1].end, words: got },
+  ]
+  const leftTurns: Turn[] = [
+    { start: 1, end: 1.5, words: line(1, 'hey') },
+    { start: 8, end: 8.5, words: line(8, 'what') },
+  ]
+  const order = [
+    { side: 'right' as const, index: 0 },
+    { side: 'left' as const, index: 1 },
+    { side: 'right' as const, index: 1 },
+  ]
+
+  it('stops before the next line starts, even with the last word stretched', () => {
+    const made = conversation({ turns: leftTurns, length: 20 }, { turns: right, length: 20 }, order)
+    const first = made.shots.filter((s) => s.speaker === 'right')[0]
+    expect(first.right.to).toBeLessThanOrEqual(5 - 0.08 + 1e-9)
+  })
+
+  it('ends a line where the sound goes quiet after its last word', () => {
+    const [fixed] = voiceEnds(right, [{ from: 3.4, to: 4.9 }])
+    expect(fixed!.end).toBeCloseTo(3.4)
+    expect(fixed!.words[3].end).toBeCloseTo(3.4)
+    const made = conversation({ turns: leftTurns, length: 20 }, { turns: [fixed, right[1]], length: 20 }, order)
+    expect(made.shots.filter((s) => s.speaker === 'right')[0].right.to).toBeLessThan(3.7)
+  })
+
+  it('leaves a line alone when no quiet is found in it', () => {
+    expect(voiceEnds(right, [])).toEqual(right)
   })
 })

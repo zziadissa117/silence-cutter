@@ -3,6 +3,15 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Two of you: a line never plays into the start of the next one
+- His report (2026-12-05): after the right side says "I lost 10 lbs", a fraction of its next line plays,
+  then the left cuts in, then the order goes on.
+- Why: the speech reader often stretches a line's last word over the pause after it, up to the next line,
+  so the line played on through the pause into the start of the next one.
+- Now each line ends where the take's sound goes quiet after its last word (`twin.voiceEnds`, the take's
+  quiet read in `twinRender.quietOf`), and a line is never played past 0.08 s before the same take's next
+  line starts (`conversation`, `NEXT_LINE_GUARD`). Videos already made stay as they are until made again.
+
 ## Trybe: Edit captions on Two of you videos; the ones made before moved in, by campaign
 - His ask (2026-12-05): "Make it so we can edit again the captions" on Two of you videos in the Trybe tab,
   and "Add the old already made vids in the Trybe section and categorize by campaign".

@@ -20,7 +20,9 @@ import {
   type InputVideoTrack,
 } from 'mediabunny'
 
+import { decodeAudio } from '../media/audio'
 import { SilenceCutError } from '../media/errors'
+import { BALANCED_SETTINGS, findSilentRanges } from '../media/silenceMath'
 import { createOutputSink } from '../media/outputSink'
 import { MAX_CHANNELS, SAFE_SAMPLE_RATE, isSilenceCutSupported } from '../media/silenceCut'
 import { CAPTION_LEAD, PHRASE_HOLD_SEC, captionAt, captionRanges, drawStyledCaption, type CaptionSize, type CaptionSpot, type CaptionStyle, type CaptionWord } from './captions'
@@ -35,7 +37,7 @@ import { makeSize, videoQuality } from './quality'
 import { cover } from './reaction'
 import { prepareMusic } from './sounds'
 import { drawOverlay, readyOverlay, type OverlayPlace, type ReadyOverlay } from './stepOverlays'
-import { colourMatch, conversation, pairTurns, seamColumn, type Conversation, type Shot, type TwinSide } from './twin'
+import { colourMatch, conversation, pairTurns, seamColumn, voiceEnds, type Conversation, type Shot, type Span, type TwinSide } from './twin'
 import { byScript, type ScriptLine } from './twinScript'
 import { Limiter } from './voice'
 import { report } from '../report'
@@ -165,6 +167,18 @@ function bandColour(data: Uint8ClampedArray, w: number, h: number, x: number): n
   return sum.map((s) => s / Math.max(1, n))
 }
 
+/** The quiet in a take's sound (0.2 s or more), on its clock - nothing when
+ *  it can't be read: the lines are then as the words say. */
+async function quietOf(clip: Clip): Promise<Span[]> {
+  if (!clip.audio) return []
+  try {
+    const { levels } = await decodeAudio(clip.audio, false, clip.duration)
+    return findSilentRanges(levels, { ...BALANCED_SETTINGS, minSilenceSec: 0.2 }).map((r) => ({ from: r.start, to: r.end }))
+  } catch {
+    return []
+  }
+}
+
 export async function renderTwin(input: TwinInput, onProgress?: (fraction: number) => void): Promise<TwinResult> {
   if (!(await isSilenceCutSupported())) {
     throw new SilenceCutError("This browser can't make video yet. Update to the newest iOS/Safari, or use a computer.")
@@ -183,7 +197,11 @@ export async function renderTwin(input: TwinInput, onProgress?: (fraction: numbe
     const right = await openClip(input.right, 'right take')
     clips.push(left, right)
     const scripted = input.script ? byScript(input.leftWords, input.rightWords, input.script) : null
-    const turns = scripted ?? pairTurns(input.leftWords, input.rightWords)
+    const heard = scripted ?? pairTurns(input.leftWords, input.rightWords)
+    // Each line ended where his voice stops in the take, not where the
+    // speech reader stretched its last word to (twin.voiceEnds).
+    const [leftQuiet, rightQuiet] = await Promise.all([quietOf(left), quietOf(right)])
+    const turns = { ...heard, left: voiceEnds(heard.left, leftQuiet), right: voiceEnds(heard.right, rightQuiet) }
     // What it went by, for his reports: the script's lines found in each take.
     const found = (list: readonly unknown[]) => `${list.filter(Boolean).length}/${list.length}`
     report({

@@ -141,6 +141,28 @@ function fitOf(left: Turn[], right: Turn[]): number {
   return n === 0 ? 1.5 : miss / n
 }
 
+/** The least gap kept before the same take's next line: a line never plays
+ *  into the start of the one he says after it (his report, 2026-12-05: "after
+ *  the right side says 'I lost 10 lbs', he says the next phrase, and that
+ *  next phrase gets cut off by the left side"). */
+export const NEXT_LINE_GUARD = 0.08
+
+/** Where each line really ends: the speech reader often stretches a line's
+ *  last word over the pause after it, up to the next line - so the line
+ *  played on through the pause into the next one. Its end is pulled back to
+ *  where the take's sound goes quiet after its last word starts (`silences`:
+ *  the quiet found in the take's sound, on its clock). */
+export function voiceEnds<T extends Turn | null>(turns: readonly T[], silences: readonly Span[]): T[] {
+  return turns.map((turn) => {
+    if (!turn || turn.words.length === 0) return turn
+    const last = turn.words[turn.words.length - 1]
+    const quiet = silences.find((s) => s.from >= last.start + 0.12 && s.from < turn.end)
+    if (!quiet) return turn
+    const end = quiet.from
+    return { ...turn, end, words: turn.words.map((w) => (w.end > end ? { ...w, end: Math.max(w.start + 0.05, end) } : w)) } as T
+  })
+}
+
 /** A turn's pieces: its words with a little air around them, long pauses
  *  inside it cut out. */
 export function piecesOf(turn: Turn, takeLength: number): Span[] {
@@ -206,6 +228,16 @@ export function conversation(left: Side, right: Side, order: readonly Talk[] = a
       const before = own.turns.slice(0, index).filter((t): t is Turn => t !== null).pop()
       const from = Math.max(0, before ? before.end + TAIL : 0, turn.start - BEAT)
       if (from < pieces[0].from) pieces[0] = { ...pieces[0], from }
+    }
+    // Never into the start of this take's next line.
+    const nextOwn = own.turns.filter((t): t is Turn => t !== null && t !== turn && t.start > turn.start).reduce<number>((m, t) => Math.min(m, t.start), Infinity)
+    if (Number.isFinite(nextOwn)) {
+      const lastStart = turn.words.length > 0 ? turn.words[turn.words.length - 1].start : turn.start
+      const limit = Math.max(lastStart + 0.1, nextOwn - NEXT_LINE_GUARD)
+      for (let i = pieces.length - 1; i >= 0; i--) {
+        if (pieces[i].from >= limit) pieces.splice(i, 1)
+        else if (pieces[i].to > limit) pieces[i] = { ...pieces[i], to: limit }
+      }
     }
     const total = pieces.reduce((n, p) => n + (p.to - p.from), 0)
     if (total <= 0) continue
