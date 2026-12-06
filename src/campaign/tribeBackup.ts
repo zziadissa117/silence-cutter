@@ -10,7 +10,7 @@
 
 import { downloadFile } from './talkLink'
 import { call, sendBlob, serverFiles, serverUrl } from './serverLink'
-import { heldVideos, loadHeldVideo, loadRecording, markTribeBackedUp, restoreTribe, tribeRow, type PendingJob, type StoredJob } from './store'
+import { loadHeldVideo, loadRecording, markTribeBackedUp, restoreTribe, tribeKept, tribeRow, type PendingJob, type StoredJob } from './store'
 
 const PREFIX = 'tribe-'
 
@@ -101,7 +101,10 @@ export async function deleteFromServer(jobId: string): Promise<void> {
 export async function serverOnly(): Promise<StoredJob[]> {
   if (!backupOn()) return []
   const files = await serverFiles()
-  const here = (await heldVideos()).filter((r) => r.tribe).map((r) => r.id)
+  // Every Trybe video on this phone, those being edited again too (his
+  // report, 2026-12-06: one being edited showed as "on your server, not on
+  // this phone" - its made time is cleared while it is edited).
+  const here = (await tribeKept()).map((r) => r.id)
   const rows: StoredJob[] = []
   for (const id of onlyOnServer(files, here)) {
     try {

@@ -38,7 +38,7 @@ import { VideoPicker } from '../VideoPicker'
 import { BankView } from './BankView'
 import { MusicBankView } from './MusicBankView'
 import { VideoBankView } from './VideoBankView'
-import { findSong, loadMusicBank, songFile, syncSongs } from './musicBank'
+import { findSong, loadMusicBank, songFile, songName, syncSongs } from './musicBank'
 import { BatchView } from './BatchView'
 import { copiesToMake, dislikedBy, keepStopped, nextInLine, oneAtATime, overfull, settled, startOver, stopBatch, takenBy, topUp, trimDown, type BatchVideo } from './batchRun'
 import { NOT_ALLOWED, trialAngle, trialFileName, withAccounts } from './trialLoop'
@@ -801,7 +801,7 @@ export function CampaignApp() {
         source.kind === 'video'
           ? await up(talkFileId('vb', source.videoId), await bankVideoFile(source.videoId), 'video.mp4')
           : source.kind === 'phone'
-            ? await up(talkFileId('ov', job.id, picture.id), await loadOverlayFile(job.id, picture.id, source.type).catch(() => null), source.name)
+            ? await up(talkFileId('ov', job.id, picture.id), await ownOverlay(job.id, picture), source.name)
             : null
       if (fileId) handVideos.push({ picture, fileId })
     }
@@ -1959,11 +1959,12 @@ export function CampaignApp() {
       }))
       setJobs((current) => [...restored, ...current])
       const held = restored.filter((j) => j.status === 'held').length
-      setNotice(
-        held > 0
-          ? `${held} video${held === 1 ? ' is' : 's are'} stopped - by you, or because ${held === 1 ? 'it' : 'they'} stopped the page more than once. Start ${held === 1 ? 'it' : 'them'} by hand, or remove ${held === 1 ? 'it' : 'them'}.`
-          : `Picked up ${restored.length} video${restored.length === 1 ? '' : 's'} that hadn't finished.`,
-      )
+      // Videos picked up again simply carry on: no note about it (his ask,
+      // 2026-12-06: "Please stop saying ... picked up two videos that hadn't
+      // finished. It's so useless."). Only stopped ones need him.
+      if (held > 0) {
+        setNotice(`${held} video${held === 1 ? ' is' : 's are'} stopped - by you, or because ${held === 1 ? 'it' : 'they'} stopped the page more than once. Start ${held === 1 ? 'it' : 'them'} by hand, or remove ${held === 1 ? 'it' : 'them'}.`)
+      }
     })
     return () => {
       cancelled = true
@@ -4850,7 +4851,7 @@ export function CampaignApp() {
         source.kind === 'video'
           ? await bankVideoFile(source.videoId)
           : source.kind === 'phone'
-            ? await loadOverlayFile(job.id, picture.id, source.type).catch(() => null)
+            ? await ownOverlay(job.id, picture)
             : null
       if (file) videos.push({ picture, file })
       else lost++
@@ -5024,6 +5025,19 @@ export function CampaignApp() {
   }
 
   /** An automatic picture's file, while it is only on the timeline. */
+  /** A picture, video or sound of his kept with a video - or, a video from
+   *  his phone whose copy is gone, the same one kept in the campaign's video
+   *  bank (his report, 2026-12-06: on Edit again it was on the timeline but
+   *  not on the video). */
+  const ownOverlay = async (jobId: string, m: ManualPicture): Promise<Blob | null> => {
+    const type = ownFile(m)
+    if (!type) return null
+    const kept = await loadOverlayFile(jobId, m.id, type).catch(() => null)
+    if (kept || m.source.kind !== 'phone' || !isVideo(m)) return kept
+    const name = songName(m.source.name)
+    const same = videoBankRef.current.find((v) => v.name === name && (!m.length || Math.abs(v.seconds - m.length) < 0.5))
+    return same ? videoFile(same).catch(() => null) : null
+  }
   const autoImage = (job: Job, m: ManualPicture): Promise<Blob | null> | null => {
     const file = autoFiles.current.get(`${job.id}:${m.id}`)
     return file ? Promise.resolve(file) : null
@@ -5411,7 +5425,7 @@ export function CampaignApp() {
         onPhoneVideo={(video) => keepPhoneVideo(cutsJob.campaignId, video)}
         onNameVideo={nameVideo}
         defaults={angleBankDefaults(cutsJob)}
-        loadImage={(m) => autoImage(cutsJob, m) ?? (ownFile(m) ? loadOverlayFile(cutsJob.id, m.id, ownFile(m)!) : Promise.resolve(null))}
+        loadImage={(m) => autoImage(cutsJob, m) ?? ownOverlay(cutsJob.id, m)}
         loadSound={(m) => soundFileOf(cutsJob.id, m)}
         videoBank={editorVideos(cutsJob.campaignId)}
         loadVideo={bankVideoFile}
@@ -5472,7 +5486,7 @@ export function CampaignApp() {
           onPhoneVideo: (video) => keepPhoneVideo(reviewJob.campaignId, video),
           onNameVideo: nameVideo,
           defaults: angleBankDefaults(reviewJob),
-          loadImage: (m) => autoImage(reviewJob, m) ?? (ownFile(m) ? loadOverlayFile(reviewJob.id, m.id, ownFile(m)!) : Promise.resolve(null)),
+          loadImage: (m) => autoImage(reviewJob, m) ?? ownOverlay(reviewJob.id, m),
           loadSound: (m) => soundFileOf(reviewJob.id, m),
           videoBank: editorVideos(reviewJob.campaignId),
           loadVideo: bankVideoFile,

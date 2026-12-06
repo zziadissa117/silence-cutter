@@ -3,6 +3,22 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Videos put on always show on Edit again; no "Picked up ... hadn't finished"; Trybe keeps a video being edited in its list
+- His report (2026-12-06, Trybe, Edit again): a video he had put on was on the timeline but not on the
+  preview (pictures were). A video from his phone was kept only as the edit's own copy; when that copy was
+  gone, nothing showed. Now, once it is kept in the campaign's video bank (since 2026-12-05), the video on
+  the timeline is that bank video - kept with the campaign, never lost with an edit; one put on before is
+  found again in the campaign's videos by name and length when its copy is gone (`CutsEditor` phone
+  picker, `CampaignApp.ownOverlay` - the preview, the phone's make and the server's). The iPhone, which
+  may not load a video nobody played, is asked to load it once and shown its frame at the playhead
+  (`CutsEditor` overlay videos).
+- His ask: "Please stop saying at the top 'picked up two videos that hadn't finished'". Gone; only videos
+  that stopped (and need him) are still said.
+- His report: on Trybe, a video being edited showed under "On your server, not on this phone" with Bring
+  back / Delete. Its made time is cleared while it is edited, so the server check didn't see it on the
+  phone. It now counts every Trybe video on the phone, edited or not; the one being edited stays under
+  "Waiting on Trybe" (`tribeBackup.serverOnly` uses `store.tribeKept`).
+
 ## Two of you: the takes' caption check opens over the whole screen on the iPhone
 - His report (2026-12-06): "the UI on the batch caption section for the side by side videos does not show
   correctly, I can't change them."

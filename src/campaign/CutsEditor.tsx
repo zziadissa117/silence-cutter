@@ -1192,10 +1192,10 @@ export function CutsEditor({
   /** Puts a picture or a video on the video at the playhead: it comes up
    *  there, so the playhead has to be on a part of the video that is kept.
    *  A video stays up for its own length, at most a minute. */
-  const addOverlay = (source: ManualPicture['source'], file?: Blob, length?: number | null) => {
+  const addOverlay = (source: ManualPicture['source'], file?: Blob, length?: number | null): string | null => {
     if (partAt(keepRef.current, tRef.current) < 0) {
       setPicNote(onCutPart)
-      return
+      return null
     }
     const id = newPictureId()
     if (file) newFiles.current.set(id, file)
@@ -1217,6 +1217,7 @@ export function CutsEditor({
     setSelectedPic(id)
     setPicking(false)
     setPicNote(null)
+    return id
   }
 
   /** Words at the playhead, in the middle, in the headline's look: their box
@@ -1370,7 +1371,16 @@ export function CutsEditor({
     for (const o of overlays) {
       if (!isVideo(o)) continue
       const el = videoEls.current.get(o.id)
-      if (!el || el.readyState < 1) continue
+      if (!el) continue
+      if (el.readyState < 1) {
+        // The iPhone may not load a video nobody has played yet: asked to,
+        // once, so it shows on the preview where its bar is.
+        if (!el.dataset.asked) {
+          el.dataset.asked = '1'
+          el.load()
+        }
+        continue
+      }
       const local = outT - outputTime(keep, o.at)
       if (local < 0 || local >= o.seconds) {
         if (!el.paused) el.pause()
@@ -2231,6 +2241,10 @@ export function CutsEditor({
                     const ratio = v.videoWidth / v.videoHeight
                     setPicAspect((a) => (a[o.id] === ratio ? a : { ...a, [o.id]: ratio }))
                   }
+                  // Its frame for where the playhead is, at once (the iPhone
+                  // shows nothing on a video it hasn't moved to yet).
+                  const local = outT - outputTime(keep, o.at)
+                  v.currentTime = Math.max(0, Math.min(local, o.seconds - 0.05, (v.duration || o.seconds) - 0.05))
                 }}
                 {...hold}
               />
@@ -2776,14 +2790,22 @@ export function CutsEditor({
               if (!file) return
               const type = file.type || (/\.(mov|mp4|m4v)$/i.test(file.name) ? 'video/mp4' : 'image/png')
               if (type.startsWith('video/')) {
-                void lengthOf(file).then((length) => addOverlay({ kind: 'phone', name: file.name, type }, file, length))
-                // Kept in the campaign's videos straight away too (his ask,
-                // 2026-12-05), then named right here like a picture.
-                void onPhoneVideo?.(file)
-                  .then((video) => {
-                    if (video && video.words.length === 0) setNaming({ id: video.id, text: '', video: true })
-                  })
-                  .catch(() => undefined)
+                void lengthOf(file).then((length) => {
+                  const id = addOverlay({ kind: 'phone', name: file.name, type }, file, length)
+                  // Kept in the campaign's videos straight away too (his ask,
+                  // 2026-12-05), then named right here like a picture - and
+                  // the video on the timeline is that bank video from then
+                  // on: its file kept with the campaign, never lost with an
+                  // edit (his report, 2026-12-06: on Edit again it was on the
+                  // timeline but not on the video).
+                  void onPhoneVideo?.(file)
+                    .then((video) => {
+                      if (!video) return
+                      if (id) setOverlays((list) => list.map((o) => (o.id === id ? { ...o, source: { kind: 'video', videoId: video.id } } : o)))
+                      if (video.words.length === 0) setNaming({ id: video.id, text: '', video: true })
+                    })
+                    .catch(() => undefined)
+                })
               } else {
                 addOverlay({ kind: 'phone', name: file.name, type }, file)
                 // Kept in the campaign's pictures straight away, then named
