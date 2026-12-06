@@ -7,6 +7,7 @@
 // (`captions`, `checked`: never respelled by the script again).
 
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 
 import { batchCaptionLook, type BankFile, type BatchBank, type BatchFormat } from './batch'
 import { CaptionReview } from './CaptionReview'
@@ -73,6 +74,15 @@ export function TwinCaptions({
   const [missing, setMissing] = useState(false)
   const take = takes[at]
 
+  // The Batch tab behind doesn't scroll under his finger while it is open.
+  useEffect(() => {
+    const was = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = was
+    }
+  }, [])
+
   useEffect(() => {
     let alive = true
     setFile(null)
@@ -105,10 +115,13 @@ export function TwinCaptions({
   }
   const look = batchCaptionLook(format, bank, { style: defaultCaptionStyle(), size: defaultCaptionSize() })
   const side = take.role === 'left' ? 'Left take' : take.role === 'right' ? 'Right take' : 'Take'
-  return (
-    // Over the whole screen like the Cutter's own check (DropCheck): under
-    // the phrases' sheet, which a full page would hide.
-    <div className="drop-check-screen">
+  // On the page's body, not inside the format's card (his report,
+  // 2026-12-06: "does not show correctly, I can't change them"): the card
+  // clips what spills out of it, and on the iPhone that caught this whole
+  // screen too. Over the whole screen like the Cutter's own check
+  // (DropCheck), under the phrases' sheet, which a full page would hide.
+  return createPortal(
+    <div className="drop-check-screen twin-captions-screen">
     <CaptionReview
       key={take.id}
       name={`${side}${takes.length > 1 ? ` (${at + 1} of ${takes.length})` : ''} · ${take.name}`}
@@ -143,6 +156,7 @@ export function TwinCaptions({
       onSkip={() => next(saved)}
       onClose={() => onClose(remade(saved), false, seen)}
     />
-    </div>
+    </div>,
+    document.body,
   )
 }

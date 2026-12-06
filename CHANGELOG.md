@@ -3,6 +3,15 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Two of you: the takes' caption check opens over the whole screen on the iPhone
+- His report (2026-12-06): "the UI on the batch caption section for the side by side videos does not show
+  correctly, I can't change them."
+- The check was drawn inside the format's card, which clips what spills out of it (`overflow: hidden`,
+  rounded corners); the iPhone kept the "whole screen" check caught inside the card. It is now put on the
+  page's body (like the phrases' sheet and the Cutter's own check), the Batch tab behind it doesn't scroll
+  under his finger, and phrases, size, look and height all change (`TwinCaptions` `createPortal`). Checked
+  in Chrome for Testing at iPhone size, inside the Batch tab's own layout; not on a real iPhone.
+
 ## Edit screen: Play no longer stops and replays at a cut; the timeline moves evenly
 - His report (2026-12-06), on the change just before: "at the cut the clip stops and replays many times
   weirdly at the same spot. The way the whole timeline moves looks like it's by chunks."
