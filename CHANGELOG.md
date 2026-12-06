@@ -3,6 +3,21 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Edit screen: Play no longer stops and replays at a cut; the timeline moves evenly
+- His report (2026-12-06), on the change just before: "at the cut the clip stops and replays many times
+  weirdly at the same spot. The way the whole timeline moves looks like it's by chunks."
+- Likely why (copied in a test browser, where it did exactly that; not seen on his phone): just after the
+  player is moved to the next clip, it can still say the old place, or one a frame before the clip. Play
+  took that as "in what was cut" and jumped again - and again.
+- Now, for a moment after Play starts or lands on a clip, the player is taken to be on that clip whatever
+  it says; a place a frame before a clip is that clip; an answer that isn't this move's is not waited on
+  for more than a moment. One stop per cut. The timeline only ever moves forward within a clip.
+- The first four cuts of the first Play send their numbers once (how long each took, what the player said)
+  as a `check`/`play` report - so what his iPhone really does can be read instead of guessed.
+- `CutsEditor` `play` (`landing`, `shown`, `LANDING_MS`, `BEFORE_CLIP`). Checked in Chrome for Testing three
+  ways - as is, with a player that answers late, with one that only says its place 4 times a second: one
+  stop per cut, about 0.1 s each, nothing of a cut played, the timeline never back. **Not on an iPhone.**
+
 ## Edit screen: Play ends each clip exactly on its end and starts the next exactly on its start
 - His ask (2026-12-06): "Whenever a clip ends and we're at the cut part, it should end exactly where it
   should end and then restart exactly at the cut. Right now, it's not doing that. It's continuously playing."

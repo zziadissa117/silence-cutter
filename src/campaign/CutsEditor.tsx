@@ -28,6 +28,7 @@
 // frame; and the video is asked for one frame at a time - always the latest
 // place - instead of a new jump on every scroll event.
 
+import { report } from '../report'
 import { afterClip, clockLeft, playingAt } from './editPlay'
 import { DeadZone } from './DeadZone'
 import { LinesInput } from './LinesInput'
@@ -132,6 +133,14 @@ const NO_GUIDES = { x: false, y: false }
  *  2026-11-16: "make it so it actually slides and moves (so you don't have
  *  to dezoom, then slide, then swipe, and slide again)"). `extra` is how far
  *  it has scrolled since the drag began, to add to the finger's distance. */
+/** How long after Play starts or lands on a clip the player's word on where
+ *  it is isn't taken against it, and how close before a clip counts as in it. */
+const LANDING_MS = 450
+const BEFORE_CLIP = 0.08
+
+/** The first cuts' numbers were sent (once a page). */
+let playReported = false
+
 /** This phone refused to start the player again after a cut (editPlay.ts):
  *  Play jumps while playing, as it used to, until the page is opened again. */
 let jumpWhilePlaying = false
@@ -1636,6 +1645,16 @@ export function CutsEditor({
     // A jump being made: the player is stopped, on its way to the next clip.
     let jumping = false
     let atEnd = 0
+    // Just started, or just landed on a clip: for a moment the phone may
+    // still say the old place, or one a frame before the clip. Taken as "in
+    // what was cut", it jumped again - and again: the clip stopped and
+    // replayed at the same spot (his report, 2026-12-06).
+    const cutNotes: string[] = []
+    let holds = 0
+    let landing = from
+    let landedAt = performance.now()
+    // What the timeline shows: only ever forward within a clip.
+    let shown = from
     const jump = (to: number | null) => {
       window.clearTimeout(atEnd)
       atEnd = 0
@@ -1654,30 +1673,55 @@ export function CutsEditor({
         if (v.playbackRate !== rate) v.playbackRate = rate
         said = to
         saidAt = performance.now()
+        landing = to
+        landedAt = saidAt
+        shown = to
         return
       }
       jumping = true
+      const leftAt = performance.now()
       v.pause()
       let gone = false
-      const go = () => {
+      // A player that never says it has arrived is started anyway.
+      let late = 0
+      const go = (event?: Event) => {
         if (gone) return
+        // Maybe another move's answer, or the player still saying the old
+        // place: a moment more, then it is started whatever it says.
+        if (event && Math.abs(v.currentTime - to) > 0.25) {
+          window.clearTimeout(late)
+          late = window.setTimeout(() => go(), 70)
+          return
+        }
         gone = true
         v.removeEventListener('seeked', go)
         window.clearTimeout(late)
         if (!mine()) return
+        // How the first cuts went on this phone, once (report.ts): how long
+        // each took, whether the player said it had arrived (s) or was
+        // started anyway (t), how far it said it was from the clip, and how
+        // often it was held on a clip while it settled. Numbers only.
+        cutNotes.push(`${Math.round(performance.now() - leftAt)}ms${event ? 's' : 't'} ${(v.currentTime - to).toFixed(2)}`)
+        if (cutNotes.length === 4 && !playReported) {
+          playReported = true
+          report({ kind: 'check', phase: 'play', message: `cuts ${cutNotes.join(', ')}; held ${holds}` })
+        }
         if (v.playbackRate !== rate) v.playbackRate = rate
         said = to
         saidAt = performance.now()
+        landing = to
+        landedAt = saidAt
+        shown = to
         jumping = false
         void v.play().catch(() => {
           // Refused: from the next Play on, it jumps while playing as before.
           jumpWhilePlaying = true
+          report({ kind: 'check', phase: 'play', message: 'the player would not start again after a cut' })
           if (mine()) stop()
         })
       }
       v.addEventListener('seeked', go)
-      // A player that never says it has arrived is started anyway.
-      const late = window.setTimeout(go, 1200)
+      late = window.setTimeout(() => go(), 1200)
       v.currentTime = to
     }
     const tick = () => {
@@ -1690,16 +1734,33 @@ export function CutsEditor({
           saidAt = stamp
         }
         const k = keepRef.current
-        const part = partAt(k, now)
+        let part = partAt(k, now)
+        const home = partAt(k, landing)
+        const ahead = playableFrom(k, now)
+        if (part !== home && home >= 0 && stamp - landedAt < LANDING_MS) {
+          // Not settled on the clip it was sent to yet: it is there.
+          part = home
+          holds += 1
+          said = landing
+          saidAt = stamp
+        } else if (part < 0 && ahead !== null && ahead - now < BEFORE_CLIP) {
+          // A frame before a clip: that clip.
+          part = partAt(k, ahead)
+          said = ahead
+          saidAt = stamp
+        }
         if (part < 0) {
           // In what was cut (he cut while it played): on to the next clip.
-          jump(playableFrom(k, now))
+          jump(ahead)
         } else {
           // Each clip at its own speed, his voice at its own pitch (the
           // finished video stretches it the same way - timeStretch.ts).
           const rate = speedOf(k[part])
           if (v.playbackRate !== rate) v.playbackRate = rate
-          const at = Math.min(playingAt(said, saidAt, stamp, rate), k[part].end)
+          // Never backwards within a clip: the timeline moved in steps when
+          // the player's own count came in behind the clock's.
+          const at = Math.min(Math.max(playingAt(said, saidAt, stamp, rate), shown >= k[part].start && shown <= k[part].end ? shown : k[part].start), k[part].end)
+          shown = at
           const next = afterClip(k, part)
           const end = k[part].end
           const left = clockLeft(k, part, at, rate)
