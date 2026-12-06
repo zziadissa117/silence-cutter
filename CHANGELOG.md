@@ -3,6 +3,25 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Edit screen: Play ends each clip exactly on its end and starts the next exactly on its start
+- His ask (2026-12-06): "Whenever a clip ends and we're at the cut part, it should end exactly where it
+  should end and then restart exactly at the cut. Right now, it's not doing that. It's continuously playing."
+- Why: Play only asked the player to jump once the clip's end had already gone by, and the phone goes on
+  playing what was cut while it looks for the next clip - so a bit of every cut was seen and heard.
+- Now the end of each clip is worked out ahead, to the millisecond (from where the player last said it was
+  and the clock since). The player is stopped right on it, moved while stopped, and started again on the
+  next clip's first frame. Nothing of a cut plays. Where two clips touch (a clip split for its speed) it
+  plays straight on. One player, as he asked on 2026-12-05 - no second hidden player.
+- If a phone refuses to start the player again by itself after a cut, Play stops once and from the next
+  tap jumps while playing as before (until the Cutter is opened again).
+- Underneath: `CutsEditor` `play` (`jump`, `playRun`), `editPlay.ts` (`playingAt`, `afterClip`,
+  `clockLeft`). The cut itself, the captions and the finished video are untouched - this is only what
+  Play shows.
+- Checked in Chrome for Testing with a real video, 5 clips: stopped at 1.988 / 5.996 / 8.091 s for ends at
+  2.0 / 6.0 / 8.1, started at 3.000 / 7.200 / 10.000, no moment of a cut played, each jump about 30 ms.
+  **Not checked on an iPhone**: there each cut will show as a very short hold on the clip's last frame
+  while the phone finds the next clip (how short, only his phone can say).
+
 ## Tonight's posting fixes, checked again
 - A second, separate read of tonight's changes (2026-12-05) found five things in them; all fixed before he
   deploys. **Needs deploying: run ./deploy-server.sh**

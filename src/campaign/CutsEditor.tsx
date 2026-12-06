@@ -28,6 +28,7 @@
 // frame; and the video is asked for one frame at a time - always the latest
 // place - instead of a new jump on every scroll event.
 
+import { afterClip, clockLeft, playingAt } from './editPlay'
 import { DeadZone } from './DeadZone'
 import { LinesInput } from './LinesInput'
 import {
@@ -131,6 +132,10 @@ const NO_GUIDES = { x: false, y: false }
  *  2026-11-16: "make it so it actually slides and moves (so you don't have
  *  to dezoom, then slide, then swipe, and slide again)"). `extra` is how far
  *  it has scrolled since the drag began, to add to the finger's distance. */
+/** This phone refused to start the player again after a cut (editPlay.ts):
+ *  Play jumps while playing, as it used to, until the page is opened again. */
+let jumpWhilePlaying = false
+
 export function edgeScroll(strip: HTMLElement | null, onScrolled: () => void) {
   const scroll0 = strip?.scrollLeft ?? 0
   let x = Number.NaN
@@ -1049,7 +1054,11 @@ export function CutsEditor({
     scrollTo(tRef.current)
   }, [px, scrollTo])
 
+  // Counts each Play and each stop: what a Play left waiting (a clip's end, a
+  // jump being made) knows it is no longer the one playing.
+  const playRun = useRef(0)
   const stop = useCallback(() => {
+    playRun.current += 1
     cancelAnimationFrame(frame.current)
     video.current?.pause()
     playingRef.current = false
@@ -1597,8 +1606,11 @@ export function CutsEditor({
     restore(next)
   }
 
-  /** Plays the kept parts from the playhead, jumping every gap, the
-   *  timeline following along. */
+  /** Plays the kept parts from the playhead, the timeline following along.
+   *  At a cut (editPlay.ts) the clip is stopped on its last frame, the player
+   *  moved while stopped, and started again on the next clip's first frame:
+   *  nothing of what was cut is seen or heard. Asked to jump while playing,
+   *  the phone went on playing what was cut until it had found the place. */
   const play = () => {
     const v = video.current
     if (!v) return
@@ -1615,27 +1627,104 @@ export function CutsEditor({
     v.playbackRate = speedOf(keepRef.current[partAt(keepRef.current, from)] ?? { start: 0, end: 0 })
     playingRef.current = true
     setPlaying(true)
-    void v.play().catch(() => stop())
-    const tick = () => {
-      const now = v.currentTime
-      const next = playableFrom(keepRef.current, now)
-      if (next === null) {
+    const run = ++playRun.current
+    const mine = () => playingRef.current && playRun.current === run
+    void v.play().catch(() => mine() && stop())
+    // Where the player last said it was, and when (editPlay.playingAt).
+    let said = from
+    let saidAt = performance.now()
+    // A jump being made: the player is stopped, on its way to the next clip.
+    let jumping = false
+    let atEnd = 0
+    const jump = (to: number | null) => {
+      window.clearTimeout(atEnd)
+      atEnd = 0
+      if (!mine() || jumping) return
+      if (to === null) {
         stop()
         return
       }
-      if (next > now + 0.02) v.currentTime = next
-      // Each clip at its own speed, his voice at its own pitch (the
-      // finished video stretches it the same way - timeStretch.ts).
-      const part = partAt(keepRef.current, next)
+      const part = partAt(keepRef.current, to)
       const rate = part >= 0 ? speedOf(keepRef.current[part]) : 1
-      if (v.playbackRate !== rate) v.playbackRate = rate
-      scrollTo(next)
-      followTime(next)
-      if (v.paused || v.ended) {
-        stop()
+      scrollTo(to)
+      followTime(to)
+      if (jumpWhilePlaying) {
+        // A phone that wouldn't start again by itself: as before.
+        v.currentTime = to
+        if (v.playbackRate !== rate) v.playbackRate = rate
+        said = to
+        saidAt = performance.now()
         return
       }
-      frame.current = requestAnimationFrame(tick)
+      jumping = true
+      v.pause()
+      let gone = false
+      const go = () => {
+        if (gone) return
+        gone = true
+        v.removeEventListener('seeked', go)
+        window.clearTimeout(late)
+        if (!mine()) return
+        if (v.playbackRate !== rate) v.playbackRate = rate
+        said = to
+        saidAt = performance.now()
+        jumping = false
+        void v.play().catch(() => {
+          // Refused: from the next Play on, it jumps while playing as before.
+          jumpWhilePlaying = true
+          if (mine()) stop()
+        })
+      }
+      v.addEventListener('seeked', go)
+      // A player that never says it has arrived is started anyway.
+      const late = window.setTimeout(go, 1200)
+      v.currentTime = to
+    }
+    const tick = () => {
+      if (!mine()) return
+      if (!jumping) {
+        const now = v.currentTime
+        const stamp = performance.now()
+        if (now !== said) {
+          said = now
+          saidAt = stamp
+        }
+        const k = keepRef.current
+        const part = partAt(k, now)
+        if (part < 0) {
+          // In what was cut (he cut while it played): on to the next clip.
+          jump(playableFrom(k, now))
+        } else {
+          // Each clip at its own speed, his voice at its own pitch (the
+          // finished video stretches it the same way - timeStretch.ts).
+          const rate = speedOf(k[part])
+          if (v.playbackRate !== rate) v.playbackRate = rate
+          const at = Math.min(playingAt(said, saidAt, stamp, rate), k[part].end)
+          const next = afterClip(k, part)
+          const end = k[part].end
+          const left = clockLeft(k, part, at, rate)
+          const over = () => {
+            atEnd = 0
+            // The clips as they are now: he may have cut meanwhile.
+            const first = keepRef.current.find((r) => r.start >= end - 0.001)
+            jump(first ? first.start : null)
+          }
+          if (next !== 'on') {
+            if (left <= 0.004) over()
+            // The clip's last moments: stopped on the clock, to the
+            // millisecond, not on the next frame drawn.
+            else if (left < 0.06 && !atEnd) atEnd = window.setTimeout(over, Math.max(0, left * 1000 - 3))
+          }
+          scrollTo(at)
+          followTime(at)
+          if (!jumping && mine() && (v.paused || v.ended)) {
+            window.clearTimeout(atEnd)
+            stop()
+            return
+          }
+        }
+      }
+      if (mine()) frame.current = requestAnimationFrame(tick)
     }
     frame.current = requestAnimationFrame(tick)
   }
