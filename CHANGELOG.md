@@ -3,6 +3,13 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Edit screen: no caption words under the timeline's clips
+- His ask (2026-12-07): "right under the timeline there are words of the captions and i don't like it takes
+  up too much space". The words written small under each clip's frames are gone, and the rows under them
+  (Add sound, the headline, what he put on) moved up into the room they took. The captions are still all in
+  their sheet (the arrow over the toolbar, or the toolbar's Captions); trims still land between words as
+  before (`CutsEditor` `Track`, `ROWS_TOP`). Seen at 390x844 before (his screen recording) and after.
+
 ## Edit again: what he put on always shows on the video
 - His report (2026-12-07): on Edit again, even a week later, the pictures and videos he put on were on the
   timeline but not on the video.

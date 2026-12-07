@@ -2,7 +2,7 @@
 // 2026-11-10: "make it pretty similar to the TikTok one"): dark, the video big
 // at the top, the time and play under it, then the timeline of what plays -
 // the kept parts back to back as clips of small frames (filmstrip.ts), the
-// cut bits hidden, his words written small under them - and a row of bars
+// cut bits hidden (no words under them since 2026-12-07) - and a row of bars
 // for the headline and each thing put on. A playhead fixed in the middle:
 // slide the timeline to move through the video, pinch it to zoom.
 //
@@ -97,21 +97,17 @@ const START_PX = 110
 const ZOOMS = [40, 110, 300, 800, 2000]
 const MIN_PX = ZOOMS[0]
 const MAX_PX = ZOOMS[ZOOMS.length - 1]
-/** Lines the words are laid on under the frames, so fast speech doesn't
- *  pile them up. */
-const WORD_LINES = 2
-/** Roughly how wide a letter of the words is. */
-const LETTER_PX = 6.5
 /** How near a word's edge a trim has to come to land on it: right on it -
  *  at 10 px (a fingertip) a trim jumped to the next word when he meant
  *  between them (2026-11-02). */
 const SNAP_PX = 4
 /** The timeline from the top, as in TikTok: the time marks, the clips (its
- *  frames), his words under them, then a row for each thing put on. */
+ *  frames), then a row for each thing put on. */
 const CLIP_TOP = 24
 const CLIP_H = THUMB.height
-const WORD_TOP = CLIP_TOP + CLIP_H + 6
-const ROWS_TOP = WORD_TOP + WORD_LINES * 16 + 8
+// No words under the clips (his ask, 2026-12-07: they took too much room;
+// the captions are in their sheet, the arrow over the toolbar).
+const ROWS_TOP = CLIP_TOP + CLIP_H + 8
 const ROW_H = 34
 
 const clampPx = (px: number) => Math.min(MAX_PX, Math.max(MIN_PX, px))
@@ -267,19 +263,6 @@ export interface CutsControl {
   putBack(range: Range): void
 }
 
-/** Which line each word goes on, from where it starts on the timeline: the
- *  first where it clears the word before it on that line, or the one that
- *  ends earliest when none does. */
-function wordLines(words: readonly { x: number; text: string }[]): number[] {
-  const ends = Array.from({ length: WORD_LINES }, () => -Infinity)
-  return words.map((w) => {
-    let line = ends.findIndex((end) => end + 6 <= w.x)
-    if (line < 0) line = ends.indexOf(Math.min(...ends))
-    ends[line] = w.x + w.text.length * LETTER_PX
-    return line
-  })
-}
-
 /** A trim of a clip's start being dragged: that clip and the ones after it
  *  stay where the finger has them until it lets go, so the arrow stays
  *  under the finger - then they close up, as in TikTok. */
@@ -289,14 +272,13 @@ export interface ClipShift {
 }
 
 /** The clips as TikTok shows them - what plays, back to back, the cut bits
- *  hidden - each a row of small frames with his words under it; the one
+ *  hidden - each a row of small frames; the one
  *  he tapped framed in white with an arrow at each end to drag. Only the
  *  frames around what is on screen are laid out. */
 const Track = memo(function Track({
   keep,
   px,
   selected,
-  words,
   checks,
   strip,
   shift,
@@ -313,7 +295,6 @@ const Track = memo(function Track({
   keep: Range[]
   px: number
   selected: number | null
-  words: CaptionWord[]
   checks: CutCheck[]
   strip: Filmstrip
   shift: ClipShift | null
@@ -327,11 +308,6 @@ const Track = memo(function Track({
 }) {
   const clips = useMemo(() => clipsOf(keep), [keep])
   const left = (i: number) => clips[i].at * px + (shift && i >= shift.from ? shift.px : 0)
-  const said = useMemo(() => {
-    const kept = words.filter((w) => partAt(keep, (w.start + w.end) / 2) >= 0).map((w) => ({ text: w.text, x: outputTime(keep, w.start) * px }))
-    const lines = wordLines(kept)
-    return kept.map((w, i) => ({ ...w, line: lines[i] }))
-  }, [words, keep, px])
   const tile = THUMB.width
   return (
     <>
@@ -424,13 +400,6 @@ const Track = memo(function Track({
           />
         )
       })}
-      {said.map((w, i) =>
-        w.x < from * px - 200 || w.x > to * px + 200 ? null : (
-          <span key={`${w.x}-${i}`} className="tl-word" style={{ left: w.x, top: WORD_TOP + w.line * 16 }}>
-            {w.text}
-          </span>
-        ),
-      )}
     </>
   )
 })
@@ -2372,7 +2341,6 @@ export function CutsEditor({
                 keep={keep}
                 px={px}
                 selected={clipTapped}
-                words={words}
                 checks={checks}
                 strip={film}
                 shift={shift}
