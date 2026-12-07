@@ -686,6 +686,7 @@ export async function saveBankPicture(picture: BankPicture): Promise<void> {
 }
 
 export async function deleteBankPicture(id: string): Promise<void> {
+  await keepBankPictureCopies(id)
   await db.bank.delete(id)
   await enqueue('bank', id, Date.now(), true)
 }
@@ -741,6 +742,8 @@ export async function applyRemote(
   updatedAt: number,
   row: StoredRow | null,
 ): Promise<boolean> {
+  // Deleted on another phone: the videos still showing it keep a copy first.
+  if (row === null && kind === 'bank') await keepBankPictureCopies(id)
   return db.transaction('rw', db.looks, db.bank, db.outbox, async () => {
     const pending = await db.outbox.get(`${kind}:${id}`)
     if (pending && pending.updatedAt >= updatedAt) return false
@@ -1261,6 +1264,28 @@ export async function deleteCutout(reactionId: string): Promise<void> {
 // job does. (A bank picture is the bank's own - nothing is kept twice.)
 
 const overlayPrefix = (jobId: string, id: string) => `overlay-${jobId}-${id}#`
+
+/** A bank picture or bank video about to be deleted: each video that has it
+ *  on its timeline keeps a copy under its own id first, so Edit again and
+ *  making it again still show it (his ask, 2026-12-07: what he put on must
+ *  always appear). Copied only then - nothing is kept twice otherwise. */
+export async function keepCopiesFor(uses: (m: ManualPicture) => boolean, file: Blob | null): Promise<void> {
+  if (!file || file.size === 0) return
+  const rows = await db.jobs.toArray().catch(() => [] as StoredJob[])
+  for (const row of rows) {
+    for (const m of row.day?.overlays ?? []) {
+      if (!uses(m)) continue
+      const have = await db.clipParts.where('key').startsWith(overlayPrefix(row.id, m.id)).count().catch(() => 0)
+      if (have === 0) await saveOverlayFile(row.id, m.id, file).catch(() => {})
+    }
+  }
+}
+
+async function keepBankPictureCopies(id: string): Promise<void> {
+  const row = await db.bank.get(id).catch(() => undefined)
+  if (!row?.image) return
+  await keepCopiesFor((m) => m.source.kind === 'bank' && m.source.pictureId === id, fromStoredFile(row.image))
+}
 
 export async function saveOverlayFile(jobId: string, id: string, file: Blob): Promise<void> {
   try {

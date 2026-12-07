@@ -23,3 +23,17 @@ describe('Trybe backups', () => {
     expect(onlyOnServer(files, ['a', 'b'])).toEqual([])
   })
 })
+
+describe('overlay backups', () => {
+  it('fit the server and belong to one video only', async () => {
+    const { overlayBackupId, isOverlayOf } = await import('./tribeBackup')
+    const long = 'x'.repeat(200)
+    const id = overlayBackupId(long, 'mp-mxcpiutt-aixwb')
+    expect(id.length).toBeLessThanOrEqual(80)
+    expect(/^[A-Za-z0-9_-]+$/.test(id)).toBe(true)
+    expect(overlayBackupId('a', 'p1')).not.toBe(overlayBackupId('a', 'p2'))
+    expect(isOverlayOf('abc', overlayBackupId('abc', 'p1'))).toBe(true)
+    expect(isOverlayOf('abc', 'tribe-abc-other-video')).toBe(false)
+    expect(isOverlayOf('abc', overlayBackupId('abc-o1', 'p1'))).toBe(false)
+  })
+})

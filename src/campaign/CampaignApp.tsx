@@ -788,8 +788,15 @@ export function CampaignApp() {
     }
     const manual: MakeOrder['manual'] = []
     for (const picture of (job.day?.overlays ?? []).filter(isPicture)) {
-      if (picture.source.kind === 'bank') manual.push({ picture })
-      else if (picture.source.kind === 'phone') {
+      if (picture.source.kind === 'bank') {
+        const id = picture.source.pictureId
+        if (bankRef.current.some((b) => b.id === id)) manual.push({ picture })
+        else {
+          // Deleted from the bank since: this video's own copy goes instead.
+          const fileId = await up(talkFileId('ov', job.id, picture.id), await ownOverlay(job.id, picture), 'picture.png')
+          if (fileId) manual.push({ picture, fileId })
+        }
+      } else if (picture.source.kind === 'phone') {
         const fileId = await up(talkFileId('ov', job.id, picture.id), await loadOverlayFile(job.id, picture.id, picture.source.type).catch(() => null), picture.source.name)
         if (fileId) manual.push({ picture, fileId })
       }
@@ -799,7 +806,8 @@ export function CampaignApp() {
       const source = picture.source
       const fileId =
         source.kind === 'video'
-          ? await up(talkFileId('vb', source.videoId), await bankVideoFile(source.videoId), 'video.mp4')
+          ? ((await up(talkFileId('vb', source.videoId), await bankVideoFile(source.videoId), 'video.mp4')) ??
+            (await up(talkFileId('ov', job.id, picture.id), await ownOverlay(job.id, picture), 'video.mp4')))
           : source.kind === 'phone'
             ? await up(talkFileId('ov', job.id, picture.id), await ownOverlay(job.id, picture), source.name)
             : null
@@ -4815,7 +4823,7 @@ export function CampaignApp() {
       let image: Blob | null | undefined = null
       if (picture.source.kind === 'bank') {
         const id = picture.source.pictureId
-        image = bankRef.current.find((b) => b.id === id)?.image
+        image = bankRef.current.find((b) => b.id === id)?.image ?? (await ownOverlay(job.id, picture))
       } else if (picture.source.kind === 'phone') image = await loadOverlayFile(job.id, picture.id, picture.source.type).catch(() => null)
       if (image) found.push({ picture, image })
       else lost++
@@ -4849,7 +4857,7 @@ export function CampaignApp() {
       const source = picture.source
       const file =
         source.kind === 'video'
-          ? await bankVideoFile(source.videoId)
+          ? ((await bankVideoFile(source.videoId)) ?? (await ownOverlay(job.id, picture)))
           : source.kind === 'phone'
             ? await ownOverlay(job.id, picture)
             : null
@@ -5030,6 +5038,10 @@ export function CampaignApp() {
    *  bank (his report, 2026-12-06: on Edit again it was on the timeline but
    *  not on the video). */
   const ownOverlay = async (jobId: string, m: ManualPicture): Promise<Blob | null> => {
+    // A bank picture or video deleted from its bank since: the copy this
+    // video kept of it then (store.keepCopiesFor).
+    if (m.source.kind === 'bank') return loadOverlayFile(jobId, m.id, 'image/png').catch(() => null)
+    if (m.source.kind === 'video') return loadOverlayFile(jobId, m.id, 'video/mp4').catch(() => null)
     const type = ownFile(m)
     if (!type) return null
     const kept = await loadOverlayFile(jobId, m.id, type).catch(() => null)

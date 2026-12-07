@@ -1098,9 +1098,20 @@ export function CutsEditor({
 
   // What is shown on the video: bank pictures from the bank, bank videos from
   // the video bank, the video's own from storage. Each looked for once.
+  // A file read is kept whenever it comes back, as long as the screen is
+  // open: tied to the run that asked, a redraw while the phone was still
+  // reading (each Edit again reads them all from storage) threw it away, and
+  // being "looked for" it was never read again - on the timeline, not on the
+  // video (his report, 2026-12-07).
   const looked = useRef(new Set<string>())
+  const open = useRef(true)
   useEffect(() => {
-    let alive = true
+    open.current = true
+    return () => {
+      open.current = false
+    }
+  }, [])
+  useEffect(() => {
     const want = overlays.filter((o) => !isText(o) && !urls[o.id] && !looked.current.has(o.id))
     if (want.length === 0) return
     for (const o of want) looked.current.add(o.id)
@@ -1109,10 +1120,13 @@ export function CutsEditor({
       for (const o of want) {
         let blob: Blob | null | undefined = null
         const source = o.source
-        if (source.kind === 'bank') blob = bank.find((b) => b.id === source.pictureId)?.image
+        // A bank picture or video deleted from its bank since: the copy the
+        // video kept of it then, through loadImage (CampaignApp.ownOverlay).
+        if (source.kind === 'bank') blob = bank.find((b) => b.id === source.pictureId)?.image ?? (await loadImage?.(o).catch(() => null))
         else if (source.kind === 'sound')
           blob = source.from === 'effect' ? effectFile(source.ref as MotionSound) : (newFiles.current.get(o.id) ?? (await loadSound?.(o).catch(() => null)))
-        else if (source.kind === 'video') blob = newFiles.current.get(o.id) ?? (await loadVideo?.(source.videoId).catch(() => null))
+        else if (source.kind === 'video')
+          blob = newFiles.current.get(o.id) ?? (await loadVideo?.(source.videoId).catch(() => null)) ?? (await loadImage?.(o).catch(() => null))
         else blob = newFiles.current.get(o.id) ?? (await loadImage?.(o).catch(() => null))
         if (blob) {
           const url = URL.createObjectURL(blob)
@@ -1120,12 +1134,18 @@ export function CutsEditor({
           next[o.id] = url
         } else looked.current.delete(o.id)
       }
-      if (alive && Object.keys(next).length > 0) setUrls((u) => ({ ...u, ...next }))
-    })()
-    return () => {
-      alive = false
-    }
+      if (!open.current) {
+        for (const url of Object.values(next)) URL.revokeObjectURL(url)
+        return
+      }
+      if (Object.keys(next).length > 0) setUrls((u) => ({ ...u, ...next }))
+    })().catch(() => {
+      // A read that failed part way: those not shown yet are looked for again.
+      for (const o of want) if (!urlsRef.current[o.id]) looked.current.delete(o.id)
+    })
   }, [overlays, bank, loadImage, loadVideo, loadSound, urls])
+  const urlsRef = useRef(urls)
+  urlsRef.current = urls
   useEffect(
     () => () => {
       for (const url of made.current) URL.revokeObjectURL(url)

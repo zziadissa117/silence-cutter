@@ -15,7 +15,7 @@ import type { BankFile } from './batch'
 import type { PopCue } from './look'
 import { fingerprint } from './fingerprint'
 import { songName } from './musicBank'
-import { deleteBankFile, getMeta, loadBankFile, saveBankFile, setMeta } from './store'
+import { deleteBankFile, getMeta, keepCopiesFor, loadBankFile, saveBankFile, setMeta } from './store'
 
 export interface BankVideo extends BankFile {
   /** What brings it up, e.g. "Claude Code". */
@@ -179,6 +179,8 @@ export async function updateVideo(id: string, fields: Partial<Pick<BankVideo, 'n
 export async function removeVideo(id: string): Promise<void> {
   const bank = await loadVideoBank()
   const gone = bank.find((v) => v.id === id)
+  // The videos still showing it keep a copy first (store.keepCopiesFor).
+  if (gone) await keepCopiesFor((m) => m.source.kind === 'video' && m.source.videoId === id, await loadBankFile(gone).catch(() => null))
   await saveVideoBank(bank.filter((v) => v.id !== id))
   await deleteBankFile(id).catch(() => {})
   if (gone?.poster) await deleteBankFile(gone.poster.id).catch(() => {})

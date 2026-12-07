@@ -3,6 +3,29 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Edit again: what he put on always shows on the video
+- His report (2026-12-07): on Edit again, even a week later, the pictures and videos he put on were on the
+  timeline but not on the video.
+- **The main cause, seen in the test browser**: the edit screen reads each overlay's file in the background.
+  If the screen redrew while the phone was still reading (on Edit again it reads all of them from storage),
+  what was read was thrown away - and, marked as already looked for, never read again. Reproduced at
+  390x844: a phone picture put on, the screen left and opened again - its bar on the timeline, nothing on
+  the video, its file still on the phone. Now a file read is always used while the screen is open, and one
+  whose read failed is looked for again (`CutsEditor` overlay files, `open`).
+- **A bank picture or bank video deleted from its bank** (More -> Bank, a campaign's pictures, or deleted on
+  another phone) took the only copy with it. Now, just before it goes, each video that still has it on its
+  timeline keeps a copy under its own id (`store.keepCopiesFor`, in `deleteBankPicture`, `applyRemote`,
+  `videoBank.removeVideo`); the edit screen, the phone's make and the Cutter server's order use that copy
+  when the bank's is gone (`CampaignApp.ownOverlay`, `manualPicturesFor`, `byHandFor`, `makeOrderFor`).
+  Copied only at that moment, so nothing takes double space otherwise. Checked in the test browser: a bank
+  picture put on, every bank picture removed, the video opened again - the picture is there.
+- **Trybe "Bring back to this phone"** brought the video, the recording and the edits, not the files he put
+  on. Those now go up with the backup (`tribe-<video>-o<8 letters>`, kept by the server like the rest) and
+  come back with it, and go when the backup is deleted (`tribeBackup.overlayBackupId`, `isOverlayOf`).
+  Videos backed up before this send theirs the next time they are backed up (after an edit).
+- How long Edit again lasts is unchanged: until the post goes out (14 days at most) and 2 hours after; a
+  Trybe video until it is approved. Within that, a video's own files go only with the video (`forgetJob`).
+
 ## Edit screen: the captions' height handle is a small arrow
 - His report (2026-12-07): the "Captions ↕" control took about half the screen. It is the handle on the
   video's right edge that moves the captions up or down (`CutsEditor` `.caption-grip`) - on a 218 px wide

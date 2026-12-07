@@ -15,6 +15,7 @@ vi.mock('./store', () => ({
     return blob ? new File([blob], file.name, { type: file.type }) : null
   }),
   deleteBankFile: vi.fn(async (id: string) => void files.delete(id)),
+  keepCopiesFor: vi.fn(async () => {}),
 }))
 vi.mock('./fingerprint', () => ({ fingerprint: vi.fn(async (file: Blob) => `fp-${await file.text()}`) }))
 
