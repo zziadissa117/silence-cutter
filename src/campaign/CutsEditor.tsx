@@ -2185,7 +2185,7 @@ export function CutsEditor({
               }}
               onPointerCancel={() => setGripY(null)}
             >
-              <span className="caption-grip-label">Captions ↕</span>
+              <span className="caption-grip-label" aria-hidden="true">↕</span>
             </span>
           ) : null}
           {url ? (

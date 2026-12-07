@@ -2455,7 +2455,7 @@ textarea.lines-input { resize: none; line-height: 1.35; overflow: hidden; }
 .caption-drag-hint { margin: 0 0 6px; }
 /* The captions' grip on the edit screen's video (CutsEditor captionGrip). */
 .caption-grip { position: absolute; right: 0; z-index: 7; transform: translateY(-50%); padding: 10px 0 10px 10px; touch-action: none; cursor: ns-resize; }
-.caption-grip-label { display: block; padding: 4px 8px; border-radius: 10px 0 0 10px; background: rgb(0 0 0 / 0.55); color: #fff; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.caption-grip-label { display: block; width: 18px; padding: 3px 0; border-radius: 8px 0 0 8px; background: rgb(0 0 0 / 0.45); color: #fff; font-size: 12px; line-height: 14px; font-weight: 700; text-align: center; }
 .caption-grip.on .caption-grip-label { background: var(--accent); }
 
 /* Tribe (TribeView.tsx): purple, its videos in a list with their still. */

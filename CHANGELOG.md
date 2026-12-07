@@ -3,6 +3,12 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Edit screen: the captions' height handle is a small arrow
+- His report (2026-12-07): the "Captions ↕" control took about half the screen. It is the handle on the
+  video's right edge that moves the captions up or down (`CutsEditor` `.caption-grip`) - on a 218 px wide
+  preview it was 86 px wide. Now just the arrow, 18 px; dragging it works as before (the same invisible
+  touch area around it). Seen at 390x844 in the edit screen and the caption check, before and after.
+
 ## Videos put on always show on Edit again; no "Picked up ... hadn't finished"; Trybe keeps a video being edited in its list
 - His report (2026-12-06, Trybe, Edit again): a video he had put on was on the timeline but not on the
   preview (pictures were). A video from his phone was kept only as the edit's own copy; when that copy was
