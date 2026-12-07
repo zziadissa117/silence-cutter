@@ -1294,6 +1294,9 @@ export function CutsEditor({
   // What is up at the playhead - and the one being edited, wherever the
   // playhead is - on the finished video's own clock, as the render times it.
   const outT = outputTime(keep, t)
+  useLayoutEffect(() => {
+    if (timer.current) timer.current.textContent = `${formatPrecise(outT)} / ${formatPrecise(total)}`
+  }, [outT, total])
   const upAt = (o: ManualPicture) => {
     const from = outputTime(keep, o.at)
     return outT >= from && outT < from + o.seconds
@@ -1627,8 +1630,14 @@ export function CutsEditor({
       return
     }
     const from = playableFrom(keepRef.current, tRef.current) ?? keepRef.current[0]?.start ?? 0
+    // Already showing that frame (he stopped scrolling there): started as it
+    // is. Sent there again, the iPhone looked for it from its key frame -
+    // on his 4K recordings the picture stood still about 1.5 s, the timeline
+    // crawled and then jumped (his screen recording, 2026-12-07).
+    window.clearTimeout(settleSeek.current)
+    const there = !v.seeking && !seeking.current.busy && !seeking.current.fast && seeking.current.want === null && Math.abs(v.currentTime - from) < 0.02
     seeking.current.want = null
-    v.currentTime = from
+    if (!there) v.currentTime = from
     v.muted = muteOwn
     v.preservesPitch = true
     ;(v as HTMLVideoElement & { webkitPreservesPitch?: boolean }).webkitPreservesPitch = true
@@ -2297,9 +2306,10 @@ export function CutsEditor({
       </div>
 
       <div className="tl-bar-row">
-        <span className="review-count cuts-timer" ref={timer}>
-          {formatPrecise(outputTime(keep, t))} / {formatPrecise(total)}
-        </span>
+        {/* Its text written here only (below, and while he scrolls): text
+            React drew, once replaced by a scroll's, was never updated again -
+            the time stood still while it played (his recording, 2026-12-07). */}
+        <span className="review-count cuts-timer" ref={timer} />
         <button type="button" className="tl-play" aria-label={playing ? 'Pause' : 'Play'} onClick={play}>
           {playing ? <PauseIcon /> : <PlayIcon />}
         </button>

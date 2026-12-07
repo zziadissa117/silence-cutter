@@ -3,6 +3,22 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Edit screen: Play starts at once on the frame under the playhead; the timer moves while it plays
+- His report and screen recording (2026-12-07): Play didn't start where the playhead was - it jumped back,
+  then came back; and it was laggy. Frame by frame: after the tap the picture stood still about 1.5 s while
+  the timeline crawled and the captions went on, then everything jumped forward. The timer said 0:01.382 all
+  the way through.
+- Why the standstill: Play sent the player to the playhead's moment again although it was already showing
+  that exact frame. The iPhone then looks for it again from the key frame before it - on his 4K recordings
+  that takes about 1.5 s. Now Play starts the player as it is when it already shows that frame (he stopped
+  scrolling there and the exact frame was found); it is moved only when it isn't (`CutsEditor` `play`,
+  `there`). Checked in Chrome for Testing: no seek at Play, and the timeline and picture move on at once.
+- Why the timer stood still: while he scrolls, the timer's text is written straight onto the screen; that
+  took the place of the text React draws, which from then on was updated off screen. The timer is now only
+  ever written that one way (`cuts-timer`, a layout effect). Checked: 1 s of Play moves it about 1 s.
+- Not checked on an iPhone. The jump back may have been the same seek (the player saying its old place
+  while it looked); if it is still there after this, a 10-second recording will show it.
+
 ## Edit screen: no caption words under the timeline's clips
 - His ask (2026-12-07): "right under the timeline there are words of the captions and i don't like it takes
   up too much space". The words written small under each clip's frames are gone, and the rows under them
