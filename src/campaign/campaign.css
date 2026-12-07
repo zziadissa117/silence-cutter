@@ -871,6 +871,9 @@ input[type='color']::-webkit-color-swatch { border: 0.5px solid var(--edge); bor
    headline are drawn on the canvas; a clear box over each is what a finger
    takes hold of. Pictures and videos are dragged straight away. */
 .cuts .review-frame canvas { z-index: 2; }
+/* The Cutter's own Play (previewPlayer.ts): over the video, under what he put on, seen only while it draws. */
+.cuts .review-frame canvas.play-canvas { z-index: 0; visibility: hidden; }
+.cuts .review-frame canvas.play-canvas.on { visibility: visible; }
 .review-frame video.cuts-pic-preview { inset: auto; object-fit: fill; border-radius: 6px; }
 .cuts-pic-preview { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .cuts-text-hold { position: absolute; z-index: 4; touch-action: none; cursor: grab; border-radius: 6px; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }

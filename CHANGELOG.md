@@ -3,6 +3,36 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Edit screen: Play like TikTok's editor - drawn by the Cutter, straight through every cut
+- His ask (2026-12-07): "like TikTok's editor: the playhead stays fixed in the middle, the timeline scrolls
+  under it smoothly every frame, and the picture plays without stopping at cuts" - without bringing back a
+  word heard twice at a cut, keeping the red + on each cut. His OK to build it: "Yes build it."
+- Why the old way couldn't: Play asked the phone's video player to jump at each cut, and on his 4K
+  recordings the iPhone stood still 0.7-0.95 s at every cut while it looked for the next frame (his phone's
+  reports, 2026-12-06). Two players taking turns had heard a word twice (2026-12-05).
+- Now the Cutter plays it itself (`previewPlayer.ts`): it reads his recording, decodes each clip's frames
+  ahead and draws them on a canvas over the video (the same way the finished video draws them - rotation,
+  colour), and lays his sound clip after clip on one audio clock, each piece placed to the sample, a cut
+  faded over 4 ms so it never clicks. The next clip is decoded while this one plays, so a cut costs nothing.
+  Nothing of what was cut is seen or heard: the moments shown come from the kept clips only
+  (`playClock.ts`: `segmentsFrom`, `momentAt`, `soundPieces`). A clip's speed plays at its speed, his
+  pitch kept, as in the finished video (`timeStretch.ts`).
+- The picture, the timeline, the timer, the captions and what he put on all follow that one clock, every
+  frame. If a clip isn't decoded in time (a very slow phone) the clock waits - the picture never runs ahead
+  of the sound. Play starts on the frame under the playhead (the video stays on it until the first drawn
+  frame covers it); Stop puts the video on the very frame it stopped on, and the canvas goes once it is
+  there - nothing jumps. His sound plays with the phone on silent, as the video's did (`audioSession`).
+- A phone that can't do this (no decoder for the file, a decoder that gives up) is said once in a
+  `fallback`/`play` report and gets the old Play until the Cutter is opened again (`CutsEditor`
+  `ownPlayFailed`). The first Play of each opening sends its numbers (`check`/`play` "drawn ..."): time
+  to the first frame, times the clock waited, the longest gap between frames, sound late.
+- Checked in Chrome for Testing: in the edit screen at 390x844 the first frame 117 ms after the tap, the
+  timeline moving every frame and never back, Stop back on the same frame; 12 clips with 11 cuts (two at 2x)
+  played their 6.00 s in 6.05 s, the clock never waiting, no moment of a cut shown, no sound late; on a
+  computer slowed 6x it waited instead of going out of step. **Not on an iPhone** (nothing here decodes his
+  HEVC): how fast his phone decodes his 4K clips is what its first report will say.
+- The cut, the captions and the finished video are untouched - this is only what Play shows.
+
 ## Shared formats: a student gets the product steps only, never his videos
 - His ask (2026-12-07): "When a student imports my product steps for a certain batch, it should not take the
   videos too. It should only import the product steps. They're not going to use my videos."

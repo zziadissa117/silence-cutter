@@ -555,6 +555,17 @@ the selected picture in `.pic-edit` (delete, seconds, size, start here, drag/pin
 
 ## The edit screen as TikTok's editor (headline, + Text, + Overlay)
 
+Play (since 2026-12-07) is the Cutter's own, not the phone's video player: `previewPlayer.ts` opens
+the recording with mediabunny (`VideoSampleSink`, `AudioBufferSink`), decodes the clips coming up
+(`Feed`, at most 3 at once, 3 frames ahead) and draws each frame on `canvas.play-canvas` over the
+`<video>` (under what he put on and the captions' canvas); his sound is read in pieces of at most
+1.5 s (`playClock.soundPieces`, stretched by `timeStretch.ts` at a clip's speed, 4 ms fades at
+cuts) and laid on one `AudioContext` clock. `playClock.momentAt` maps that clock to the moment of
+the recording; `CutsEditor.playDrawn` moves the timeline, timer and overlays with it each frame.
+The clock is held (`ctx.suspend`) while the next clip's first frame or sound isn't ready. Stop
+seeks the `<video>` to the frame stopped on and hides the canvas once it is there. Where it fails
+the old element Play (`editPlay.ts`) takes over for the page (`ownPlayFailed`).
+
 Everything he puts on a talking video in the edit screen is a `ManualPicture` in `day.overlays`,
 told apart by `source.kind`: `bank`/`phone` image (a picture, as above), `phone` with a `video/*`
 type or `video` (the video bank) - a video over him - and `text` (his words, `{ text, style }`).

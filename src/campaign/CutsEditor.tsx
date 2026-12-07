@@ -30,6 +30,8 @@
 
 import { report } from '../report'
 import { afterClip, clockLeft, playingAt } from './editPlay'
+import { segmentsFrom } from './playClock'
+import { PreviewPlayer } from './previewPlayer'
 import { DeadZone } from './DeadZone'
 import { LinesInput } from './LinesInput'
 import {
@@ -140,6 +142,12 @@ let playReported = false
 /** This phone refused to start the player again after a cut (editPlay.ts):
  *  Play jumps while playing, as it used to, until the page is opened again. */
 let jumpWhilePlaying = false
+
+/** The Cutter's own Play (previewPlayer.ts) failed on this phone: the phone's
+ *  player plays, as before, until the page is opened again. */
+let ownPlayFailed = false
+/** How the first drawn Play went was sent (once a page). */
+let drawnReported = false
 
 export function edgeScroll(strip: HTMLElement | null, onScrolled: () => void) {
   const scroll0 = strip?.scrollLeft ?? 0
@@ -816,6 +824,11 @@ export function CutsEditor({
   const [urls, setUrls] = useState<Record<string, string>>({})
   const made = useRef<string[]>([])
   const video = useRef<HTMLVideoElement>(null)
+  // The Cutter's own Play (previewPlayer.ts): its frames on this canvas,
+  // over the video while it plays and until the video shows the same frame.
+  const playCanvas = useRef<HTMLCanvasElement>(null)
+  const preview = useRef<PreviewPlayer | null>(null)
+  const drawnUp = useRef(false)
   const top = useRef<HTMLDivElement>(null)
   const phonePicker = useRef<HTMLInputElement>(null)
   const notePanel = useRef<HTMLParagraphElement>(null)
@@ -1035,14 +1048,60 @@ export function CutsEditor({
   // Counts each Play and each stop: what a Play left waiting (a clip's end, a
   // jump being made) knows it is no longer the one playing.
   const playRun = useRef(0)
+  /** The video shows the frame again: the drawn Play's canvas goes. */
+  const hideDrawn = () => {
+    drawnUp.current = false
+    playCanvas.current?.classList.remove('on')
+  }
+  // The Cutter's own Play for this recording, when this phone can decode it.
+  useEffect(() => {
+    if (!file || ownPlayFailed || typeof AudioContext === 'undefined') return
+    let gone = false
+    let ctx: AudioContext | null = null
+    try {
+      ctx = new AudioContext()
+    } catch {
+      return
+    }
+    const made = ctx
+    void PreviewPlayer.open(file, made).then((p) => {
+      if (gone) p?.close()
+      else preview.current = p
+    })
+    return () => {
+      gone = true
+      preview.current?.close()
+      preview.current = null
+      void made.close().catch(() => {})
+    }
+  }, [file])
   const stop = useCallback(() => {
     playRun.current += 1
     cancelAnimationFrame(frame.current)
     video.current?.pause()
+    const p = preview.current
+    const numbers = p?.numbers()
+    const at = p?.stop()
+    if (at != null && drawnUp.current) {
+      // Drawn by the Cutter: the video is sent to the same frame, and the
+      // canvas goes once it shows it - nothing jumps.
+      tRef.current = at
+      seek(at)
+      const v = video.current
+      if (v && !v.seeking && !seeking.current.busy && Math.abs(v.currentTime - at) < 0.0005) hideDrawn()
+      if (numbers && numbers.drawn > 30 && !drawnReported) {
+        drawnReported = true
+        report({
+          kind: 'check',
+          phase: 'play',
+          message: `drawn · first frame ${Math.round(numbers.firstMs)}ms · held ${numbers.holds}x ${Math.round(numbers.heldMs)}ms · ${numbers.drawn} frames, longest gap ${Math.round(numbers.longestGapMs)}ms · sound late ${numbers.soundLate}`,
+        })
+      }
+    } else hideDrawn()
     playingRef.current = false
     setPlaying(false)
     setT(tRef.current)
-  }, [])
+  }, [seek]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const onScroll = () => {
     // Following playback: the page moved it, not his finger.
@@ -1617,6 +1676,64 @@ export function CutsEditor({
     restore(next)
   }
 
+  /** Plays the kept parts from the playhead, drawn by the Cutter (his ask,
+   *  2026-12-07: like TikTok's editor - the picture never stops at a cut, the
+   *  timeline moves under the playhead every frame). previewPlayer.ts reads
+   *  the recording itself, the next clip ready before it comes; the video
+   *  stays on the frame under the playhead until the first frame is drawn
+   *  over it, so it starts exactly there. */
+  const playDrawn = (p: PreviewPlayer, canvas: HTMLCanvasElement) => {
+    const v = video.current
+    const from = playableFrom(keepRef.current, tRef.current) ?? keepRef.current[0]?.start ?? 0
+    window.clearTimeout(settleSeek.current)
+    seeking.current.want = null
+    v?.pause()
+    // Drawn at the size it is seen, at most a 1080 wide picture.
+    const box = canvas.getBoundingClientRect()
+    const scale = Math.min(window.devicePixelRatio || 1, 1080 / Math.max(1, box.width))
+    const w = Math.max(2, Math.round(box.width * scale))
+    const h = Math.max(2, Math.round(box.height * scale))
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w
+      canvas.height = h
+    }
+    // His sound with the phone on silent too, as the video's own did.
+    const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession
+    if (session) {
+      try {
+        session.type = 'playback'
+      } catch {
+        // Not this phone.
+      }
+    }
+    playingRef.current = true
+    setPlaying(true)
+    const run = ++playRun.current
+    const mine = () => playingRef.current && playRun.current === run
+    scrollTo(from)
+    followTime(from)
+    p.play(segmentsFrom(keepRef.current, from), canvas, !muteOwn, {
+      onStarted: () => {
+        if (!mine()) return
+        drawnUp.current = true
+        canvas.classList.add('on')
+      },
+      onTime: (raw) => {
+        if (!mine()) return
+        scrollTo(raw)
+        followTime(raw)
+      },
+      onEnd: () => {
+        if (mine()) stop()
+      },
+      onFail: (why) => {
+        ownPlayFailed = true
+        report({ kind: 'fallback', phase: 'play', message: `the Cutter's own Play stopped: ${why} - the phone's player from now on` })
+        if (mine()) stop()
+      },
+    })
+  }
+
   /** Plays the kept parts from the playhead, the timeline following along.
    *  At a cut (editPlay.ts) the clip is stopped on its last frame, the player
    *  moved while stopped, and started again on the next clip's first frame:
@@ -1627,6 +1744,10 @@ export function CutsEditor({
     if (!v) return
     if (playingRef.current) {
       stop()
+      return
+    }
+    if (preview.current && !ownPlayFailed && playCanvas.current) {
+      playDrawn(preview.current, playCanvas.current)
       return
     }
     const from = playableFrom(keepRef.current, tRef.current) ?? keepRef.current[0]?.start ?? 0
@@ -2201,6 +2322,8 @@ export function CutsEditor({
               onSeeked={() => {
                 seeking.current.busy = false
                 pumpSeek()
+                // The video is on the frame the drawn Play stopped on.
+                if (!playingRef.current && drawnUp.current && !seeking.current.busy) hideDrawn()
               }}
             />
           ) : (
@@ -2208,6 +2331,7 @@ export function CutsEditor({
               {missing ? "This video isn't on the phone any more, so there's nothing to cut." : 'Opening the video…'}
             </div>
           )}
+          <canvas ref={playCanvas} className="play-canvas" aria-hidden />
           {shown.map((o) => {
             const box = boxes[o.id]
             if (!urls[o.id] || !box) return null
