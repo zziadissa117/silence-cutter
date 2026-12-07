@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { emptyBank, type BankFile, type BatchBank } from './batch'
-import { filesOfPack, packFormat, shareSize } from './batchShare'
+import { filesOfPack, packFormat, shareSize, stepsOnly, type FormatPack } from './batchShare'
 import { formatsFrom } from '../../supabase/functions/cutter/shares'
 
 const file = (id: string, extra: Partial<BankFile> = {}): BankFile => ({ id, name: `${id}.mp4`, type: 'video/mp4', size: 1, ...extra })
@@ -26,7 +26,7 @@ const bank = (): BatchBank => ({
 })
 
 describe('a format shared with everyone', () => {
-  it('goes with its steps, rules and product clips - never a clip of him', () => {
+  it('goes with its steps and rules - none of his videos', () => {
     const b = bank()
     const pack = packFormat(b, b.formats![0], 'Fairside')
     expect(pack.campaignName).toBe('Fairside')
@@ -34,9 +34,11 @@ describe('a format shared with everyone', () => {
     // The batch's headlines when it has none of its own.
     expect(pack.format.headlines).toEqual(['POV: rent paid'])
     expect(pack.steps.map((s) => s.name)).toEqual(['Open the app'])
-    expect(pack.products.map((p) => p.id)).toEqual(['prod1'])
-    expect(filesOfPack(pack).map((f) => f.id).sort()).toEqual(['pic', 'prod1', 'step1'])
-    expect(shareSize(pack)).toEqual({ clips: 2, bytes: 2 })
+    // His ask, 2026-12-07: the product steps only, not his videos.
+    expect(pack.products).toEqual([])
+    expect(pack.steps[0].files).toEqual([])
+    expect(filesOfPack(pack).map((f) => f.id)).toEqual(['pic'])
+    expect(shareSize(pack)).toEqual({ clips: 0, bytes: 0 })
     expect(pack.songs).toEqual([{ name: 'song.mp4', fp: 'fp-song', drop: 12.5 }, { name: 'all.mp4' }])
   })
 
@@ -49,6 +51,22 @@ describe('a format shared with everyone', () => {
     expect(pack.steps[0].heard).toBeUndefined()
     // A product clip only talking heads use is one of his.
     expect(pack.products).toEqual([])
+  })
+
+  it('a format shared before, with his clips, comes in as its steps only', () => {
+    const old: FormatPack = {
+      campaignName: 'Fairside',
+      format: { id: 'r', kind: 'reaction', name: 'Reaction' },
+      products: [file('prod1')],
+      steps: [{ id: 's1', name: 'Open the app', files: [file('step1'), file('shot', { name: 'shot.png', type: 'image/png' })], overlays: [{ id: 'v', file: file('clipOver'), place: { x: 0.5, y: 0.5, width: 0.4 } } as never, { id: 'p', file: file('pic', { type: 'image/png' }), place: { x: 0.5, y: 0.5, width: 0.4 } } as never] }],
+      songs: [],
+      look: {},
+    }
+    const steps = stepsOnly(old)
+    expect(steps.products).toEqual([])
+    expect(steps.steps[0].name).toBe('Open the app')
+    expect(steps.steps[0].files.map((f) => f.id)).toEqual(['shot'])
+    expect(steps.steps[0].overlays?.map((o) => o.id)).toEqual(['p'])
   })
 
   it('the server lists them newest first, a broken row left out', () => {

@@ -4,9 +4,8 @@
 // want it to be campaigns. I actually want it to be a format"). One format at
 // a time, from its card on the Batch tab: its name and kind, its product
 // steps with their words, pictures and caption scripts, its headlines and
-// rules, the batch's headline looks and Claude + X, its songs by name, and
-// his product clips - never a clip of him (his reactions, hooks, talking
-// clips, his drop-ins). It stays in everyone's Settings, Shared formats,
+// rules, the batch's headline looks and Claude + X, its songs by name - none
+// of his videos (since 2026-12-07 not his product clips either: `stepsOnly`). It stays in everyone's Settings, Shared formats,
 // until he stops sharing it; each person adds it to a campaign of theirs when
 // they want it, once.
 //
@@ -63,9 +62,33 @@ export interface SharedFormat {
 
 const inFormat = (id: string) => (item: { formats?: string[] }) => Boolean(item.formats?.includes(id))
 
-/** `format` of `bank` as everyone gets it: its steps, rules and product
- *  clips - never a clip of him, nothing of what was made, not paused. */
+const isVideoFile = (f: BankFile) => (f.type ? f.type.startsWith('video/') : /\.(mov|mp4|m4v)$/i.test(f.name))
+
+/** The product steps alone (his ask, 2026-12-07: "When a student imports my
+ *  product steps ... it should not take the videos too. It should only
+ *  import the product steps. They're not going to use my videos."): every
+ *  step with its name, words, pictures and caption script, the rules and
+ *  headlines - no product clip, no video on a step. Also used on a format
+ *  shared before, which still holds his clips. */
+export function stepsOnly(pack: FormatPack): FormatPack {
+  return {
+    ...pack,
+    products: [],
+    steps: pack.steps.map((s) => ({
+      ...s,
+      files: s.files.filter((f) => !isVideoFile(f)),
+      ...(s.overlays ? { overlays: s.overlays.filter((o) => !isVideoFile(o.file)) } : {}),
+    })),
+  }
+}
+
+/** `format` of `bank` as everyone gets it: its steps and rules - none of his
+ *  videos (`stepsOnly`), nothing of what was made, not paused. */
 export function packFormat(bank: BatchBank, format: BatchFormat, campaignName: string): FormatPack {
+  return stepsOnly(fullPack(bank, format, campaignName))
+}
+
+function fullPack(bank: BatchBank, format: BatchFormat, campaignName: string): FormatPack {
   const formats = formatsOf(bank)
   const talking = new Set(formats.filter((f) => f.kind === 'talking').map((f) => f.id))
   const product = (file: BankFile) => !isHis(file, talking)
@@ -107,11 +130,9 @@ export function filesOfPack(pack: FormatPack): BankFile[] {
   return [...new Map(all.filter((f) => f && KEY.test(f.id)).map((f) => [f.id, f])).values()]
 }
 
-const isVideo = (f: BankFile) => (f.type ? f.type.startsWith('video/') : /\.(mov|mp4|m4v)$/i.test(f.name))
-
-/** What sharing a format sends: its product clips and their size. */
+/** What sharing a format sends: its videos (none since 2026-12-07) and their size. */
 export function shareSize(pack: FormatPack): { clips: number; bytes: number } {
-  const files = filesOfPack(pack).filter(isVideo)
+  const files = filesOfPack(pack).filter(isVideoFile)
   return { clips: files.length, bytes: files.reduce((n, f) => n + (f.size || 0), 0) }
 }
 
@@ -133,7 +154,7 @@ export async function shareFormat(pack: FormatPack, replaces: string | undefined
   const urls = new Map(started.uploads.map((u) => [u.key, u.url]))
   let done = 0
   for (const file of files) {
-    onProgress(`Sending product clips: ${++done} of ${files.length}…`)
+    onProgress(`Sending the step pictures: ${++done} of ${files.length}…`)
     const blob = await loadBankFile(file)
     const url = urls.get(file.id)
     if (!blob || !url) throw new CloudError(`${file.name} isn't on this phone any more - take it out of the format, then share again.`)
@@ -165,15 +186,15 @@ export async function addedTo(id: string, campaigns: readonly Campaign[]): Promi
 }
 
 /** `shared` added to `campaign`'s batch (made if it has none): the format
- *  under a new id, its steps and product clips, its songs from this
- *  person's own music bank. */
+ *  under a new id, its product steps (never his videos - `stepsOnly`), its
+ *  songs from this person's own music bank. */
 export async function addSharedFormat(shared: SharedFormat, campaign: Campaign, onProgress: (said: string) => void = () => {}): Promise<BatchBank> {
-  const { pack } = shared
+  const pack = stepsOnly(shared.pack)
   const files = filesOfPack(pack)
   const urls = files.length > 0 ? ((await askShared<{ urls: Record<string, string> }>('share-urls', { shareId: shared.id, keys: files.map((f) => f.id) }))?.urls ?? {}) : {}
   let n = 0
   for (const file of files) {
-    onProgress(`Bringing in the product clips (${++n} of ${files.length})…`)
+    onProgress(`Bringing in the step pictures (${++n} of ${files.length})…`)
     const url = urls[file.id]
     if (!url) throw new CloudError(`A file of this format is missing - ask ${shared.from} to share it again.`)
     const res = await fetch(url).catch(() => null)

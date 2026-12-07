@@ -6,7 +6,7 @@
 import { useEffect, useState } from 'react'
 
 import { FORMAT_KINDS, type BatchBank, type BatchFormat } from './batch'
-import { addSharedFormat, addedTo, packFormat, shareFormat, sharedFormats, shareSize, unshareFormat, type SharedFormat } from './batchShare'
+import { addSharedFormat, addedTo, packFormat, shareFormat, sharedFormats, unshareFormat, type SharedFormat } from './batchShare'
 import { listPeople } from './cloud'
 import type { Campaign } from './look'
 
@@ -25,7 +25,6 @@ function useIsOwner(): boolean {
   return is
 }
 
-const sizeOf = (bytes: number) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`)
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 /** His "Share with everyone" at the foot of a format's card. */
@@ -37,12 +36,10 @@ export function ShareFormatButton({ campaign, bank, format, onShared }: { campai
 
   const share = async () => {
     const pack = packFormat(bank, format, campaign.name)
-    const { clips, bytes } = shareSize(pack)
-    const what = clips === 0 ? 'no clips' : `its ${clips} product clip${clips === 1 ? '' : 's'} (${sizeOf(bytes)})`
     const again = Boolean(format.sharedAs)
     if (
       !window.confirm(
-        `${again ? 'Share it again, with your changes' : 'Share'} "${format.name}" with everyone? It goes on every login's Settings, Shared formats, with its steps, words, headlines and rules and ${what} - none of your own clips. Each person adds it when they want it.`,
+        `${again ? 'Share it again, with your changes' : 'Share'} "${format.name}" with everyone? It goes on every login's Settings, Shared formats, with its product steps, words, headlines and rules - none of your videos: each person films their own. Each person adds it when they want it.`,
       )
     )
       return
@@ -160,18 +157,16 @@ export function SharedFormats({ campaigns, onAdded }: { campaigns: readonly Camp
     <div className="set-row">
       {isOwner ? null : (
         <p className="hint shared-formats-intro">
-          Formats {list[0].from} made and shared with you, ready to use: every product step is set up, with its words, headlines and rules, and his product
-          clips. Add one to a campaign of yours, film your clips following its product steps, then on the Batch tab tap Drop in all videos - each clip is
+          Formats {list[0].from} made and shared with you, ready to use: every product step is set up, with its words, headlines and rules. Add one to a campaign of yours, film your clips following its product steps, then on the Batch tab tap Drop in all videos - each clip is
           sorted into its step by itself.
         </p>
       )}
       <ul className="shared-formats">
         {list.map((shared) => {
-          const { format, steps, products, campaignName } = shared.pack
+          const { format, steps, campaignName } = shared.pack
           const kind = FORMAT_KINDS.find((k) => k.kind === format.kind)?.label ?? format.kind
           const inCampaigns = (added[shared.id] ?? []).map((id) => mine.find((c) => c.id === id)?.name).filter(Boolean)
           const working = busy?.id === shared.id
-          const clips = products.length + steps.reduce((n, s) => n + s.files.length, 0)
           return (
             <li key={shared.id} className="shared-format">
               <div className="shared-format-head">
@@ -190,7 +185,7 @@ export function SharedFormats({ campaigns, onAdded }: { campaigns: readonly Camp
                 </ol>
               ) : null}
               <span className="row-line wrap">
-                {clips === 0 ? 'No clips of his - you film them all.' : `${clips} product clip${clips === 1 ? '' : 's'} of his come with it.`}
+                The product steps only - you film every clip.
                 {format.headlines?.length ? ` ${format.headlines.length} headline${format.headlines.length === 1 ? '' : 's'}.` : ''}
               </span>
               {inCampaigns.length > 0 ? <span className="row-line ok-text">In your {inCampaigns.join(', ')} batch ✓</span> : null}

@@ -3,6 +3,19 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Shared formats: a student gets the product steps only, never his videos
+- His ask (2026-12-07): "When a student imports my product steps for a certain batch, it should not take the
+  videos too. It should only import the product steps. They're not going to use my videos."
+- Adding a shared format now brings in its product steps - names, order, words, pictures, caption scripts -
+  its rules, headlines and songs by name, and no video at all: none of his product clips, no video on a step.
+  That holds for formats he shared before too (their clips are left on the server, not downloaded)
+  (`batchShare.stepsOnly`, in `addSharedFormat`).
+- Sharing (or sharing again) no longer sends his product clips either - only the step pictures - so it is
+  quick, and the confirm and the Shared formats card say "The product steps only - you film every clip"
+  (`packFormat`, `ShareFormat`). Formats a student already added keep what they have.
+- Seen in the demo's Settings -> Shared formats at 390x844; adding one was checked by the tests, not tried
+  on a student's phone. No server deploy needed.
+
 ## Edit screen: Play starts at once on the frame under the playhead; the timer moves while it plays
 - His report and screen recording (2026-12-07): Play didn't start where the playhead was - it jumped back,
   then came back; and it was laggy. Frame by frame: after the tap the picture stood still about 1.5 s while
