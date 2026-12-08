@@ -3,6 +3,26 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Batch: each hook once a day, repeated only when the day has more videos than hooks
+- His ask (2026-12-08): "I don't want the same repeated hook to appear too many times in a day ... make it so
+  it's one per day per account, but if there are more videos than hooks, then do not be scared to repeat,
+  and do not hold back a repeat."
+- Before: each video took the clip of him and the headline used least so far, never the same clip twice in
+  a row - even over weeks, but nothing about the day: with 13 a day and 5 clips, a clip could come 3 times
+  in one day while another came once. "Use the best hooks" made its winners come twice as often, the same day too.
+- Now each video first takes the clip of him and the headline the day it goes out on has least - one not
+  in that day's videos yet while there is one - then, among those, the least used overall as before
+  (`batch.pickBatch` `days`, `BatchBank.dayUse`, kept for the last 4 days, `keptDays`). A day with more
+  videos than hooks repeats them as evenly as it can (13 a day from 5 clips: 3, 3, 3, 2, 2), and every video
+  is made - none held back. A second top-up the same day goes on from what that day already has. The
+  formats share the day's headlines (`batchRun.planFormats`). "Use the best hooks" still favours the winners,
+  but never over the day rule. Every video of a batch goes to the batch's accounts, so once a day per batch
+  is once a day per account.
+- Variations are unchanged: every hook once with every body, never posted.
+- The Cutter server rebuilds from the push by itself (server/README.md). Tests: `batchDays.test.ts`, two
+  in `batchRun.test.ts`. Videos already planned for the next days keep their hooks; days planned from now on
+  follow the rule.
+
 ## Edit screen: Play like TikTok's editor - drawn by the Cutter, straight through every cut
 - His ask (2026-12-07): "like TikTok's editor: the playhead stays fixed in the middle, the timeline scrolls
   under it smoothly every frame, and the picture plays without stopping at cuts" - without bringing back a

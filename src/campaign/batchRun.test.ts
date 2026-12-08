@@ -680,3 +680,32 @@ describe('formats share each day (his report, 2026-11-15: "It\'s only making tal
     expect(next.filter((f) => f === 'reaction').length).toBeGreaterThanOrEqual(3)
   })
 })
+
+describe('hooks, once a day each (his ask, 2026-12-08)', () => {
+  const byDay = (videos: BatchVideo[], pick: (v: BatchVideo) => string) => {
+    const days = new Map<string, string[]>()
+    for (const v of videos) days.set(v.batch.date, [...(days.get(v.batch.date) ?? []), pick(v)])
+    return [...days.values()]
+  }
+
+  it("never repeats a clip of him or a headline in a day while there are others", () => {
+    const b = bank({ reactions: files('r', 4), headlines: ['h1', 'h2', 'h3', 'h4'], products: files('p', 5) })
+    const plan = planVideos(b, runSlots({ bank: b, place, campaignId: 'c1', now: NOON }), { now: NOON, rand: () => 0.42 })
+    expect(plan.videos.length).toBeGreaterThan(6)
+    for (const day of byDay(plan.videos, (v) => v.reaction.id)) expect(new Set(day).size).toBe(day.length)
+    for (const day of byDay(plan.videos, (v) => v.headline)) expect(new Set(day).size).toBe(day.length)
+    expect(plan.bank.dayUse).toBeDefined()
+  })
+
+  it('with more videos a day than hooks, each comes back evenly - and every video is still made', () => {
+    const b = bank({ perDay: 6, reactions: files('r', 3), headlines: ['h1', 'h2'], products: files('p', 10) })
+    const slots = runSlots({ bank: b, place: { ...place, times: ['08:00', '10:00', '12:00', '14:00', '18:00', '22:00'] }, campaignId: 'c1', now: new Date(2026, 8, 30, 5, 0) })
+    const plan = planVideos(b, slots, { now: NOON, rand: () => 0.42 })
+    expect(plan.videos).toHaveLength(slots.length)
+    const full = byDay(plan.videos, (v) => v.reaction.id).filter((d) => d.length === 6)
+    expect(full.length).toBeGreaterThan(0)
+    for (const day of full) {
+      expect(Object.values(day.reduce<Record<string, number>>((n, r) => ({ ...n, [r]: (n[r] ?? 0) + 1 }), {}))).toEqual([2, 2, 2])
+    }
+  })
+})

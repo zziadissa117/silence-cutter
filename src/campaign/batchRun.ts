@@ -442,18 +442,21 @@ function planFormats(bank: BatchBank, slots: BatchSlot[], { id, now, rand }: { i
     taking.length,
     formats.map(({ format }, i) => ({ id: format.id, weight: formatShare(bank, format.id), done: prior[format.id], room: room(lefts[i]) })),
   )
-  let state = { used: bank.used, lastPair: bank.lastPair, made: bank.made ?? [] }
+  let state = { used: bank.used, lastPair: bank.lastPair, made: bank.made ?? [], dayUse: bank.dayUse }
   const picksOf = new Map<string, BatchPick[]>()
   for (const { format, sub } of formats) {
     const n = order.filter((f) => f === format.id).length
     if (n === 0) continue
     // Each format sees only its own videos made - pickBatch forgets the made
-    // ones whose clips it isn't given - and the others' stay.
+    // ones whose clips it isn't given - and the others' stay. The day of
+    // each of its videos, so a day takes every hook once before any again;
+    // the headlines are shared, so the days are too.
     const mine = madeOf(sub, state.made)
-    const out = pickBatch({ ...mixFrom(sub, headlinesToMix(sub)), used: state.used, lastPair: state.lastPair, made: mine }, n, rand)
+    const days = taking.filter((_, i) => order[i] === format.id).map((slot) => slot.date)
+    const out = pickBatch({ ...mixFrom(sub, headlinesToMix(sub)), used: state.used, lastPair: state.lastPair, made: mine, dayUse: state.dayUse }, n, rand, days)
     picksOf.set(format.id, out.picks)
     const kept = new Set(mine)
-    state = { used: out.used, lastPair: out.lastPair, made: [...state.made.filter((key) => !kept.has(key)), ...out.made] }
+    state = { used: out.used, lastPair: out.lastPair, made: [...state.made.filter((key) => !kept.has(key)), ...out.made], dayUse: out.dayUse }
   }
   const ending = Number.isFinite(left) && taking.length >= left
   const videos: BatchVideo[] = []
@@ -466,7 +469,7 @@ function planFormats(bank: BatchBank, slots: BatchSlot[], { id, now, rand }: { i
     done[formatId] = (done[formatId] ?? 0) + 1
   })
   const used = taking.slice(0, videos.length)
-  let next = fill({ ...withFormats(bank), used: state.used, lastPair: state.lastPair, made: state.made, formatDone: done }, used, now)
+  let next = fill({ ...withFormats(bank), used: state.used, lastPair: state.lastPair, made: state.made, formatDone: done, ...(state.dayUse ? { dayUse: state.dayUse } : {}) }, used, now)
   let retire: string[] = []
   if (ending) {
     ;({ bank: next, retired: retire } = spend(next, next.madeThrough ?? todayHere(now)))
@@ -627,11 +630,11 @@ function planMain(
   const taking = Number.isFinite(left) ? slots.slice(0, left) : slots
   if (taking.length === 0) return { videos: [], slots: [], bank, retire: [] }
 
-  const { picks, used, lastPair, made } = pickBatch(mixable, taking.length, rand)
+  const { picks, used, lastPair, made, dayUse } = pickBatch(mixable, taking.length, rand, taking.map((slot) => slot.date))
   // That is every different video left: the footage goes after these.
   const ending = Number.isFinite(left) && taking.length >= left
   const videos = picks.map((pick, i) => videoOf(bank, pick, taking[i], { id, seed: `${id}-${i}`, size: taking.length, ending }))
-  let next = fill({ ...bank, used, lastPair, made }, taking, now)
+  let next = fill({ ...bank, used, lastPair, made, ...(dayUse ? { dayUse } : {}) }, taking, now)
   let retire: string[] = []
   if (ending) {
     // That was every different video: the footage goes, for new filming.

@@ -288,6 +288,12 @@ export interface BatchBank {
   /** How often each item has gone into a video: files by id, headlines by
    *  their words. */
   used: Record<string, number>
+  /** The hooks each day's videos already have - his clips and the headlines,
+   *  by the keys `used` counts them by - so a day takes every hook once
+   *  before any comes again (his ask, 2026-12-08: "one per day per account,
+   *  but if there are more videos than hooks ... do not be scared to
+   *  repeat"). The last few days only (DAYS_KEPT). */
+  dayUse?: Record<string, Record<string, number>>
   /** The reaction and product of the last video made, never next to itself. */
   lastPair?: string
   /** Every combination made this round, so none is made twice before all
@@ -428,7 +434,7 @@ export const FAVOUR = 2
 /** What the making of a batch has done so far - what was made, used, put on
  *  which day, why it stopped. On the server these are the server's own; every
  *  other field is a setting he changes on the phone. */
-export const PROGRESS_FIELDS = ['used', 'lastPair', 'made', 'usedClips', 'madeThrough', 'filled', 'runProblem', 'spent', 'lastPerDay', 'kinds', 'formatDone', 'copiesMade'] as const
+export const PROGRESS_FIELDS = ['used', 'dayUse', 'lastPair', 'made', 'usedClips', 'madeThrough', 'filled', 'runProblem', 'spent', 'lastPerDay', 'kinds', 'formatDone', 'copiesMade'] as const
 
 /** The bank the server makes from, after the phone sent its latest: his
  *  settings from the phone (clips, headlines, looks, the number a day, Start
@@ -1342,11 +1348,17 @@ function* everyChoice(lists: readonly (readonly string[])[]): Generator<string[]
  *  first takes the look furthest behind its share, then the best combination
  *  in it; a look with nothing left this round sits out until the next. */
 export function pickBatch(
-  bank: MixBank & Pick<BatchBank, 'used' | 'lastPair' | 'made'>,
+  bank: MixBank & Pick<BatchBank, 'used' | 'lastPair' | 'made' | 'dayUse'>,
   count: number,
   rand: () => number = Math.random,
-): { picks: BatchPick[]; used: Record<string, number>; lastPair?: string; made: string[] } {
+  /** The day each video goes out on, in order: a hook already in that day's
+   *  videos comes after every one that isn't (none given: no days). */
+  days: readonly string[] = [],
+): { picks: BatchPick[]; used: Record<string, number>; lastPair?: string; made: string[]; dayUse?: Record<string, Record<string, number>> } {
   const used = { ...bank.used }
+  const dayUse: Record<string, Record<string, number>> = Object.fromEntries(Object.entries(bank.dayUse ?? {}).map(([d, keys]) => [d, { ...keys }]))
+  /** Times `key` is already in the videos of the day video `i` goes out on. */
+  const sameDay = (i: number, key: string | null) => (key && days[i] ? (dayUse[days[i]]?.[key] ?? 0) : 0)
   let lastPair = bank.lastPair
   const picks: BatchPick[] = []
   const made = new Set(bank.made ?? [])
@@ -1404,7 +1416,9 @@ export function pickBatch(
     let best: Choice[] = []
     if (listed) {
       // The least-used unmade combinations of each look.
-      const byLook = new Map<BatchLook | null, { score: number; list: Choice[] }>()
+      // First the hooks this day has least (none yet, when there are enough
+      // of them), then the least used of all.
+      const byLook = new Map<BatchLook | null, { day: number; score: number; list: Choice[] }>()
       const consider = (avoidLast: boolean) => {
         for (const r of free.reactions) {
           if (avoidLast && free.reactions.length > 1 && r === lastReaction) continue
@@ -1415,9 +1429,10 @@ export function pickBatch(
               for (const m of tracks) {
                 if (made.has(comboKey(r, p, h.key, m, h.look))) continue
                 const score = usedOf(r) + productScore + usedOf(h.key) + usedOf(m)
+                const day = sameDay(i, r) + sameDay(i, h.key)
                 const at = byLook.get(h.look)
-                if (!at || score < at.score) byLook.set(h.look, { score, list: [{ r, p, h, m }] })
-                else if (score === at.score) at.list.push({ r, p, h, m })
+                if (!at || day < at.day || (day === at.day && score < at.score)) byLook.set(h.look, { day, score, list: [{ r, p, h, m }] })
+                else if (day === at.day && score === at.score) at.list.push({ r, p, h, m })
               }
           }
         }
@@ -1432,16 +1447,21 @@ export function pickBatch(
       // own, least used first.
       const look = parts.size > 0 ? behind([...parts.keys()]) : null
       const lookHooks = hooks.filter((h) => h.look === look)
-      const least = (keys: string[], avoid?: string) => {
-        const pool = keys.filter((k) => k !== avoid).length > 0 ? keys.filter((k) => k !== avoid) : keys
+      const least = (keys: string[], avoid?: string, today = false) => {
+        let pool = keys.filter((k) => k !== avoid).length > 0 ? keys.filter((k) => k !== avoid) : keys
+        if (today) {
+          // A hook not in this day's videos yet, when there is one.
+          const fewest = Math.min(...pool.map((k) => sameDay(i, k)))
+          pool = pool.filter((k) => sameDay(i, k) === fewest)
+        }
         const low = Math.min(...pool.map((k) => usedOf(k)))
         const ties = pool.filter((k) => usedOf(k) === low)
         return ties[Math.min(ties.length - 1, Math.floor(rand() * ties.length))]
       }
       const draw = (): Choice => {
-        const hKey = least(lookHooks.map((h) => h.key))
+        const hKey = least(lookHooks.map((h) => h.key), undefined, true)
         return {
-          r: least(free.reactions, lastReaction),
+          r: least(free.reactions, lastReaction, true),
           p: free.products.map((list) => least(list)),
           h: lookHooks.find((h) => h.key === hKey)!,
           m: tracks[0] === null ? null : least(tracks as string[]),
@@ -1468,6 +1488,10 @@ export function pickBatch(
     if (once.reactions) taken.reactions.add(choice.r)
     choice.p.forEach((id, k) => once.products[k] && (taken.products[k] ??= new Set()).add(id))
     for (const key of [choice.r, ...choice.p, choice.h.key, choice.m, look && lookKey(look)]) if (key) used[key] = (used[key] ?? 0) + 1
+    if (days[i]) {
+      const today = (dayUse[days[i]] ??= {})
+      for (const key of [choice.r, choice.h.key]) today[key] = (today[key] ?? 0) + 1
+    }
     made.add(comboKey(choice.r, choice.p, choice.h.key, choice.m, look))
     pairs?.done.add(pairKey(choice.r, choice.p))
     if (look) inRound.set(look, (inRound.get(look) ?? 0) + 1)
@@ -1483,7 +1507,18 @@ export function pickBatch(
     })
   }
   const kept = [...made]
-  return { picks, used, lastPair, made: listed || pairs ? kept : kept.slice(-REMEMBERED) }
+  const recent = keptDays(dayUse)
+  return { picks, used, lastPair, made: listed || pairs ? kept : kept.slice(-REMEMBERED), ...(recent ? { dayUse: recent } : {}) }
+}
+
+/** How many of the latest days' hooks are remembered: a day's videos are
+ *  made at most a day or two ahead. */
+const DAYS_KEPT = 4
+
+/** The latest DAYS_KEPT days of `dayUse`, or undefined when there are none. */
+export function keptDays(dayUse: Record<string, Record<string, number>> | undefined): Record<string, Record<string, number>> | undefined {
+  const dates = Object.keys(dayUse ?? {}).sort().slice(-DAYS_KEPT)
+  return dates.length > 0 ? Object.fromEntries(dates.map((d) => [d, dayUse![d]])) : undefined
 }
 
 /** How many different videos the bank can make, and how many of those are
