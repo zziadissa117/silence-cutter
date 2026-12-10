@@ -308,6 +308,8 @@ export function BatchView({
   variations = null,
   onPostingChanged = () => {},
   openCaptions = null,
+  openCopy = null,
+  onOpenedCopy = () => {},
   onOpenedCaptions = () => {},
   onPrompter = openPrompter,
 }: {
@@ -317,6 +319,10 @@ export function BatchView({
   /** A Two of you video's captions to fix, asked for from the Trybe tab:
    *  its campaign, format and takes opened here (his ask, 2026-12-05). */
   openCaptions?: { campaignId: string; combo: string } | null
+  /** A copy of a shared format just added: its campaign picked, its card
+   *  opened on its product steps, to change as they like. */
+  openCopy?: { campaignId: string; formatId: string } | null
+  onOpenedCopy?: () => void
   onOpenedCaptions?: () => void
   /** The campaign's accounts were changed here (BatchAccounts): the app
    *  reads the phone's posting again. */
@@ -349,7 +355,10 @@ export function BatchView({
   // no accounts: nothing is posted.
   const choices = vary ? campaigns.filter((c) => !c.trial && !c.tribe) : profile ? campaigns.filter((c) => !c.trial && !c.tribe && placeFor(profile, c.id).accounts.length > 0) : []
   const [campaignId, setCampaignId] = useState(
-    () => (openCaptions && choices.some((c) => c.id === openCaptions.campaignId) ? openCaptions.campaignId : (choices.find((c) => c.id === remembered(vary))?.id ?? choices[0]?.id ?? '')),
+    () => {
+      const wanted = openCopy?.campaignId ?? openCaptions?.campaignId
+      return wanted && choices.some((c) => c.id === wanted) ? wanted : (choices.find((c) => c.id === remembered(vary))?.id ?? choices[0]?.id ?? '')
+    },
   )
   const campaign = choices.find((c) => c.id === campaignId) ?? null
   const [bank, setBank] = useState<BatchBank | null>(null)
@@ -560,6 +569,24 @@ export function BatchView({
     setOpenFormat(m[1])
     setTwinCaptions({ format: m[1], takes: m[2].split('+') })
   }, [openCaptions, bank]) // eslint-disable-line react-hooks/exhaustive-deps
+  // From Settings, Shared formats: the copy just added, open on its steps.
+  useEffect(() => {
+    if (!openCopy) return
+    if (campaignId !== openCopy.campaignId && choices.some((c) => c.id === openCopy.campaignId)) {
+      setCampaignId(openCopy.campaignId)
+      return
+    }
+    if (!bank || bank.campaignId !== openCopy.campaignId) return
+    onOpenedCopy()
+    if (!formatsOf(bank).some((f) => f.id === openCopy.formatId)) return
+    setOpenFormat(openCopy.formatId)
+    setOrdering(openCopy.formatId)
+    // Straight to its steps, where they change it (the card's top when it has none).
+    window.setTimeout(() => {
+      const card = document.getElementById(`format-${openCopy.formatId}`)
+      ;(card?.querySelector('.step-order') ?? card)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }, 250)
+  }, [openCopy, bank, campaignId]) // eslint-disable-line react-hooks/exhaustive-deps
   const [twinReading, setTwinReading] = useState<{ format: string; done: number; total: number; name: string } | null>(null)
   const keep = (next: BatchBank) => {
     setBank(next)
@@ -2306,7 +2333,19 @@ export function BatchView({
   /** His "Share with everyone" (ShareFormat.tsx): the format on every
    *  login's Settings, Shared formats. */
   const shareRow = (f: BatchFormat) =>
-    bank && !vary && !onEngine ? <ShareFormatButton campaign={campaign} bank={bank} format={f} onShared={(sharedAs) => changeFormat(f.id, { sharedAs })} /> : null
+    bank && !vary && !onEngine ? <ShareFormatButton
+        campaign={campaign}
+        bank={bank}
+        format={f}
+        onShared={(sharedAs) =>
+          // Shared again with changes: the share it replaced is remembered, so
+          // a copy made from it is still known as a copy of this format.
+          changeFormat(f.id, {
+            sharedAs,
+            ...(sharedAs && f.sharedAs && f.sharedAs !== sharedAs ? { sharedBefore: [...new Set([...(f.sharedBefore ?? []), f.sharedAs])].slice(-20) } : {}),
+          })
+        }
+      /> : null
 
   /** One format: its card - what it is, how much it has, how many videos it
    *  can still make - and, open, everything it is made of. */
@@ -2341,7 +2380,7 @@ export function BatchView({
           ? `${leftHere} different video${leftHere === 1 ? '' : 's'} left`
           : 'Plenty of different videos'
     return (
-      <li key={f.id} className={`format-card ${f.kind}${open ? ' open' : ''}${f.paused ? ' paused' : ''}`}>
+      <li key={f.id} id={`format-${f.id}`} className={`format-card ${f.kind}${open ? ' open' : ''}${f.paused ? ' paused' : ''}`}>
         <button type="button" className="format-head" aria-expanded={open} onClick={() => setOpenFormat(open ? null : f.id)}>
           <span className={`format-badge ${f.kind}`}>{kind.label}</span>
           <span className="row-name">{f.name}</span>
@@ -2356,6 +2395,9 @@ export function BatchView({
             {f.kind === 'greenscreen' && f.voice ? ' · your voice' : ''}
             {f.noHeadline ? ' · no headline' : ''}
           </span>
+          {f.sharedFrom ? (
+            <span className="hint format-copy-line">Your own copy{f.sharedBy ? ` of ${f.sharedBy}'s format` : ''} - change anything: steps, words, headlines</span>
+          ) : null}
           <span className={`hint${missingHere.length > 0 && !f.paused ? ' warn-text' : ''}`}>{status}</span>
           {!f.paused && f.percent !== undefined ? <span className="hint">{f.percent}% of the videos</span> : null}
           {!f.paused && f.percent === undefined && !formatsOf(bank).some((x) => x.percent !== undefined) && bank.formatShares?.[f.id] && bank.formatShares[f.id] !== 1 ? (

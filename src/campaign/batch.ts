@@ -222,8 +222,15 @@ export interface BatchFormat {
    *  every format: by results (BatchBank.formatShares). */
   percent?: number
   /** Added from a format he shared (Settings, Shared formats): that share's
-   *  id, so the list says it is in already. */
+   *  id, so the list says it is in already. The format is then the person's
+   *  own copy, to change as they like (his words, 2026-12-10: "it will only be
+   *  a copy, which they can do whatever ... they want with after"). */
   sharedFrom?: string
+  /** On a copy: who shared the format it was copied from. */
+  sharedBy?: string
+  /** On his shared format: the shares it replaced (Share again with
+   *  changes), so a copy of an older one is known for what it is. */
+  sharedBefore?: string[]
 }
 
 export const FORMAT_KINDS: { kind: FormatKind; label: string; hint: string }[] = [

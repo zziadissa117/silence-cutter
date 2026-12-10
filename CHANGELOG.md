@@ -3,6 +3,33 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Shared formats: a student's copy is theirs, opened at once to change; the screen explains itself
+- His report (2026-12-10): a student "cannot edit the product steps himself"; and "when I share this with the
+  student, it will only be a copy, which they can do whatever ... they want with after. It is not one single
+  source of truth." Then: "revise all of it for it to have logic ... fix the UI for the students".
+- Found: a copy was always the student's own and editable (checked again: a step renamed, added, removed,
+  moved) - but they could add it to **any** campaign, while the Batch tab only lists campaigns with accounts
+  to post on. Added to one without (or before posting was set up), the copy was on no screen at all. And after
+  Add nothing took them to it: the Settings list (his original, not editable) was all they saw, and on the
+  Batch tab the steps were folded away.
+- Now, one logic from end to end:
+  - Settings -> Shared formats offers only the campaigns on the Batch tab; with none it says exactly what to
+    set up first (posting, or a campaign's accounts). A copy already sitting in a campaign with no accounts is
+    named, with how to make it show.
+  - "Add a copy" takes them straight to it on the Batch tab, the format open on its product steps (names,
+    order, + Add step), and the card says "Your own copy of <name>'s format - change anything: steps, words,
+    headlines" (`CampaignApp` `openCopy`, `BatchView` `openCopy`, `BatchFormat.sharedBy`).
+  - The list says where their copy is ("Your copy is in Moonbrew" + Open) instead of "Add again", which made
+    the same copy twice in one campaign; another campaign can still get its own copy.
+  - When he shares a format again with changes, a copy made before is still known as his format's: "<name>
+    changed this format since. Add it again to get the new version as another copy - yours stays as it is"
+    (`BatchFormat.sharedBefore` on his format, `batchShare.versionsOf`/`addedTo`).
+  - A copy no longer carries his share marks (`sharedAs`): it is theirs.
+  - Plain "How it works" on top for the people it is shared with: add it to a campaign; it becomes your own
+    copy - change anything, his later changes never touch it; film a clip for each step, then Drop in clips.
+- Seen in the demo at 390x844 as a student (`?demo=1&student=1`) and as him: only campaigns with accounts
+  offered, Add a copy -> Batch tab on the copy's steps, the list showing the copy with Open. No server change.
+
 ## Batch: each hook once a day, repeated only when the day has more videos than hooks
 - His ask (2026-12-08): "I don't want the same repeated hook to appear too many times in a day ... make it so
   it's one per day per account, but if there are more videos than hooks, then do not be scared to repeat,

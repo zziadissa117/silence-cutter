@@ -1081,6 +1081,8 @@ export function CampaignApp() {
   const [tribe, setTribe] = useState(tribeOn)
   /** A Two of you video's captions to fix, from the Trybe tab (BatchView). */
   const [twinFix, setTwinFix] = useState<{ campaignId: string; combo: string } | null>(null)
+  /** A copy of a shared format just added (Settings, Shared formats): opened on the Batch tab. */
+  const [openCopy, setOpenCopy] = useState<{ campaignId: string; formatId: string } | null>(null)
   // Spelled Trybe (his correction, 2026-11-27): a campaign made as "Tribe" renamed once.
   useEffect(() => {
     const old = campaigns ? tribeCampaign(campaigns) : undefined
@@ -5764,6 +5766,8 @@ export function CampaignApp() {
         onPostingChanged={() => setPosting(postingHere())}
         openCaptions={twinFix}
         onOpenedCaptions={() => setTwinFix(null)}
+        openCopy={openCopy}
+        onOpenedCopy={() => setOpenCopy(null)}
         onPrompter={(script, side) =>
           void workToLose()
             .catch(() => null)
@@ -5774,6 +5778,10 @@ export function CampaignApp() {
       />
     ) : tab === 'settings' ? (
       <SettingsView
+        onOpenCopy={(campaignId, formatId) => {
+          setOpenCopy({ campaignId, formatId })
+          setTab('batch')
+        }}
         tribe={tribe}
         onTribe={(on) => {
           setTribeOn(on)

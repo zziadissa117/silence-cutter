@@ -175,12 +175,31 @@ export async function sharedFormats(): Promise<SharedFormat[]> {
   return (await askShared<{ formats: SharedFormat[] }>('formats-shared'))?.formats ?? []
 }
 
-/** The campaigns (by id) whose batch has this shared format already. */
-export async function addedTo(id: string, campaigns: readonly Campaign[]): Promise<string[]> {
-  const found: string[] = []
+/** The shares a copy of `shared` may have been made from: this one, and the
+ *  ones it replaced when he shared it again with changes. */
+export function versionsOf(shared: Pick<SharedFormat, 'id' | 'pack'>): { current: string; older: Set<string> } {
+  const f = shared.pack.format
+  return { current: shared.id, older: new Set([...(f.sharedBefore ?? []), ...(f.sharedAs ? [f.sharedAs] : [])].filter((id) => id !== shared.id)) }
+}
+
+/** A person's copy of a shared format in one of their campaigns. `older`: a
+ *  copy of what he shared before his latest changes. */
+export interface CopyHere {
+  campaignId: string
+  formatId: string
+  older: boolean
+}
+
+/** The copies of `shared` in the person's campaigns' batches. */
+export async function addedTo(shared: Pick<SharedFormat, 'id' | 'pack'>, campaigns: readonly Campaign[]): Promise<CopyHere[]> {
+  const { current, older } = versionsOf(shared)
+  const found: CopyHere[] = []
   for (const c of campaigns) {
     const bank = await loadBatchBank(c.id).catch(() => null)
-    if (bank?.formats?.some((f) => f.sharedFrom === id)) found.push(c.id)
+    for (const f of bank?.formats ?? []) {
+      if (f.sharedFrom === current) found.push({ campaignId: c.id, formatId: f.id, older: false })
+      else if (f.sharedFrom && older.has(f.sharedFrom)) found.push({ campaignId: c.id, formatId: f.id, older: true })
+    }
   }
   return found
 }
@@ -188,7 +207,7 @@ export async function addedTo(id: string, campaigns: readonly Campaign[]): Promi
 /** `shared` added to `campaign`'s batch (made if it has none): the format
  *  under a new id, its product steps (never his videos - `stepsOnly`), its
  *  songs from this person's own music bank. */
-export async function addSharedFormat(shared: SharedFormat, campaign: Campaign, onProgress: (said: string) => void = () => {}): Promise<BatchBank> {
+export async function addSharedFormat(shared: SharedFormat, campaign: Campaign, onProgress: (said: string) => void = () => {}): Promise<{ bank: BatchBank; formatId: string }> {
   const pack = stepsOnly(shared.pack)
   const files = filesOfPack(pack)
   const urls = files.length > 0 ? ((await askShared<{ urls: Record<string, string> }>('share-urls', { shareId: shared.id, keys: files.map((f) => f.id) }))?.urls ?? {}) : {}
@@ -207,7 +226,9 @@ export async function addSharedFormat(shared: SharedFormat, campaign: Campaign, 
   const formats = formatsOf(bank)
   const id = crypto.randomUUID()
   const mine = (f: BankFile): BankFile => ({ ...f, formats: [id] })
-  const format: BatchFormat = { ...pack.format, id, sharedFrom: shared.id }
+  // Their own copy: what marks his share (sharedAs, sharedBefore) stays his.
+  const { sharedAs: _as, sharedBefore: _before, ...his } = pack.format
+  const format: BatchFormat = { ...his, id, sharedFrom: shared.id, sharedBy: shared.from }
   const steps: BatchStep[] = pack.steps.map((s) => ({ ...s, id: crypto.randomUUID(), formats: [id], files: s.files.map(mine) }))
   // Its songs, from their own music bank: one already in the batch is also
   // this format's, a new one is brought in for it alone.
@@ -243,5 +264,5 @@ export async function addSharedFormat(shared: SharedFormat, campaign: Campaign, 
     ...(Object.keys(beatDrops).length > 0 ? { beatDrops } : {}),
   }
   await saveBatchBank(next)
-  return next
+  return { bank: next, formatId: id }
 }

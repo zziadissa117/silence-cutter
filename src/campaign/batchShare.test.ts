@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { emptyBank, type BankFile, type BatchBank } from './batch'
-import { filesOfPack, packFormat, shareSize, stepsOnly, type FormatPack } from './batchShare'
+import { filesOfPack, packFormat, shareSize, stepsOnly, versionsOf, type FormatPack } from './batchShare'
 import { formatsFrom } from '../../supabase/functions/cutter/shares'
 
 const file = (id: string, extra: Partial<BankFile> = {}): BankFile => ({ id, name: `${id}.mp4`, type: 'video/mp4', size: 1, ...extra })
@@ -67,6 +67,15 @@ describe('a format shared with everyone', () => {
     expect(steps.steps[0].name).toBe('Open the app')
     expect(steps.steps[0].files.map((f) => f.id)).toEqual(['shot'])
     expect(steps.steps[0].overlays?.map((o) => o.id)).toEqual(['p'])
+  })
+
+  it('knows a copy made before he shared it again with changes', () => {
+    const pack = { format: { id: 'r', kind: 'reaction', name: 'R', sharedAs: 'share-2', sharedBefore: ['share-1'] } } as unknown as FormatPack
+    const v = versionsOf({ id: 'share-3', pack })
+    expect(v.current).toBe('share-3')
+    expect([...v.older].sort()).toEqual(['share-1', 'share-2'])
+    // His share as first made: no older one.
+    expect([...versionsOf({ id: 'share-1', pack: { format: { id: 'r', kind: 'reaction', name: 'R' } } as unknown as FormatPack }).older]).toEqual([])
   })
 
   it('the server lists them newest first, a broken row left out', () => {

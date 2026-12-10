@@ -16,7 +16,7 @@ import { bringBack, connectServer, roomProblem, serverStatus, serverUrl, setServ
 import { loadBatchBank } from './store'
 import { cleanPlace } from '../../supabase/functions/postiz/place.ts'
 import { DEFAULT_WINDOW } from '../../supabase/functions/postiz/window.ts'
-import { onFixedTimes, saveInstagramPlace, switchToRandom, windowLabel, type LocalPosting, type Profile } from './posting'
+import { onFixedTimes, placeFor, saveInstagramPlace, switchToRandom, windowLabel, type LocalPosting, type Profile } from './posting'
 import {
 } from './captions'
 import { PRESET_EFFECTS, defaultEffects, presetOf, setDefaultEffects, type DefaultPreset } from './defaultEffects'
@@ -184,6 +184,7 @@ export function SettingsView({
   posting,
   push,
   onSetUpPosting,
+  onOpenCopy,
   onSendHere,
   onPush,
   onDisconnectPosting,
@@ -215,6 +216,8 @@ export function SettingsView({
   posting: LocalPosting | null
   push: PushState
   onSetUpPosting: () => void
+  /** A copy of a shared format, opened on the Batch tab. */
+  onOpenCopy?: (campaignId: string, formatId: string) => void
   onSendHere: (on: boolean) => void
   onPush: () => void
   onDisconnectPosting: () => void
@@ -329,7 +332,12 @@ export function SettingsView({
 
       {session ? (
         <Section icon={<FormatsIcon />} hue={292} title="Shared formats">
-          <SharedFormats campaigns={campaigns} />
+          <SharedFormats
+            campaigns={campaigns}
+            postingReady={Boolean(posting)}
+            canBatch={(id) => Boolean(posting) && placeFor(posting!.profile, id).accounts.length > 0}
+            onOpen={onOpenCopy}
+          />
         </Section>
       ) : null}
 
