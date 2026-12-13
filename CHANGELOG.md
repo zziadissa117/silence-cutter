@@ -3,6 +3,22 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## CUTTER bot: Grok makes the campaign too - name, brand name as you say it, logo
+- His ask (2026-12-13): "add what you think is best to add first". Campaigns came first: Grok could fill a
+  campaign's pictures, but he still had to make each campaign by hand before it could.
+- Two new tools: `create_campaign` (name, the brand name as spoken and how it's misheard, the logo from a
+  link or sent directly; talking videos unless the brief says reactions) and `set_campaign_brand` (change
+  the spoken brand names or the logo of one already there). A campaign made by the bot is exactly the one
+  the phone makes - its General angle, the picture bank on, a pop on each picture, the headline from the
+  first line (`bot/tools.botCampaign`; its test compares it with the phone's own `blankCampaign`). The same
+  name twice makes nothing new. He still picks the accounts it posts to - the bot can't.
+- Grok's instructions (Settings -> CUTTER bot -> Copy) now say to make a missing campaign from the brief,
+  only for a brand he sent, and to say when it did. **Paste them in Grok again** - the old ones tell it to
+  ask instead.
+- Checked: tests; the function run in Deno against a pretend database (make, make again, change the brand
+  name, a picture into the new campaign, the list). Not tried with his Grok.
+- Needs deploying: run ./deploy-server.sh (deploy.sh does it by itself).
+
 ## CUTTER bot: your Grok bot puts each campaign's pictures in the Cutter and names them
 - His ask (2026-12-13): a Grok bot called CUTTER that fetches a campaign's assets wherever they are (Drive,
   Discord, ...) and puts them in the Cutter, "starting with the images. Also, he will name them" - so he only

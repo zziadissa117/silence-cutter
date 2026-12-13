@@ -72,7 +72,8 @@ first when something would be lost.
   cutter `bot-link` for the **owner's login only** (Settings, CUTTER bot,
   `BotCard.tsx`), shown once; `cutter_config` `bot-link` keeps only its SHA-256
   and the space. A new link replaces the old; `bot-off` deletes the row and the
-  link stops at once. Its tools only list campaigns and pictures and add or
+  link stops at once. Its tools only list campaigns and pictures, make a campaign
+  (as the phone makes one) or change its brand words and logo, and add or
   rename campaign pictures (written as a phone would: `cutter_items` kind `bank`,
   file `<space>/<sha256>`); it cannot delete, post, touch batches or read a video.
   It fetches only public https addresses (`tools.fetchable`) and only picture

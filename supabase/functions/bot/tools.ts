@@ -158,6 +158,45 @@ export function findCampaign(campaigns: readonly CampaignRow[], asked: unknown):
   return named.length > 1 ? 'unclear' : null
 }
 
+/** A new campaign exactly as the phone makes one (look.ts blankCampaign:
+ *  withGeneralAngle, its General angle generalAngle) with a name, the brand's
+ *  spoken names and a logo (a file reference, as on the wire). The test holds
+ *  it to the phone's own functions, so the two never drift. */
+export function botCampaign(id: string, name: string, brandWords: string[], logo: { ref: string; type: string } | null, now: number, format?: 'reaction') {
+  const angleId = `${id}-general`
+  return {
+    id,
+    name,
+    logo,
+    brandWords,
+    angles: [
+      {
+        id: angleId,
+        name: 'General',
+        headline: { text: '', seconds: 4, position: 'top', style: 'outline', size: 'medium', fromFirstLine: true },
+        logo: { show: true, seconds: 2.5, position: 'bottom-left', widthPct: 30 },
+        sounds: [{ id: `${id}-general-s1`, source: { kind: 'built-in', name: 'pop' }, trigger: { kind: 'picture' }, volumeDb: -6 }],
+        pictures: [],
+        bank: { use: true, position: 'top', widthPct: 50, seconds: 2 },
+        recognize: [],
+        mentions: 'first',
+        effects: { cutPunch: 'off', hookPush: 'off', brandHit: 'off', logoPop: false },
+        general: true,
+      },
+    ],
+    ...(format ? { format } : {}),
+    createdAt: now,
+    updatedAt: now,
+  }
+}
+
+/** A campaign's name as the bot gives it: trimmed, one space between words. */
+export function cleanName(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const name = value.trim().replace(/\s+/g, ' ').slice(0, 80)
+  return name || null
+}
+
 // --- MCP --------------------------------------------------------------------
 
 export const PROTOCOL = '2025-06-18'
@@ -165,7 +204,7 @@ export const PROTOCOL = '2025-06-18'
 export const INSTRUCTIONS = [
   'You are connected to the Cutter, the app that edits and posts his short videos.',
   'Each campaign (a brand he makes videos for) has its own picture bank. A picture pops up on that campaign\'s videos when he says one of its words.',
-  'To set up a campaign: call list_campaigns, then add_campaign_picture once per picture with its campaign, a link to the picture and its words.',
+  'To set up a campaign: call list_campaigns; if the brand has no campaign yet, create_campaign with its name, the brand name as he says it and its logo; then add_campaign_picture once per picture with its campaign, a link to the picture and its words.',
   'Words: what he would SAY in the video when the picture should show - the product, app or screen name, usually 1-3 short words or phrases ("dashboard", "the app", "payout screen").',
   'Adding the same picture twice is harmless: it is kept once. Use set_picture_words to rename one, list_campaign_pictures to see what a campaign has.',
 ].join(' ')
@@ -177,6 +216,42 @@ export const TOOLS = [
     description: 'Every campaign in the Cutter, with its id, name and how many pictures its bank has.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'create_campaign',
+    title: 'Create a campaign',
+    description:
+      "Makes a new campaign (one brand), set up like one made in the Cutter: its name, the brand name as he says it on camera (brings the logo up, and the speech model listens for it) and its logo. If a campaign with that name exists, nothing new is made and its id is returned. He still picks the accounts it posts to in the Cutter.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'The campaign name, usually the brand: "Vertus".' },
+        brand_words: { type: 'array', items: { type: 'string' }, description: 'The brand name as spoken, and how it is often misheard: ["Vertus", "Virtus"].' },
+        logo_url: { type: 'string', description: 'https link to the logo (a PNG with a clear background looks best).' },
+        logo_base64: { type: 'string', description: 'The logo itself, base64, instead of a link.' },
+        reaction: { type: 'boolean', description: 'true only when the brief says the videos are reactions (a clip of him reacting, then the product) with no talking. Default: talking videos.' },
+      },
+      required: ['name', 'brand_words'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+  },
+  {
+    name: 'set_campaign_brand',
+    title: "Change a campaign's brand name or logo",
+    description: "Changes a campaign's spoken brand names and/or its logo. Leave out what should stay as it is.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        campaign: { type: 'string', description: 'The campaign name or id.' },
+        brand_words: { type: 'array', items: { type: 'string' } },
+        logo_url: { type: 'string' },
+        logo_base64: { type: 'string' },
+      },
+      required: ['campaign'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
   },
   {
     name: 'list_campaign_pictures',

@@ -75,7 +75,7 @@ export function BotCard({ head }: { head: ReactNode }) {
             <span className="row-name">{status.on ? 'On' : 'Off'}</span>
             <span className="row-line wrap">
               {status.on
-                ? `Link made ${status.made ? when(status.made) : ''}${status.used ? ` · last used ${when(status.used)}` : ' · not used yet'}. It can add pictures to campaigns and name them - never delete, post or see a video.`
+                ? `Link made ${status.made ? when(status.made) : ''}${status.used ? ` · last used ${when(status.used)}` : ' · not used yet'}. It can make campaigns, add their logo and pictures and name them - never delete, post or see a video.`
                 : 'Your Grok bot puts each campaign’s pictures in the Cutter and names them. Make its link, then paste it in Grok as a custom connector.'}
             </span>
           </div>

@@ -1,8 +1,9 @@
 // The CUTTER bot's door: an MCP server (his ask, 2026-12-13, his OK to build
 // it the same day) that his Grok bot connects to as a custom connector. It can
-// list the campaigns, list a campaign's pictures, add a picture to a
-// campaign's picture bank and change a picture's words - nothing else: no
-// deleting, no posting, no batches, never a video or recording.
+// list the campaigns, make a campaign and set its brand name and logo, list a
+// campaign's pictures, add a picture to a campaign's picture bank and change a
+// picture's words - nothing else: no deleting, no posting, no batches, never a
+// video or recording.
 //
 // The way in is the bot link the owner makes in Settings -> CUTTER bot
 // (cutter `bot-link`): `.../functions/v1/bot/<key>`. Only the key's hash is
@@ -21,7 +22,9 @@ import {
   BOT_CONFIG,
   MAX_PICTURE_BYTES,
   answerPlain,
+  botCampaign,
   botLinkFrom,
+  cleanName,
   cleanWords,
   directUrl,
   fetchable,
@@ -130,14 +133,13 @@ function fromBase64(text: string): Uint8Array {
   return Uint8Array.from(atob(clean), (c) => c.charCodeAt(0))
 }
 
-async function addPicture(space: string, args: Record<string, unknown>): Promise<string> {
-  const campaign = await campaignFor(space, args.campaign)
-  const words = cleanWords(args.words)
-  if (!words || words.length === 0) throw new Error('Give the words he says when this picture should show, e.g. ["dashboard"].')
+/** The picture a tool was given - its link or its base64 - checked to be
+ *  one; null when it was given neither. */
+async function pictureFrom(url: unknown, base64: unknown): Promise<{ bytes: Uint8Array; type: string } | null> {
   let bytes: Uint8Array
-  if (typeof args.image_url === 'string' && args.image_url.trim()) bytes = await fetchPicture(args.image_url)
-  else if (typeof args.image_base64 === 'string' && args.image_base64.trim()) bytes = fromBase64(args.image_base64)
-  else throw new Error('Give image_url (a link to the picture) or image_base64.')
+  if (typeof url === 'string' && url.trim()) bytes = await fetchPicture(url)
+  else if (typeof base64 === 'string' && base64.trim()) bytes = fromBase64(base64)
+  else return null
   const type = pictureType(bytes)
   if (!type) {
     const looksLikePage = /^\s*</.test(new TextDecoder().decode(bytes.slice(0, 64)))
@@ -145,6 +147,24 @@ async function addPicture(space: string, args: Record<string, unknown>): Promise
       ? 'That link gave a web page, not a picture. For Google Drive, share the file as "Anyone with the link"; otherwise send a direct link to the image file.'
       : 'That is not a picture the Cutter takes (JPEG, PNG, WebP, GIF or HEIC).')
   }
+  return { bytes, type }
+}
+
+/** The file kept where the phones fetch it: <space>/<sha256>. Its reference. */
+async function keepFile(space: string, bytes: Uint8Array, type: string): Promise<{ ref: string; type: string }> {
+  const sha = await sha256Hex(bytes)
+  const { error } = await db.storage.from(BUCKET).upload(`${space}/${sha}`, bytes, { contentType: type, upsert: false, cacheControl: '31536000' })
+  if (error && !/duplicate|already exists/i.test(error.message)) throw new Error('The Cutter could not keep the picture just now. Try again.')
+  return { ref: sha, type }
+}
+
+async function addPicture(space: string, args: Record<string, unknown>): Promise<string> {
+  const campaign = await campaignFor(space, args.campaign)
+  const words = cleanWords(args.words)
+  if (!words || words.length === 0) throw new Error('Give the words he says when this picture should show, e.g. ["dashboard"].')
+  const picture = await pictureFrom(args.image_url, args.image_base64)
+  if (!picture) throw new Error('Give image_url (a link to the picture) or image_base64.')
+  const { bytes, type } = picture
   const id = pictureId(campaign.id, await fingerprint(bytes))
   const now = Date.now()
   const { data: there } = await db.from('cutter_items').select('data, deleted').eq('space_id', space).eq('kind', 'bank').eq('id', id).maybeSingle()
@@ -153,12 +173,10 @@ async function addPicture(space: string, args: Record<string, unknown>): Promise
     await db.from('cutter_items').update({ data: { ...before, words, updatedAt: now }, updated_at: now, server_at: new Date(now).toISOString() }).eq('space_id', space).eq('kind', 'bank').eq('id', id)
     return JSON.stringify({ ok: true, picture_id: id, campaign: campaign.name, words, note: 'Already in this campaign - kept once, words updated.' })
   }
-  const sha = await sha256Hex(bytes)
-  const { error: upload } = await db.storage.from(BUCKET).upload(`${space}/${sha}`, bytes, { contentType: type, upsert: false, cacheControl: '31536000' })
-  if (upload && !/duplicate|already exists/i.test(upload.message)) throw new Error('The Cutter could not keep the picture just now. Try again.')
+  const image = await keepFile(space, bytes, type)
   const row = {
     id,
-    image: { ref: sha, type },
+    image,
     words,
     addedAt: now,
     campaignId: campaign.id,
@@ -182,6 +200,53 @@ async function setWords(space: string, args: Record<string, unknown>): Promise<s
   const now = Date.now()
   await db.from('cutter_items').update({ data: { ...(data.data as Record<string, unknown>), words, updatedAt: now }, updated_at: now, server_at: new Date(now).toISOString() }).eq('space_id', space).eq('kind', 'bank').eq('id', id)
   return JSON.stringify({ ok: true, picture_id: id, words })
+}
+
+async function createCampaign(space: string, args: Record<string, unknown>): Promise<string> {
+  const name = cleanName(args.name)
+  if (!name) throw new Error('Give the campaign a name - usually the brand.')
+  const brandWords = cleanWords(args.brand_words) ?? []
+  const campaigns = await campaignsOf(space)
+  const there = findCampaign(campaigns, name)
+  if (there && there !== 'unclear') return JSON.stringify({ ok: true, campaign_id: there.id, name: there.name, note: 'A campaign with this name is already there - nothing new made. Use set_campaign_brand to change its brand name or logo.' })
+  if (there === 'unclear') throw new Error(`More than one campaign is called "${name}" already.`)
+  const logoFile = await pictureFrom(args.logo_url, args.logo_base64)
+  const logo = logoFile ? await keepFile(space, logoFile.bytes, logoFile.type) : null
+  const now = Date.now()
+  const id = crypto.randomUUID()
+  const data = botCampaign(id, name, brandWords, logo, now, args.reaction === true ? 'reaction' : undefined)
+  const { error } = await db
+    .from('cutter_items')
+    .upsert({ space_id: space, kind: 'campaign', id, data, updated_at: now, deleted: false, server_at: new Date(now).toISOString() }, { onConflict: 'space_id,kind,id' })
+  if (error) throw new Error('The Cutter could not save the campaign just now. Try again.')
+  return JSON.stringify({
+    ok: true,
+    campaign_id: id,
+    name,
+    brand_words: brandWords,
+    logo: Boolean(logo),
+    note: 'Made. He picks the accounts it posts to in the Cutter (Campaigns -> it -> Posting).',
+  })
+}
+
+async function setBrand(space: string, args: Record<string, unknown>): Promise<string> {
+  const campaign = await campaignFor(space, args.campaign)
+  const brandWords = args.brand_words === undefined ? undefined : cleanWords(args.brand_words)
+  if (brandWords === null) throw new Error('Give brand_words as a list.')
+  const logoFile = await pictureFrom(args.logo_url, args.logo_base64)
+  if (!brandWords && !logoFile) throw new Error('Give brand_words, a logo, or both.')
+  const { data: row } = await db.from('cutter_items').select('data').eq('space_id', space).eq('kind', 'campaign').eq('id', campaign.id).maybeSingle()
+  if (!row?.data) throw new Error('That campaign could not be read just now. Try again.')
+  const now = Date.now()
+  const data = {
+    ...(row.data as Record<string, unknown>),
+    ...(brandWords ? { brandWords } : {}),
+    ...(logoFile ? { logo: await keepFile(space, logoFile.bytes, logoFile.type) } : {}),
+    updatedAt: now,
+  }
+  const { error } = await db.from('cutter_items').update({ data, updated_at: now, server_at: new Date(now).toISOString() }).eq('space_id', space).eq('kind', 'campaign').eq('id', campaign.id)
+  if (error) throw new Error('The Cutter could not save the campaign just now. Try again.')
+  return JSON.stringify({ ok: true, campaign: campaign.name, brand_words: data.brandWords ?? [], logo: Boolean(data.logo) })
 }
 
 async function listPictures(space: string, args: Record<string, unknown>): Promise<string> {
@@ -216,6 +281,10 @@ async function callTool(space: string, message: RpcRequest): Promise<unknown> {
     switch (name) {
       case 'list_campaigns':
         return rpcResult(message.id, toolText(await listCampaigns(space)))
+      case 'create_campaign':
+        return rpcResult(message.id, toolText(await createCampaign(space, args)))
+      case 'set_campaign_brand':
+        return rpcResult(message.id, toolText(await setBrand(space, args)))
       case 'list_campaign_pictures':
         return rpcResult(message.id, toolText(await listPictures(space, args)))
       case 'add_campaign_picture':

@@ -2,10 +2,13 @@
 import { describe, expect, it } from 'vitest'
 
 import { fingerprint as phoneFingerprint } from '../../../src/campaign/fingerprint'
+import { blankCampaign, withGeneralAngle } from '../../../src/campaign/look'
 import {
   BOT_KEY,
   TOOLS,
   answerPlain,
+  botCampaign,
+  cleanName,
   cleanWords,
   directUrl,
   fetchable,
@@ -116,7 +119,7 @@ describe('the MCP messages', () => {
     expect(init.result.capabilities).toEqual({ tools: { listChanged: false } })
     expect(typeof init.result.instructions).toBe('string')
     const list = answerPlain({ jsonrpc: '2.0', id: 2, method: 'tools/list' }) as { result: { tools: { name: string }[] } }
-    expect(list.result.tools.map((t) => t.name)).toEqual(['list_campaigns', 'list_campaign_pictures', 'add_campaign_picture', 'set_picture_words'])
+    expect(list.result.tools.map((t) => t.name)).toEqual(['list_campaigns', 'create_campaign', 'set_campaign_brand', 'list_campaign_pictures', 'add_campaign_picture', 'set_picture_words'])
   })
   it('offers nothing that deletes or posts', () => {
     expect(TOOLS.every((t) => !/delete|remove|post/i.test(t.name))).toBe(true)
@@ -125,5 +128,23 @@ describe('the MCP messages', () => {
     expect(answerPlain({ jsonrpc: '2.0', method: 'notifications/initialized' })).toBe('nothing')
     expect(answerPlain({ jsonrpc: '2.0', id: 3, method: 'resources/list' })).toMatchObject({ error: { code: -32601 } })
     expect(answerPlain({ jsonrpc: '2.0', id: 4, method: 'tools/call' })).toBeNull()
+  })
+})
+
+describe('a campaign the bot makes', () => {
+  it('is exactly the campaign the phone makes, with its name, brand words and dates', () => {
+    const phone = { ...withGeneralAngle(blankCampaign('c1')), name: 'Vertus', brandWords: ['Vertus', 'Virtus'], createdAt: 5, updatedAt: 5 }
+    expect(botCampaign('c1', 'Vertus', ['Vertus', 'Virtus'], null, 5)).toEqual(phone)
+  })
+  it('carries its logo as a file reference, and reaction only when asked', () => {
+    const logo = { ref: 'a'.repeat(64), type: 'image/png' }
+    expect(botCampaign('c1', 'V', [], logo, 1).logo).toEqual(logo)
+    expect(botCampaign('c1', 'V', [], null, 1, 'reaction').format).toBe('reaction')
+    expect('format' in botCampaign('c1', 'V', [], null, 1)).toBe(false)
+  })
+  it('takes a name trimmed, never an empty one', () => {
+    expect(cleanName('  Moon   Brew ')).toBe('Moon Brew')
+    expect(cleanName('  ')).toBeNull()
+    expect(cleanName(3)).toBeNull()
   })
 })
