@@ -13,3 +13,7 @@ verify_jwt = false
 
 [functions.postiz]
 verify_jwt = false
+
+# The CUTTER bot (Grok's connector) checks its own link key (bot/index.ts).
+[functions.bot]
+verify_jwt = false

@@ -36,10 +36,13 @@ export SUPABASE_ACCESS_TOKEN
 
 # Both check the cutter's own login themselves, so Supabase's JWT check stays
 # off (ARCHITECTURE.md). The repo's copies are the source of record (AGENTS.md).
-echo "1/2  Deploying the posting function"
+echo "1/3  Deploying the posting function"
 npx supabase functions deploy postiz --project-ref "$PROJECT" --no-verify-jwt
-echo "2/2  Deploying the login and sync function"
+echo "2/3  Deploying the login and sync function"
 npx supabase functions deploy cutter --project-ref "$PROJECT" --no-verify-jwt
+# The CUTTER bot (Grok's connector): checks its own link key.
+echo "3/3  Deploying the CUTTER bot"
+npx supabase functions deploy bot --project-ref "$PROJECT" --no-verify-jwt
 
 git rev-parse HEAD > .last-server-deploy
 printf '\n\033[1;32m%s\033[0m\n' "Server updated."

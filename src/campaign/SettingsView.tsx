@@ -30,6 +30,7 @@ import { PlaceField } from './InstagramPlace'
 import type { PushState } from './push'
 import { BackToMore } from './MoreView'
 import { hueOf } from './HomeTop'
+import { BotCard } from './BotCard'
 import { CaptionsIcon, FormatsIcon, MicIcon, PaletteIcon, PeopleIcon, PostsIcon, ScissorsIcon, ServerIcon, SparkIcon, StorageIcon, TribeIcon } from './icons'
 import { TRIBE_HUE } from './tribe'
 
@@ -424,6 +425,8 @@ export function SettingsView({
       {posting && engineUrl() ? <EngineSetting /> : null}
 
       {session ? <People head={<SectionHead icon={<PeopleIcon />} hue={42} title="People" />} /> : null}
+
+      {session ? <BotCard head={<SectionHead icon={<SparkIcon />} hue={228} title="CUTTER bot" />} /> : null}
 
       <Section icon={<PaletteIcon />} hue={275} title="Appearance">
         <Appearance />

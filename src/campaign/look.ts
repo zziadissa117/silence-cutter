@@ -137,6 +137,10 @@ export interface BankPicture {
    *  he puts a picture on that campaign's video, and kept out of the shared
    *  bank. Absent: the shared picture bank, for every campaign. */
   campaignId?: string
+  /** Put there by the CUTTER bot (supabase/functions/bot) at its full size:
+   *  shrunk to video size by the first phone that takes it
+   *  (campaignBank.shrinkBotPictures), and the mark goes. */
+  fromBot?: boolean
 }
 
 export interface Headline {

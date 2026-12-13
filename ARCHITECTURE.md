@@ -66,12 +66,23 @@ first when something would be lost.
   posts - and its own music bank (`song@<space>:` rows; the owner's stay
   `song:`). Unknown name, wrong password and wrong admin password all answer
   `Wrong login or password.`; 5 wrong passwords lock 30 min.
+- **The CUTTER bot** (his ask and OK, 2026-12-13): a third function, `bot`
+  (`supabase/functions/bot`), an MCP server his Grok bot connects to as a custom
+  connector at `.../functions/v1/bot/<key>`. The key is 256 random bits made by
+  cutter `bot-link` for the **owner's login only** (Settings, CUTTER bot,
+  `BotCard.tsx`), shown once; `cutter_config` `bot-link` keeps only its SHA-256
+  and the space. A new link replaces the old; `bot-off` deletes the row and the
+  link stops at once. Its tools only list campaigns and pictures and add or
+  rename campaign pictures (written as a phone would: `cutter_items` kind `bank`,
+  file `<space>/<sha256>`); it cannot delete, post, touch batches or read a video.
+  It fetches only public https addresses (`tools.fetchable`) and only picture
+  bytes (`pictureType`, no SVG), at most 20 MB. A wrong key answers 404.
 - **Admin backup:** name `admin`, password = Edge Function secret
   `CUTTER_ADMIN_PASSWORD` (>= 12 chars; unset = no admin). Opens the same space
   (the oldest `cutter_spaces` row). Own failure counter in `cutter_config`.
 - All `cutter_*` tables have RLS on with **no policies**, and (since 2026-10-02)
   `anon`/`authenticated` have **no table privileges** on them. Only the service
-  role (the two Edge Functions) can read or write. The `cutter-files` and
+  role (the Edge Functions) can read or write. The `cutter-files` and
   `postiz-outbox` storage buckets are private with no policies.
 - Both functions are `verify_jwt = false`: the cutter login token (HMAC-signed
   with the service key, bound to the space + a piece of its password hash) is

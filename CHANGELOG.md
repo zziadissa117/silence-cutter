@@ -3,6 +3,31 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## CUTTER bot: your Grok bot puts each campaign's pictures in the Cutter and names them
+- His ask (2026-12-13): a Grok bot called CUTTER that fetches a campaign's assets wherever they are (Drive,
+  Discord, ...) and puts them in the Cutter, "starting with the images. Also, he will name them" - so he only
+  records. His OK to build it the same day: its own private link he can turn off, only able to add pictures
+  to campaigns and change their words.
+- Settings -> CUTTER bot (main login only): Make link, Copy link (shown once), Turn off, and Copy for Grok's
+  instructions. In Grok: Connectors -> New connector -> Custom, paste the link; paste the instructions in the
+  bot once. A new link stops the old one (`BotCard.tsx`, `botPrompt.ts`; cutter `bot-status`/`bot-link`/`bot-off`).
+- The bot's door is a new server function, `bot` - an MCP server (`supabase/functions/bot`, no packages) with
+  four tools: list campaigns (with how many pictures each), list a campaign's pictures (words, a link to look
+  at each), add a picture to a campaign with its words, change a picture's words. It cannot delete, post,
+  touch batches or see a video or recording. A picture is fetched from its link (Drive file links and
+  Dropbox links turned into the file; Discord links as they are; or sent as base64), checked to really be a
+  JPEG/PNG/WebP/GIF/HEIC up to 20 MB, and written exactly as a phone writes one - so every phone takes it
+  on its next sync. The same picture twice is kept once (the phone's own fingerprint), with its words
+  updated. A private Drive file is answered with what to do ("share as Anyone with the link").
+- The bot's pictures arrive full size; the first phone that takes one shrinks it to video size like any
+  picture added on the phone, and sends the small one on (`campaignBank.shrinkBotPictures`, `fromBot`).
+- Checked: the tools' pieces in tests (`bot/tools.test.ts`, `botPictures.test.ts`); the whole function run
+  in Deno against a pretend database - connect, list, add from a link and as base64, the same picture
+  again, a private Drive link, another login's campaign refused, rename, list pictures, a wrong link
+  answered 404; the Settings card seen in the demo at 390x844. **Not tried with a real Grok** (nothing here
+  can sign in to his Grok).
+- Needs deploying: run ./deploy-server.sh (it now ships the new `bot` function too).
+
 ## New batch format: 3-2-1 (square)
 - His ask (2026-12-13), from two reels he showed ("Using Roblox to pay my rent in under 35 seconds", "Using AI
   dropshipping to pay off my debt in under 30 seconds") and his timer asset: "Square only that is the format.

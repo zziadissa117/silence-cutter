@@ -46,3 +46,29 @@ export async function addToCampaignBank(campaignId: string | undefined, images: 
   }
   return added
 }
+
+/** Pictures the CUTTER bot put in a bank arrive at full size: each brought
+ *  down to video size here, once, like one added on the phone, and saved
+ *  without the mark - which sends the small one to the other phones too.
+ *  A picture this phone can't read is left as it is. Returns the bank as it
+ *  is now. */
+export async function shrinkBotPictures(bank: readonly BankPicture[], shrink = shrinkPicture, save = saveBankPicture): Promise<BankPicture[]> {
+  if (!bank.some((p) => p.fromBot)) return [...bank]
+  const out: BankPicture[] = []
+  for (const picture of bank) {
+    if (!picture.fromBot) {
+      out.push(picture)
+      continue
+    }
+    try {
+      const { fromBot: _mark, ...rest } = picture
+      void _mark
+      const small: BankPicture = { ...rest, image: await shrink(picture.image) }
+      await save(small)
+      out.push(small)
+    } catch {
+      out.push(picture)
+    }
+  }
+  return out
+}

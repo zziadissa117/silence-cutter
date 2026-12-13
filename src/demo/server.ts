@@ -393,6 +393,13 @@ export function makeServer(world: World, now: () => number = Date.now): DemoServ
         return json({ urls: {} })
       case 'whoami':
         return json({ space: 'demo-space', name: DEMO_NAME })
+      // The CUTTER bot's link (Settings): never a real one in the demo.
+      case 'bot-status':
+      case 'bot-link':
+      case 'bot-off':
+        if (new URLSearchParams(window.location.search).get('student') === '1') return json({ error: 'Only the main login does that.' }, 403)
+        if (action === 'bot-link') return json({ key: 'demo'.repeat(11), made: new Date(now()).toISOString() })
+        return json({ on: false })
       case 'people':
         // &student=1: seen as one of his students, who has no People.
         if (new URLSearchParams(window.location.search).get('student') === '1') return json({ error: 'Only the main login does that.' }, 403)

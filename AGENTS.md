@@ -72,7 +72,9 @@ it back.)
    door; the server is the lock. Never add a route, table grant or function
    action that exposes data without a valid cutter login token (the two
    server-to-server exceptions: `tick`, by its `cutter_config` secret, and
-   `channels`, by the project's service key - see ARCHITECTURE.md). Never add
+   `channels`, by the project's service key - see ARCHITECTURE.md; and the
+   CUTTER bot's function `bot`, by the owner's own revocable bot link, his OK
+   2026-12-13). Never add
    another way to make a login: the only one is the owner's one-time sign-in link
    (cutter `invite` / `accept-invite`, his OK 2026-10-29) - no sign-up, no `create`. All `cutter_*` tables: RLS on, **no policies, no anon/authenticated
    privileges**. Secrets (Postiz/Anthropic keys, admin password) never go in code,
@@ -187,6 +189,8 @@ it back.)
   `afterListen`, `makeOrderFor`, `onServer` on the job), server page `serverTalk.ts`, server `/talk` in `server/main.mjs`
 - The engine (Railway, Python + ffmpeg, Ilyan's Le plateau): `engine/` (setup in `engine/README.md`); phone side
   `campaign/engine.ts`, Batch layout "On the engine", Settings "Engine". Tests: `cd engine && python3 -m unittest tests.test_engine`
+
+- The CUTTER bot (his Grok bot, connected as a custom MCP connector; owner only): Settings -> CUTTER bot makes, copies and turns off its link and copies Grok's instructions (`BotCard.tsx`, `botPrompt.ts`; cutter `bot-status`/`bot-link`/`bot-off`, cutter_config `bot-link` = the key's hash); server `supabase/functions/bot` (`index.ts` the MCP door, `tools.ts` the tools, words, link and picture checks): list campaigns, list a campaign's pictures, add a picture to a campaign's bank with its words, change a picture's words - nothing else; pictures arrive full size and are shrunk by the first phone (`campaignBank.shrinkBotPictures`, `BankPicture.fromBot`)
 
 - Teleprompter test page (`prompter.html`, no login, its own Vite entry): the script cut into lines (`src/prompter/lines.ts`), made into a video and played in Picture-in-Picture over the Camera app (`src/prompter/main.ts`); made by itself, speed by playback rate, one side of a LEFT:/RIGHT: script (`lines.sideLines`); opened on a Two of you format's script from its card (`prompterLink.ts`, `BatchView` `onPrompter`)
 

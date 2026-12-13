@@ -57,6 +57,9 @@
 //   format-unshare { token, shareId }           -> { ok }           off it, files gone (owner)
 //   formats-shared { token }                    -> { formats }      every shared format (any login)
 //   share-urls     { token, shareId, keys }     -> { urls }         a shared format's files (any login)
+//   bot-status     { token }                    -> { on, made?, used? } owner only: the CUTTER bot's link (../bot)
+//   bot-link       { token }                    -> { key, made }    owner only: a new bot link, the old one stops
+//   bot-off        { token }                    -> { on: false }    owner only: the bot link stops at once
 //
 // "report" is how a phone says a video failed - and a phone that is not
 // signed in fails too, so it takes a login's reports as they come and a
@@ -68,6 +71,7 @@
 
 import { SHARE_ID, cleanKeys, formatRow, formatsFrom, sharePath } from './shares.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { BOT_CONFIG, botLinkFrom } from '../bot/tools.ts'
 
 import { MUSIC_DIR, cleanSong, sameSong, shareRows, songsBySpace, songsFrom, type SharedSong } from './songs.ts'
 import { INVITE_MS, MAX_DEVICES, cleanLoginName, deviceFrom, isActive, roomForDevice, songPrefix, type Device } from './invite.ts'
@@ -1122,6 +1126,33 @@ async function setupLoad(spaceId: string): Promise<Response> {
   return reply({ setup })
 }
 
+// --- The CUTTER bot's link (../bot, his ask 2026-12-13) ------------------------
+//
+// One link, for the owner's login: its key is shown once, when made, and only
+// its hash kept. A new one replaces the old; off removes it.
+
+async function botStatus(spaceId: string): Promise<Response> {
+  if (spaceId !== (await ownerSpace())) return reply(NOT_OWNER, 403)
+  const link = botLinkFrom((await configValues([BOT_CONFIG]))[BOT_CONFIG])
+  return reply(link && link.space === spaceId ? { on: true, made: link.made, ...(link.used ? { used: link.used } : {}) } : { on: false })
+}
+
+async function botLink(spaceId: string): Promise<Response> {
+  if (spaceId !== (await ownerSpace())) return reply(NOT_OWNER, 403)
+  const key = b64url(crypto.getRandomValues(new Uint8Array(32)))
+  const made = new Date().toISOString()
+  const { error } = await db.from('cutter_config').upsert({ key: BOT_CONFIG, value: JSON.stringify({ hash: await sha256Hex(key), space: spaceId, made }) }, { onConflict: 'key' })
+  if (error) return reply({ error: 'The server is busy for a moment. Try again.' }, 503)
+  return reply({ key, made })
+}
+
+async function botOff(spaceId: string): Promise<Response> {
+  if (spaceId !== (await ownerSpace())) return reply(NOT_OWNER, 403)
+  const { error } = await db.from('cutter_config').delete().eq('key', BOT_CONFIG)
+  if (error) return reply({ error: 'The server is busy for a moment. Try again.' }, 503)
+  return reply({ on: false })
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
   if (req.method !== 'POST') return reply({ error: 'POST only.' }, 405)
@@ -1194,6 +1225,12 @@ Deno.serve(async (req) => {
       return removeSong(spaceId, body).catch((error) => reply({ error: (error as Error).message }, 500))
     case 'song-urls':
       return songUrls(spaceId, body).catch((error) => reply({ error: (error as Error).message }, 500))
+    case 'bot-status':
+      return botStatus(spaceId)
+    case 'bot-link':
+      return botLink(spaceId)
+    case 'bot-off':
+      return botOff(spaceId)
     case 'warmups':
     case 'warmup-upload':
     case 'warmup-save':

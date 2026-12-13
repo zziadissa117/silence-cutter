@@ -46,7 +46,7 @@ import { NOT_ALLOWED, trialAngle, trialFileName, withAccounts } from './trialLoo
 import { AnalyticsView, addHeadline, answerSuggestion, dropWorst, saveTarget, useCampaignRows } from './AnalyticsView'
 import { FormatAlarmLine } from './FormatAlarm'
 import { newestFirst } from './campaignOrder'
-import { addToCampaignBank, campaignPictureId, picturesOf, sharedPictures } from './campaignBank'
+import { addToCampaignBank, campaignPictureId, picturesOf, sharedPictures, shrinkBotPictures } from './campaignBank'
 import { newTribeCampaign, setTribeOn, tribeCampaign, tribeOn } from './tribe'
 import { TribeView } from './TribeView'
 import { backUp, backupOn } from './tribeBackup'
@@ -1462,7 +1462,10 @@ export function CampaignApp() {
   /** Reads campaigns and the bank again - after the shared login brought
    *  changes - keeping what is selected when it still exists. */
   const reload = useCallback(async () => {
-    const [stored, loadedBank] = await Promise.all([loadCampaigns(), loadBank()])
+    const [stored, fetched] = await Promise.all([loadCampaigns(), loadBank()])
+    // Pictures the CUTTER bot added come at full size: made video-sized here
+    // once (the Cutter server only reads, and leaves that to the phones).
+    const loadedBank = SERVER_MODE ? fetched : await shrinkBotPictures(fetched).catch(() => fetched)
     const loaded = ordered(stored.some((c) => c.general) ? stored : [...stored, generalCampaign()])
     setCampaigns(loaded)
     setBank(loadedBank)
