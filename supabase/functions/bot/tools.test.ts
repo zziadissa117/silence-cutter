@@ -5,6 +5,7 @@ import { fingerprint as phoneFingerprint } from '../../../src/campaign/fingerpri
 import { blankCampaign, withGeneralAngle } from '../../../src/campaign/look'
 import {
   BOT_KEY,
+  GUIDE,
   TOOLS,
   answerPlain,
   botCampaign,
@@ -119,7 +120,15 @@ describe('the MCP messages', () => {
     expect(init.result.capabilities).toEqual({ tools: { listChanged: false } })
     expect(typeof init.result.instructions).toBe('string')
     const list = answerPlain({ jsonrpc: '2.0', id: 2, method: 'tools/list' }) as { result: { tools: { name: string }[] } }
-    expect(list.result.tools.map((t) => t.name)).toEqual(['list_campaigns', 'create_campaign', 'set_campaign_brand', 'list_campaign_pictures', 'add_campaign_picture', 'set_picture_words'])
+    expect(list.result.tools.map((t) => t.name)).toEqual(['get_cutter_guide', 'list_campaigns', 'create_campaign', 'set_campaign_brand', 'list_campaign_pictures', 'add_campaign_picture', 'set_picture_words'])
+  })
+  it('hands Grok the latest guide itself, first, so he never pastes instructions again', () => {
+    const guide = answerPlain({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'get_cutter_guide', arguments: {} } }) as { result: { content: { text: string }[] } }
+    expect(guide.result.content[0].text).toBe(GUIDE)
+    expect(GUIDE).toContain('create_campaign')
+    expect(TOOLS[0].name).toBe('get_cutter_guide')
+    // Every tool the server has is in the guide.
+    for (const tool of TOOLS.slice(1)) expect(GUIDE).toContain(tool.name)
   })
   it('offers nothing that deletes or posts', () => {
     expect(TOOLS.every((t) => !/delete|remove|post/i.test(t.name))).toBe(true)

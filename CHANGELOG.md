@@ -3,6 +3,16 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## CUTTER bot: Grok's instructions live on the server - pasted once, never again
+- His words (2026-12-13): "we aren't going to replace instructions every single time".
+- The full instructions moved to the server (`bot/tools.GUIDE`). Grok reads them first every time with a
+  new tool, `get_cutter_guide`, whose description says to call it before anything else; they also go out
+  when Grok connects (MCP `instructions`). A new tool or rule now reaches his Grok with a server deploy.
+- What he pastes in Grok is now three lines that only say "read the guide first" (`botPrompt.BOT_PROMPT`,
+  Settings -> CUTTER bot -> Copy) - pasted once more, and never again. A test keeps every tool named in
+  the guide.
+- Needs deploying: run ./deploy-server.sh (deploy.sh does it by itself).
+
 ## CUTTER bot: Grok makes the campaign too - name, brand name as you say it, logo
 - His ask (2026-12-13): "add what you think is best to add first". Campaigns came first: Grok could fill a
   campaign's pictures, but he still had to make each campaign by hand before it could.
