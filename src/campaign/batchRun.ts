@@ -56,6 +56,7 @@ import {
 import { engineJob, makeOnEngine, saveEngineSeries, sendFootage, stopEngineJob } from './engine'
 import { DEFAULT_CORNER } from './greenScreenRender'
 import { moneyLine, type SplitLook } from './splitScreen'
+import type { CountdownLook } from './countdown'
 import type { Job } from './jobs'
 import { NO_POSTING, type Campaign, type HeadlineStyle } from './look'
 import { batchTimesOn, listPosts, stackTimesOn, stoppable, stopPostsNow, takenTimes, type CampaignPlace, type ServerPost } from './posting'
@@ -84,6 +85,9 @@ export interface BatchVideo {
   /** Split screen (splitScreen.ts): `steps` are the match, the computer clip
    *  and the product; these are its lines and its amount. */
   split?: SplitLook
+  /** 3-2-1 (countdown.ts): `steps` are the face take and the screen
+   *  recording; the steps' words and the call to action. */
+  countdown?: CountdownLook
   /** Two of you: the right take that goes with this left one. */
   twin?: { right: BankFile; screen?: BankFile }
   /** The product showcase in steps: one clip each, in order, with the
@@ -375,6 +379,7 @@ export function videoOf(
     music: green ? null : byId(bank.music, pick.music),
     ...(green ? { greenScreen: bank.corner ?? DEFAULT_CORNER } : {}),
     ...(bank.split ? { split: { lines: bank.split.lines, amount: moneyLine(seed, bank.split.money) } } : {}),
+    ...(bank.countdown ? { countdown: bank.countdown } : {}),
     ...((): { twin?: { right: BankFile; screen?: BankFile } } => {
       // Two of you: the right take this video pairs with its left one, and
       // one of the screen recordings, spread over the pairs.

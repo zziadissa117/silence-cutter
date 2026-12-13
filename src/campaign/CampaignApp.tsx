@@ -21,6 +21,7 @@ import { pageLeaving } from '../leaving'
 import { within } from '../media/within'
 import { BUSY_ELSEWHERE, BUSY_RECHECK_MS, withWorkLock } from '../media/workLock'
 import { StallError, firstRestartFor } from './stallRestart'
+import { marksFor } from './countdown'
 import { describeVideo, traceLine, traceReset, traceStarted } from './renderTrace'
 import { healthAdvice, healthLine, mediaHealth } from './mediaProbe'
 import { lostPick, pickArrived, pickQuiet, pickSaved, whenPickGoesWrong } from '../pickWatch'
@@ -145,7 +146,7 @@ import {
 } from './look'
 import { postKind } from './postKind'
 import { forgetSend, keepVoiceOnly, queueSend, replaceNow, sending, startSending, watchSending } from './outbox'
-import { headlineFor, listen, make, makeCampaignVideo, makeGreenScreen, makeMontage, makeReaction, makeSongCopy, makeSplit,
+import { headlineFor, listen, make, makeCampaignVideo, makeGreenScreen, makeMontage, makeReaction, makeSongCopy, makeSplit, makeCountdown,
   makeTwin, plainCut, type CampaignResult, type PopSettings } from './pipeline'
 import { makeCutout } from './cutout'
 import { keepCampaignVideo, popCue, posterOf, updateVideo, useVideoBank, videoFile, videosFor, type BankVideo } from './videoBank'
@@ -2295,6 +2296,32 @@ export function CampaignApp() {
               (p) => setPhase('cutting', p),
             ),
           )
+        } else if (next.montage?.bank?.countdown && next.montage.bank.steps?.length === 2) {
+          // 3-2-1: his countdown, then him on top, his screen recording under him.
+          const [faceStep, screenStep] = next.montage.bank.steps
+          const [face, screen] = await Promise.all([bankFileOf(faceStep.file), bankFileOf(screenStep.file)])
+          const track = await montageMusic(next)
+          const drop = dropFor(batchBank, { syncDrop: true }, next.montage.bank.music?.id)
+          // The steps and marks as they are now, else as planned.
+          const look = { steps: jobFormat?.countSteps ?? next.montage.bank.countdown.steps, cta: jobFormat?.cta ?? next.montage.bank.countdown.cta }
+          const recording = batchBank?.products.find((p) => p.id === screenStep.file.id) ?? screenStep.file
+          setPhase('cutting', 0)
+          result = await watched(
+            makeCountdown(
+              {
+                hook: file,
+                face,
+                screen,
+                marks: marksFor(recording, look),
+                countdown: look,
+                music: track ? { ...track, drop } : null,
+                headlineText: hookText,
+              },
+              jobCampaign,
+              jobAngle,
+              (p) => setPhase('cutting', p),
+            ),
+          )
         } else if (next.montage?.bank?.split && next.montage.bank.steps?.length === 3) {
           // Split screen: him on top, the match then the product under him.
           const [under, desk, product] = await Promise.all(next.montage.bank.steps.map((s) => bankFileOf(s.file)))
@@ -3780,6 +3807,7 @@ export function CampaignApp() {
           ...(v.formula ? { formula: v.formula } : {}),
           ...(v.greenScreen ? { greenScreen: v.greenScreen } : {}),
           ...(v.split ? { split: v.split } : {}),
+          ...(v.countdown ? { countdown: v.countdown } : {}),
           ...(v.twin ? { twin: v.twin } : {}),
           ...(v.steps ? { steps: v.steps } : {}),
           ...(v.headlineStyle ? { headlineStyle: v.headlineStyle } : {}),

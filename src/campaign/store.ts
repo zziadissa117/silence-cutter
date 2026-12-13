@@ -30,6 +30,7 @@ import {
 } from './look'
 import { filesOf, type BankFile, type BatchBank } from './batch'
 import type { SplitLook } from './splitScreen'
+import type { CountdownLook } from './countdown'
 import { emptyScript, type FormatScript } from './formats'
 import type { ManualPicture } from './manualPictures'
 import type { MusicLevel } from './music'
@@ -327,6 +328,9 @@ export interface MontageParts {
     /** Split screen (splitScreen.ts, splitRender.ts): `steps` are the match
      *  clip, him at the computer and the product; its lines and amount. */
     split?: SplitLook
+    /** 3-2-1 (countdown.ts): `steps` are the face take and the screen
+     *  recording; the steps' words and the call to action. */
+    countdown?: CountdownLook
     /** Two of you: the right take that goes with this left one. */
     twin?: { right: BankFile; screen?: BankFile }
     /** The campaign's product showcase in steps (batch.ts BatchStep): one

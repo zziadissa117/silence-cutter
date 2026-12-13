@@ -2664,3 +2664,12 @@ textarea.lines-input { resize: none; line-height: 1.35; overflow: hidden; }
 /* In the edit screen: above its toolbar, never on a tool. */
 .cuts.tiktok:not(.quick) .caption-sheet-open { bottom: calc(env(safe-area-inset-bottom, 0px) + 112px); }
 .cuts.tiktok.typing .caption-sheet-open { display: none; }
+/* 3-2-1 (CountdownCard.tsx): the steps' words, and each screen recording's step marks to check. */
+.countdown-words { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+.countdown-words textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+.countdown-marks { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-top: 1px solid var(--line, rgba(255, 255, 255, 0.08)); }
+.countdown-marks-video { width: 100%; max-height: 220px; border-radius: 10px; background: #000; }
+.countdown-mark-list { margin: 0; padding-left: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.countdown-mark-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.countdown-mark-list .linkbtn { flex: 1 1 auto; min-width: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.countdown-mark-move { display: flex; gap: 6px; flex: none; }

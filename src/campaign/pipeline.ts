@@ -39,6 +39,7 @@ import { captionWords, type CaptionSpot, type CaptionSize, type CaptionStyle, ty
 import { placeCues } from './cueClips'
 import { renderGreenScreen, type Corner } from './greenScreenRender'
 import { renderSplit, type SplitInput } from './splitRender'
+import { renderCountdown, type CountdownInput } from './countdownRender'
 import type { ClipPlace, JoinedClips } from './clips'
 import { planCampaignCut, type CampaignPlan } from './plan'
 import { renderSongSwap } from './songSwap'
@@ -606,6 +607,35 @@ export async function makeSongCopy(
     montage: {
       seconds: [rendered.totalSec],
       music: rendered.musicFailed ? null : music.name,
+      ...(rendered.musicFailed ? { musicFailed: rendered.musicFailed } : {}),
+    },
+  }
+}
+
+/** A 3-2-1 video (countdownRender.ts): square - his countdown under the
+ *  title, then him on top, his screen recording under him, the steps and the
+ *  stopwatch between. */
+export async function makeCountdown(
+  input: Omit<CountdownInput, 'look'>,
+  campaign: Campaign,
+  angle: Angle,
+  onRenderProgress?: (fraction: number) => void,
+): Promise<CampaignResult> {
+  const rendered = await renderCountdown({ ...input, look: videoLook(campaign, angle, [], null) }, onRenderProgress)
+  return {
+    blob: rendered.blob,
+    storedAs: rendered.storedAs,
+    originalDurationSec: rendered.totalSec,
+    newDurationSec: rendered.totalSec,
+    cuts: 0,
+    logoAt: [],
+    picturesAt: [],
+    headline: input.headlineText.trim(),
+    notHeard: [],
+    said: '',
+    montage: {
+      seconds: [rendered.totalSec],
+      music: input.music && !rendered.musicFailed ? input.music.name : null,
       ...(rendered.musicFailed ? { musicFailed: rendered.musicFailed } : {}),
     },
   }

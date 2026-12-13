@@ -3,6 +3,38 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## New batch format: 3-2-1 (square)
+- His ask (2026-12-13), from two reels he showed ("Using Roblox to pay my rent in under 35 seconds", "Using AI
+  dropshipping to pay off my debt in under 30 seconds") and his timer asset: "Square only that is the format.
+  Top half is me, bottom half is my screen on laptop. One screen recording total but different top ... Sound
+  ... the sound effects will take from the lower recording. OK for timer. Name is 3-2-1."
+- Batch tab -> + Add a format -> **3-2-1**. Each video, 1080 x 1080:
+  - **Hook**: one of his countdowns (3-2-1 on his fingers, then a snap) filling the square under a black band
+    with the title (the format's headlines, else the batch's). No sound, as in the reels.
+  - **Then**: one of his takes doing the work on top (a different one each video; held on its last frame if
+    shorter), his screen recording under him with its own sound - the sound effects are in it. The step's words
+    ("1. Find a local business") in a black band across the middle, changing on each sound effect; a stopwatch
+    at the bottom of his half counting from 00:00.00 - drawn with his timer asset's own digits
+    (`assets/timer-digits.png`, cut from it) - stopped when the call to action comes up.
+  - **End**: the call to action ('Comment "TED" for the website I use') in the band over the end of the recording.
+  - Music only if he turns on "Music under it" (its beat drop on the snap).
+- On its card: his countdowns, his takes doing it, his screen recordings (more than one to change it up), the
+  steps one a line (numbered for him) and the call to action - a new 3-2-1 starts with his example steps
+  and CTA. For each recording the steps are found once from its sound (each sound effect a jump in loudness;
+  too few heard: the longest stretches split evenly) and listed to check - tap one to watch it, ‹ › to move
+  it a tenth of a second, "They're right" (`countdown.findMarks`, `BankFile.marks`/`marksChecked`,
+  `CountdownCard.tsx`). Changing the number of steps finds them again.
+- Mixed like every format: a countdown, a take and a recording per video, never the same video twice, each
+  countdown and headline once a day before any comes again (`batch.formatBank` kind `countdown`,
+  `countdown.countdownSteps`). Shared formats carry its steps and CTA, never his clips.
+- Underneath: `countdown.ts` (the layout's words, marks, stopwatch), `countdownRender.ts` (a sibling of
+  `splitRender.ts`, whose frame reader and sound helpers it shares), `pipeline.makeCountdown`, `CampaignApp`
+  (the steps and marks as they are now, else as planned), `BatchView.countdownBody`.
+- Checked in Chrome for Testing: a test video rendered 1080 x 1080, 16 s (4 s countdown + 12 s recording);
+  steps found at 2.55/5.05/8.05/10.55 s for sound effects at 2.5/5/8/10.5; the frames as above; the card at
+  390x844 with a recording's steps listed. **Not on an iPhone**, and not with his real clips: the first real
+  video is the test. His Loom couldn't be opened here (loom.com is not allowed in this session's network).
+
 ## Shared formats: a student's copy is theirs, opened at once to change; the screen explains itself
 - His report (2026-12-10): a student "cannot edit the product steps himself"; and "when I share this with the
   student, it will only be a copy, which they can do whatever ... they want with after. It is not one single

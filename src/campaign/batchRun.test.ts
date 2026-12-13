@@ -709,3 +709,26 @@ describe('hooks, once a day each (his ask, 2026-12-08)', () => {
     }
   })
 })
+
+describe('3-2-1 (his ask, 2026-12-13)', () => {
+  it('mixes a countdown, a face take and a screen recording into each video, with its steps and call to action', () => {
+    const f = { id: 'cd', kind: 'countdown' as const, name: '3-2-1', countSteps: ['Find a local business', 'Go to Foundable'], cta: 'Comment "TED"' }
+    const mine = (files: BankFile[], extra: Partial<BankFile> = {}) => files.map((x) => ({ ...x, formats: ['cd'], ...extra }))
+    const b = bank({
+      formats: [f],
+      reactions: [...mine(files('hook', 2)), ...mine(files('face', 3), { role: 'face' })],
+      products: mine(files('screen', 1)),
+      headlines: ['Starting an AI dropshipping business in under 35 seconds'],
+      steps: [],
+    })
+    expect(missingFor(b)).toEqual([])
+    const plan = planVideos(b, runSlots({ bank: b, place, campaignId: 'c1', now: NOON }).slice(0, 4), { now: NOON, rand: () => 0.3 })
+    expect(plan.videos).toHaveLength(4)
+    for (const v of plan.videos) {
+      expect(v.reaction.id.startsWith('hook')).toBe(true)
+      expect(v.steps?.map((s) => s.file.id.replace(/\d+$/, ''))).toEqual(['face', 'screen'])
+      expect(v.countdown).toEqual({ steps: ['Find a local business', 'Go to Foundable'], cta: 'Comment "TED"' })
+      expect(v.music).toBeNull()
+    }
+  })
+})

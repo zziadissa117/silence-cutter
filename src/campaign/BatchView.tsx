@@ -173,6 +173,8 @@ import { ShareFormatButton } from './ShareFormat'
 import { BatchAccounts } from './BatchAccounts'
 import { copySteps, separate, sharedWith } from './formatCopy'
 import type { SplitRole } from './splitScreen'
+import { CountdownMarks, CountdownWords, lookOf } from './CountdownCard'
+import { EXAMPLE_CTA, EXAMPLE_STEPS } from './countdown'
 import {
   carryOnEngineJob,
   engineJob,
@@ -224,7 +226,7 @@ function WhenDue({ due, signal, run }: { due: boolean; signal: string; run: () =
 
 type Kind = 'reactions' | 'products' | 'music'
 /** Where new clips go: one of the bank's lists, or a step of the product. */
-type Target = Kind | { step: string } | { format: string; as: 'reactions' | 'products'; role?: SplitRole }
+type Target = Kind | { step: string } | { format: string; as: 'reactions' | 'products'; role?: SplitRole | 'face' }
 
 const LEFT_KEY = 'batch.formulaLeft'
 
@@ -912,6 +914,8 @@ export function BatchView({
       kind,
       name: same > 0 ? `${label} ${same + 1}` : label,
       ...(kind === 'greenscreen' ? { corner: DEFAULT_CORNER } : {}),
+      // 3-2-1 starts on his own example (2026-12-13), changed on its card.
+      ...(kind === 'countdown' ? { countSteps: EXAMPLE_STEPS, cta: EXAMPLE_CTA } : {}),
     }
     keep({ ...bank, formats: [...formatsOf(bank), format] })
     setChoosingKind(false)
@@ -1887,6 +1891,72 @@ export function BatchView({
 
   /** A split screen format, open (splitScreen.ts): its four kinds of clip in
    *  the order a video plays them, the title, the step lines, the money. */
+  /** 3-2-1 (countdown.ts): his countdowns, his takes doing it, his screen
+   *  recordings - each recording's steps found from its sound, checked once -
+   *  and the steps' words and call to action. */
+  const countdownBody = (f: BatchFormat) => {
+    if (!bank) return null
+    const recordings = filesIn('products', f.id, 'none')
+    const look = lookOf(f)
+    const saveMarks = (id: string) => (marks: number[], checked: boolean) => {
+      const latest = bankRef.current
+      if (!latest) return
+      keep({ ...latest, products: latest.products.map((p) => (p.id === id ? { ...p, marks, marksChecked: checked || undefined } : p)) })
+    }
+    return (
+      <div className="format-body">
+        <label className="field">
+          <span className="label">Name</span>
+          <input type="text" value={f.name} maxLength={60} aria-label="Format name" onChange={(e) => changeFormat(f.id, { name: e.target.value })} />
+        </label>
+        <p className="hint tip">Square. You count 3-2-1 and snap, then you on top doing it and your screen recording under you - the steps written between, a stopwatch running. Any countdown with any take: never the same video twice.</p>
+        <div className="format-section">
+          <div className="format-section-title">The first seconds</div>
+          {list('reactions', 'You counting 3-2-1', 'Count down on your fingers, then snap. The title over you, no sound.', f.id, undefined, 'none')}
+        </div>
+        <div className="format-section">
+          <div className="format-section-title">Then</div>
+          {list('reactions', 'You doing it', 'On top while your screen plays - the slow sip while Ted calls. A different take in each video.', f.id, undefined, 'face')}
+          {list('products', 'Your screen recording', 'Under you, every step in it, its own sound kept - the sound effects. Add more to change it up.', f.id, undefined, 'none')}
+          {recordings.map((r) => (
+            <CountdownMarks key={r.id} look={look} recording={r} loadFile={loadBankFile} onSave={saveMarks(r.id)} />
+          ))}
+        </div>
+        <div className="format-section">
+          <div className="format-section-title">On screen</div>
+          <div className="format-box">
+            <div className="setting">
+              <div className="setting-text">
+                <span className="row-name">Title on top</span>
+                <span className="row-line">{f.noHeadline ? 'Off: no words over your countdown.' : 'Over your countdown, in a black band.'}</span>
+              </div>
+              <input type="checkbox" className="switch" checked={!f.noHeadline} aria-label="Title on top" onChange={(e) => changeFormat(f.id, { noHeadline: e.target.checked ? undefined : true })} />
+            </div>
+            {f.noHeadline ? null : <FormatHeadlines format={f} shared={bank.headlines.length} onSave={(headlines) => changeFormat(f.id, { headlines })} />}
+            <CountdownWords format={f} onSave={(change) => changeFormat(f.id, change)} />
+            <div className="setting">
+              <div className="setting-text">
+                <span className="row-name">Music under it</span>
+                <span className="row-line">{f.noMusic === false ? 'A song from Music under the whole video, its beat drop on the snap.' : 'Off: only your recording’s own sound, as in the reels.'}</span>
+              </div>
+              <input type="checkbox" className="switch" checked={f.noMusic === false} aria-label="Music under it" onChange={(e) => changeFormat(f.id, { noMusic: e.target.checked ? false : undefined })} />
+            </div>
+          </div>
+        </div>
+        {sharedRow(f)}
+        {shareRow(f)}
+        <div className="format-actions format-foot">
+          <button type="button" className="btn small" onClick={() => changeFormat(f.id, { paused: !f.paused || undefined })}>
+            {f.paused ? 'Start it again' : 'Pause'}
+          </button>
+          <button type="button" className="linkbtn danger" onClick={() => removeFormat(f)}>
+            Take out this format
+          </button>
+        </div>
+      </div>
+    )
+  }
+
   const splitBody = (f: BatchFormat) => {
     if (!bank) return null
     const products = filesIn('products', f.id, 'none')
@@ -2389,6 +2459,8 @@ export function BatchView({
               ? `${sub.reactions.length} hook${sub.reactions.length === 1 ? '' : 's'} × ${bodies} bod${bodies === 1 ? 'y' : 'ies'}`
               : f.kind === 'twin'
                 ? `${sub.reactions.length} left × ${sub.products.length} right take${sub.products.length === 1 ? '' : 's'}`
+              : f.kind === 'countdown'
+                ? `${sub.reactions.length} countdown${sub.reactions.length === 1 ? '' : 's'} · ${steps[0]?.files.length ?? 0} take${steps[0]?.files.length === 1 ? '' : 's'} of you · ${sub.products.length} recording${sub.products.length === 1 ? '' : 's'}`
               : f.kind === 'split'
                 ? `${sub.reactions.length} reaction${sub.reactions.length === 1 ? '' : 's'} · ${steps[0]?.files.length ?? 0} match${steps[0]?.files.length === 1 ? '' : 'es'} · ${steps[1]?.files.length ?? 0} at the computer · ${steps[2]?.files.length ?? 0} product`
                 : `${sub.reactions.length} clip${sub.reactions.length === 1 ? '' : 's'} of you · ${products}`}
@@ -2412,6 +2484,8 @@ export function BatchView({
           twinBody(f)
         ) : open && f.kind === 'split' ? (
           splitBody(f)
+        ) : open && f.kind === 'countdown' ? (
+          countdownBody(f)
         ) : open && f.kind === 'talking' ? (
           talkBody(f, sub, steps, others)
         ) : open ? (
@@ -2709,7 +2783,7 @@ export function BatchView({
   /** Formats left with no song: their videos would have none. */
   const songless = bank && bank.music.length > 0 ? songFormats.filter((f) => !f.noMusic && songsOf(bank.music, f.id).length === 0) : []
   /** The files of a list: one format's only, when `formatId` is given. */
-  const filesIn = (kind: Kind, formatId?: string, role?: SplitRole | 'none'): BankFile[] =>
+  const filesIn = (kind: Kind, formatId?: string, role?: SplitRole | 'face' | 'none'): BankFile[] =>
     (!bank ? [] : formatId && kind !== 'music' ? bank[kind].filter((f) => f.formats?.includes(formatId)) : bank[kind]).filter((f) =>
       role === undefined ? true : role === 'none' ? !f.role : f.role === role,
     )
@@ -2779,7 +2853,7 @@ export function BatchView({
     )
   }
 
-  const list = (kind: Kind, title: string, hint: string, formatId?: string, onAdd?: (files: File[]) => void, role?: SplitRole | 'none') => (
+  const list = (kind: Kind, title: string, hint: string, formatId?: string, onAdd?: (files: File[]) => void, role?: SplitRole | 'face' | 'none') => (
     <div className="group">
       <div className="bank-head">
         <span className="group-title">

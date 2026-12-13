@@ -81,7 +81,7 @@ export interface SplitInput {
 
 /** A top-half clip's frame at each moment, read in order: held on its last
  *  frame when shorter (`loop` false), or started over. */
-class TopFrames {
+export class TopFrames {
   private iterator: AsyncIterator<VideoSample> | null = null
   private current: VideoSample | null = null
   private next: VideoSample | null = null
@@ -133,7 +133,7 @@ class TopFrames {
 }
 
 /** A clip's whole sound, `frames` long (silence past its end). */
-async function soundOf(clip: Clip, frames: number): Promise<Float32Array[]> {
+export async function soundOf(clip: Clip, frames: number): Promise<Float32Array[]> {
   const out = Array.from({ length: CHANNELS }, () => new Float32Array(frames))
   if (!clip.audio && !clip.hasSound) return out
   let at = 0
@@ -160,7 +160,7 @@ export function levelsOf(planes: Float32Array[], rate: number, step = 0.05): num
 }
 
 /** Adds `from` into `into` at `at` frames, times `gain`. */
-function mixIn(into: Float32Array[], from: Float32Array[], at: number, gain: number): void {
+export function mixIn(into: Float32Array[], from: Float32Array[], at: number, gain: number): void {
   if (!(gain > 0)) return
   for (let c = 0; c < into.length; c++) {
     const src = from[c] ?? from[0]
