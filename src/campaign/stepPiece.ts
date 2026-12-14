@@ -148,6 +148,15 @@ export function pickPiece(activity: readonly number[] | null, first: number, dur
   return within({ start, end }, first, duration)
 }
 
+/** Whether a format's product step clips play a moment of themselves (and
+ *  are fitted under PIECE.showcaseMax together). Never in a reaction format:
+ *  each clip plays whole, however long he made it (his ask, 2026-12-14: "When
+ *  I put in a long clip, like a 9-second clip ... it cuts it to 1 second").
+ *  A talking head's play whole anyway (voiceAll); the rest as before. */
+export function playsMoments(kind: string | undefined): boolean {
+  return kind !== 'reaction'
+}
+
 /** A step with a single clip is the same in every video - a fixed part, like
  *  the products shown in full ("Step 3 is one whole video of like 16 seconds
  *  that shows the products" - it was cut to a few seconds, and the video

@@ -2715,7 +2715,9 @@ export function BatchView({
                       ? 'Each video plays one clip of every step, in order - whole, with your voice and your captions, the music low under it.'
                       : green
                         ? 'Each video plays one clip of every step behind you, in order, whole.'
-                        : 'Each video plays one clip of every step, in order: the moment something happens in it, or all of it when it is short.'}
+                        : f.kind === 'reaction'
+                          ? 'Each video plays one clip of every step, in order - whole, however long you made it.'
+                          : 'Each video plays one clip of every step, in order: the moment something happens in it, or all of it when it is short.'}
                   </p>
                   <div className="step-cards">{steps.map((st, i) => stepList(st, i, f.kind === 'talking', f.id))}</div>
                 </>

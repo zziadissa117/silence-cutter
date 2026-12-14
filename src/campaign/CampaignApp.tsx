@@ -64,7 +64,7 @@ import { bareName, batchCaptionLook, filesOf, formatOfReaction, formatTalks, for
 import { overlayWindows } from './stepOverlays'
 import { dropFor } from './beatDrop'
 import { followFavour } from './batchFavour'
-import { playsWhole } from './stepPiece'
+import { playsMoments, playsWhole } from './stepPiece'
 import { CampaignsView } from './CampaignsView'
 import { CloudError, currentSession, signOut, syncNow, type Session, type SyncState } from './cloud'
 import { AngleEditor, CampaignEditor } from './Editors'
@@ -2596,9 +2596,12 @@ export function CampaignApp() {
               // A talking head: his product steps come edited, with him
               // talking over them - each plays whole, with its sound, its
               // step's name over it (his ask, 2026-11-08). Otherwise each
-              // step plays its moment, muted under the music.
+              // step plays its moment, muted under the music - except in a
+              // reaction format, where every clip plays whole, however long
+              // he made it (his ask, 2026-12-14: a 9-second clip was cut to
+              // about one second).
               voiceAll: keepsVoice || ownSound,
-              windows: stepped && !keepsVoice ? [false, ...stepped.map((s) => !playsWhole(stepOf(s)))] : undefined,
+              windows: stepped && !keepsVoice && playsMoments(jobFormat?.kind) ? [false, ...stepped.map((s) => !playsWhole(stepOf(s)))] : undefined,
               titles,
               stepTexts: ownTexts,
               stepOverlays: ownOverlays,

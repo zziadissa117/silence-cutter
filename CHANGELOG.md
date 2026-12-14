@@ -54,6 +54,19 @@ underneath. Kept up to date with each commit.
   can sign in to his Grok).
 - Needs deploying: run ./deploy-server.sh (it now ships the new `bot` function too).
 
+## Reaction formats: every product clip plays whole, however long
+- His report (2026-12-14): "When I put in a long clip, like a 9-second clip or whatever, it cuts it to 1 second
+  ... whatever the length of that clip is, I want the cutter to keep it in the batch section. This is for
+  reaction formats only."
+- Why: a product step's clip longer than 4 s played only its "moment" (2-5 s, found from what moves in it),
+  and all the steps together were then squeezed under 12 s, each down to a second at the least
+  (`stepPiece.pickPiece`, `fitShowcase`).
+- Now, in a reaction format, every step's clip plays whole, as long as he made it, and nothing squeezes them
+  (`stepPiece.playsMoments`, in `CampaignApp`'s montage `windows`). The card says so ("whole, however long you
+  made it"). Talking heads already played their clips whole; green screen, split screen and 3-2-1 are unchanged.
+  Batch videos already made keep their length; the ones made from now on - on the phone or the Cutter
+  server - follow this.
+
 ## New batch format: 3-2-1 (square)
 - His ask (2026-12-13), from two reels he showed ("Using Roblox to pay my rent in under 35 seconds", "Using AI
   dropshipping to pay off my debt in under 30 seconds") and his timer asset: "Square only that is the format.

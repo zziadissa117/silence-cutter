@@ -152,3 +152,12 @@ describe('a step with a single clip', () => {
     expect(playsWhole(undefined)).toBe(false)
   })
 })
+
+describe('a reaction format plays its clips whole (his ask, 2026-12-14)', () => {
+  it('never picks a moment in a reaction format, as before in the others', async () => {
+    const { playsMoments } = await import('./stepPiece')
+    expect(playsMoments('reaction')).toBe(false)
+    expect(playsMoments('greenscreen')).toBe(true)
+    expect(playsMoments(undefined)).toBe(true)
+  })
+})
