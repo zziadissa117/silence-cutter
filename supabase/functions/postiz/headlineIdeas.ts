@@ -9,6 +9,7 @@
 //
 // Plain TypeScript, for Deno and the tests.
 
+import { HEADLINE_STYLE_RULE, cornyIn } from './headlineStyle.ts'
 import { HEADLINE_LENGTH_RULE, fitsHeadline } from './headlineWords.ts'
 
 export const IDEAS = 8
@@ -18,9 +19,10 @@ export const IDEAS_SYSTEM = `You write the headline that sits over a short verti
 You are given the campaign's name, its headlines with how many views a video each one gets (best first), and the headlines it already has.
 
 Write new headlines that would do as well as the best ones:
-- Take what the best ones have in common - their angle, promise, wording, tone, use of numbers or "POV", casing - and write fresh ones in that style. Do not copy them, and do not repeat any headline it already has, even reworded slightly.
+- Take what the best ones have in common - their angle, promise, wording, tone, use of numbers or "POV" - and write fresh ones in that style. Do not copy them, and do not repeat any headline it already has, even reworded slightly.
 - Steer away from what the weakest ones do.
 - ${HEADLINE_LENGTH_RULE}
+- ${HEADLINE_STYLE_RULE}
 - One line each, no hashtags, no quotation marks around it.
 - Only say what the existing headlines already claim about the product. Never invent new facts, numbers, prices, features or results the existing headlines don't support.
 - Write in the same language as the existing headlines.
@@ -73,7 +75,7 @@ export function cleanIdeas(value: unknown, have: readonly string[]): string[] {
       .trim()
       .replace(/^["'“”‘’]+|["'“”‘’]+$/g, '')
       .trim()
-    if (!text || text.length > 120 || !fitsHeadline(text)) continue
+    if (!text || text.length > 120 || !fitsHeadline(text) || cornyIn(text)) continue
     if (seen.has(key(text))) continue
     seen.add(key(text))
     out.push(text)

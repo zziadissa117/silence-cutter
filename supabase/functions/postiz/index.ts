@@ -114,10 +114,10 @@ import { LOOK_BACK_DAYS as HOOKS_LOOK_BACK_DAYS, hookInsights } from './hookInsi
 import { TELL_AGAIN_DAYS, USUAL_TO, deadAccounts, deadNote, userName, type DeadAccount } from './deadAccounts.ts'
 import { LOOK_BACK_DAYS as ALARM_LOOK_BACK_DAYS, alarmNote, changedFormat, nextAlarms, type AlarmState, type WatchedPost } from './lowViews.ts'
 import { IDEAS_SCHEMA, IDEAS_SYSTEM, cleanIdeas, ideasMessage } from './headlineIdeas.ts'
-import { HEADLINE_MAX_WORDS, headlineWords } from './headlineWords.ts'
+import { HEADLINE_MAX_WORDS } from './headlineWords.ts'
 import { NOTE_SCHEMA, NOTE_SYSTEM, cleanNote, noteMessage } from './handNote.ts'
 import { MOTION_ANSWER, MOTION_SYSTEM, cleanReply, parseMotionAnswer, cleanStoryboard, fakeStoryboard, motionMessage, numberedWords, type ChatTurn, type FormatAsk, type Storyboard } from './motion.ts'
-import { VIDEO_HEADLINE_SCHEMA, VIDEO_HEADLINE_SYSTEM, cleanVideoHeadline, pastHeadlines, videoHeadlineMessage } from './videoHeadline.ts'
+import { HEADLINE_CHOICES, VIDEO_HEADLINE_SCHEMA, VIDEO_HEADLINE_SYSTEM, cleanVideoHeadline, headlineChoices, headlineExamples, headlineProblem, pastHeadlines, videoHeadlineMessage, type PastVideo } from './videoHeadline.ts'
 import { countBefore, type DayRow } from './dayRoom.ts'
 import { cleanPlace, instagramPlace, type Place } from './place.ts'
 import {
@@ -1361,8 +1361,8 @@ async function planWithClaude(
   return { storyboard, reply: cleanReply(parsed), costCents: cost }
 }
 
-/** A talking video's headline from all he says in it, in the style of his
- *  past headlines (videoHeadline.ts). */
+/** A talking video's headline from all he says in it, the way he turned his
+ *  past talking videos into headlines (videoHeadline.ts). */
 async function videoHeadline(profile: Profile, body: Record<string, unknown>): Promise<Response> {
   const words = typeof body.words === 'string' ? body.words.trim().slice(0, 6000) : ''
   const campaign = typeof body.campaignName === 'string' ? body.campaignName.slice(0, 120) : ''
@@ -1370,21 +1370,21 @@ async function videoHeadline(profile: Profile, body: Record<string, unknown>): P
   const keys = await keysFor(profile.id)
   if (!keys.anthropic) return reply({ headline: '' })
   if (keys.anthropic === FAKE_CLAUDE) return reply({ headline: 'A fake headline about this video' })
+  // His own talking videos that went out (or will), with what he said in
+  // each: never a batch's formula hook, never a rejected try (his report
+  // 2026-12-15, "too long or too corny").
   const { data } = await db
     .from('cutter_posts')
-    .select('headline, views')
+    .select('headline, transcript, campaign_name, views')
     .eq('profile_id', profile.id)
+    .is('batch', null)
+    .in('status', ['posted', 'scheduled'])
     .not('headline', 'is', null)
     .neq('headline', '')
+    .not('transcript', 'is', null)
     .order('created_at', { ascending: false })
-    .limit(400)
-  // Views are per account: a video's views are their sum.
-  const past = pastHeadlines(
-    ((data ?? []) as Pick<Post, 'headline' | 'views'>[]).map((r) => {
-      const counts = Object.values(r.views ?? {}).filter((n) => typeof n === 'number')
-      return { headline: r.headline, views: counts.length > 0 ? counts.reduce((x, y) => x + y, 0) : null }
-    }),
-  )
+    .limit(300)
+  const past = headlineExamples((data ?? []) as PastVideo[], campaign)
   const client = new Anthropic({ apiKey: keys.anthropic, maxRetries: 1, timeout: MINUTE })
   const request = {
     model: MODEL,
@@ -1416,14 +1416,18 @@ async function videoHeadline(profile: Profile, body: Record<string, unknown>): P
   const first = await ask(request.messages as { role: 'user'; content: string }[])
   const headline = cleanVideoHeadline(first.parsed)
   if (headline) return reply({ headline })
-  // Too long (more than six words, his rule 2026-12-15): asked once more,
-  // never cut short - the phone would fall back to his first line.
-  const wrote = first.parsed && typeof first.parsed === 'object' ? (first.parsed as { headline?: unknown }).headline : null
-  if (typeof wrote !== 'string' || !wrote.trim()) return reply({ headline: '' })
+  // None usable - each too long (more than six words, his rule 2026-12-15) or
+  // corny (headlineStyle.ts): asked once more, never cut short or edited - the
+  // phone would fall back to his first line.
+  const wrote = headlineChoices(first.parsed).filter((h) => h.trim())
+  if (wrote.length === 0) return reply({ headline: '' })
   const again = await ask([
     ...(request.messages as { role: 'user'; content: string }[]),
     { role: 'assistant', content: first.said },
-    { role: 'user', content: `That is ${headlineWords(wrote)} words. Write it again in at most ${HEADLINE_MAX_WORDS} words, same JSON.` },
+    {
+      role: 'user',
+      content: `None of those can be used: ${wrote.map((h) => headlineProblem(h) ?? `"${h}"`).join('; ')}. Write ${HEADLINE_CHOICES} again, each at most ${HEADLINE_MAX_WORDS} words and none of the words to avoid, same JSON.`,
+    },
   ]).catch(() => ({ said: '', parsed: null }))
   return reply({ headline: cleanVideoHeadline(again.parsed) })
 }

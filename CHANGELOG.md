@@ -3,6 +3,35 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Claude's headlines: short, concrete, in his words - never corny
+- His report (2026-12-15): "The headline it writes is almost always too long or too corny, and I rewrite it every
+  time." His ask: research what stops the scroll, then rewrite the rules - short, punchy, never corny, in his
+  voice, in the language he speaks.
+- What made them so (his data): Claude was shown 30 bare headlines from his last 400 posts - 22 of them batch
+  formulas ("Claude + Roblox = $968/day"), rejected tries included - and told to copy their "casing". Accepted
+  headlines became the next examples, so they grew: 6.4 words on average before Claude, 7.6 after, bracketed
+  tails doubled.
+- The research (his 1,816 posted videos plus published A/B tests): length within a campaign doesn't move views,
+  but "you"/"your" beats the campaign's usual views 59% of the time vs 44%; questions do worse (34% vs 51%);
+  readers take in about 6 words in the 1.5 s before swiping; plain, concrete headlines beat clever ones; hype
+  words read as ads or AI.
+- Now (`postiz/videoHeadline.ts`, `postiz/headlineStyle.ts`):
+  - Claude sees his own talking videos only (posted or scheduled, never a batch's or a rejected one), the same
+    campaign first: what he said, then the headline he used - so it learns how he turns his words into one.
+  - The rules: the one thing the video delivers, in his words; a number, name or result he says; one small gap
+    the video closes; a statement, never a question; "you" when it fits; 3 to 5 words, 6 at most; sentence case,
+    one word in capitals at most; no emoji, brackets, "?!", formulas.
+  - Hype and AI words are thrown out in code too (game-changer, level up, next level, mind-blowing,
+    "nobody is talking about this", "stop scrolling", "wait for it"... and the French ones). His own words stay
+    his: "crazy", "insane" and "leverage" are allowed.
+  - Claude writes three, best first; the first that fits is used - one too long or too corny no longer means a
+    second wait. If none fits it is asked once more, told why each was refused.
+  - "Write more like the best" ideas get the same no-corny rule.
+- Before/after on 10 of his real videos (same model, the old and the new prompt): shown to him on 2026-12-15
+  before shipping.
+- Tests: `videoHeadline.test.ts` (examples, choices, corny words), `headlineWords.test.ts`.
+- Needs deploying: run ./deploy-server.sh (deploy.sh does it by itself).
+
 ## Edit screen: the headline tapped opens no box - its bar's end drags again
 - His report (2026-12-15): "whenever I click, let's say, headline ... it opens up the little box. Even if I
   wanted to, I can't drag the thing to make it longer or shorter. It doesn't let me because it opens the box on
