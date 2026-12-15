@@ -14,6 +14,7 @@ underneath. Kept up to date with each commit.
   title was already 2 to 6 words. Headlines he types himself, and ones already made, are untouched.
 - Tests: `headlineWords.test.ts`; `noEmoji.test.ts` now uses a 6-word headline.
 - Needs deploying: run ./deploy-server.sh (deploy.sh does it by itself).
+
 ## DM format: him on top, the screen recording under him
 - His answer (2026-12-15): "Put me on top". The halves swapped in `dmRender.ts`: the takes of him watching
   fill the top half, his screen recording the bottom. Nothing else changed.
