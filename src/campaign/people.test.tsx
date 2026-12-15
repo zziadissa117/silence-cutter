@@ -54,8 +54,9 @@ describe('a link for Trial reels only', () => {
     await act(async () => root.render(<People />))
     await flush()
     expect(host.textContent).toContain('Trial reels only · on 0 phones')
-    // Only jake (a normal login) has the switches: Trial reels, and Partner.
-    expect([...host.querySelectorAll('button')].filter((b) => b.textContent === 'Turn on')).toHaveLength(2)
-    expect(host.textContent).toContain('Partner')
+    // Only jake (a normal login) has the switch: Trial reels (Partner went
+    // with the warm-up ideas, 2026-12-15).
+    expect([...host.querySelectorAll('button')].filter((b) => b.textContent === 'Turn on')).toHaveLength(1)
+    expect(host.textContent).not.toContain('Partner')
   })
 })

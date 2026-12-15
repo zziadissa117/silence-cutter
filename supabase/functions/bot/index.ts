@@ -40,6 +40,7 @@ import {
   type CampaignRow,
   type RpcRequest,
 } from './tools.ts'
+import { WARM_BANK_KEY, bankFrom, isNiche, withHeadlines } from '../cutter/warmbank.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
@@ -274,6 +275,29 @@ async function listCampaigns(space: string): Promise<string> {
   return JSON.stringify({ campaigns: campaigns.map((c) => ({ id: c.id, name: c.name, pictures: count.get(c.id) ?? 0 })) })
 }
 
+async function warmBank() {
+  const { data, error } = await db.from('cutter_config').select('key, value').like('key', `${WARM_BANK_KEY}%`)
+  if (error) throw new Error('The Cutter could not read the warm-up bank just now. Try again.')
+  return bankFrom((data ?? []) as { key: string; value: string }[])
+}
+
+async function listWarmups(): Promise<string> {
+  const bank = await warmBank()
+  return JSON.stringify({ niches: bank.map((n) => ({ niche: n.id, name: n.name, headlines: n.headlines, songs: n.songs.map((s) => s.name) })) })
+}
+
+async function addWarmups(space: string, args: Record<string, unknown>): Promise<string> {
+  // The bank is the owner's: a bot link is only ever his (cutter bot-link).
+  void space
+  if (!isNiche(args.niche)) throw new Error('Which niche? One of: ai, fitness, editing, finance, news, self, betting.')
+  const niche = (await warmBank()).find((n) => n.id === args.niche)!
+  const { headlines, added } = withHeadlines(niche.headlines, args.headlines)
+  if (added.length === 0) return JSON.stringify({ ok: true, niche: niche.name, added: 0, note: 'Nothing new - every one is there already.' })
+  const { error } = await db.from('cutter_config').upsert({ key: `${WARM_BANK_KEY}${niche.id}`, value: JSON.stringify({ headlines, songs: niche.songs }) }, { onConflict: 'key' })
+  if (error) throw new Error('The Cutter could not save the headlines just now. Try again.')
+  return JSON.stringify({ ok: true, niche: niche.name, added: added.length, total: headlines.length })
+}
+
 async function callTool(space: string, message: RpcRequest): Promise<unknown> {
   const name = message.params?.name
   const args = (message.params?.arguments ?? {}) as Record<string, unknown>
@@ -285,6 +309,10 @@ async function callTool(space: string, message: RpcRequest): Promise<unknown> {
         return rpcResult(message.id, toolText(await createCampaign(space, args)))
       case 'set_campaign_brand':
         return rpcResult(message.id, toolText(await setBrand(space, args)))
+      case 'list_warmup_bank':
+        return rpcResult(message.id, toolText(await listWarmups()))
+      case 'add_warmup_headlines':
+        return rpcResult(message.id, toolText(await addWarmups(space, args)))
       case 'list_campaign_pictures':
         return rpcResult(message.id, toolText(await listPictures(space, args)))
       case 'add_campaign_picture':

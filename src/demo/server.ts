@@ -366,6 +366,8 @@ export function makeServer(world: World, now: () => number = Date.now): DemoServ
         const reply = Array.isArray(body.chat) && body.chat.length > 0 ? 'Done - in the demo the plan stays the same.' : ''
         return json({ status: 'done', storyboard: fakeStoryboard(words, format), reply, costCents: 2 })
       }
+      case 'warmup-niche':
+        return json({ niche: 'ai' })
       case 'motion-result':
       case 'trial-read':
         return json({ error: 'Demo mode: Claude is not connected here.' }, 400)
@@ -389,7 +391,7 @@ export function makeServer(world: World, now: () => number = Date.now): DemoServ
         return json({ uploads: [] })
       case 'download-urls':
       case 'song-urls':
-      case 'warmup-urls':
+      case 'warmbank-urls':
         return json({ urls: {} })
       case 'whoami':
         return json({ space: 'demo-space', name: DEMO_NAME })
@@ -441,7 +443,6 @@ export function makeServer(world: World, now: () => number = Date.now): DemoServ
       case 'songs':
         return json({ songs: world.songs })
       case 'song-upload':
-      case 'warmup-upload':
         return json({ url: null })
       case 'add-song': {
         const song = { ...(body.song as World['songs'][number]), addedAt: now() }
@@ -457,32 +458,15 @@ export function makeServer(world: World, now: () => number = Date.now): DemoServ
         world.songs = world.songs.filter((s) => s.id !== body.id)
         save()
         return json({})
-      case 'warmups':
-        return json(world.warmups)
-      case 'warmup-save': {
-        const idea = { ...(body.idea as World['warmups']['ideas'][number]), by: '', byName: DEMO_NAME, status: 'approved' as const, addedAt: now() }
-        world.warmups.ideas = [...world.warmups.ideas.filter((i) => i.id !== idea.id), idea]
+      case 'warmbank':
+        // &student=1: seen as one of his students, who only reads it.
+        return json({ ...world.warmups, owner: new URLSearchParams(window.location.search).get('student') !== '1' })
+      case 'warmbank-save':
+        world.warmups.niches = world.warmups.niches.map((n) =>
+          n.id === body.niche ? { ...n, ...(Array.isArray(body.headlines) ? { headlines: body.headlines as string[] } : {}), ...(Array.isArray(body.songs) ? { songs: body.songs as typeof n.songs } : {}) } : n,
+        )
         save()
-        return json({ idea })
-      }
-      case 'warmup-approve':
-        world.warmups.ideas = body.approve ? world.warmups.ideas.map((i) => (i.id === body.id ? { ...i, status: 'approved' } : i)) : world.warmups.ideas.filter((i) => i.id !== body.id)
-        save()
-        return json({})
-      case 'warmup-remove':
-        world.warmups.ideas = world.warmups.ideas.filter((i) => i.id !== body.id)
-        save()
-        return json({})
-      case 'warmcat-add': {
-        const category = { id: `cat-${now()}`, name: String(body.name), status: 'approved' as const, by: '', addedAt: now() }
-        world.warmups.categories.push(category)
-        save()
-        return json({ category })
-      }
-      case 'warmcat-approve':
-        world.warmups.categories = body.approve ? world.warmups.categories.map((c) => (c.id === body.id ? { ...c, status: 'approved' } : c)) : world.warmups.categories.filter((c) => c.id !== body.id)
-        save()
-        return json({})
+        return json({ niches: world.warmups.niches })
       default:
         return json({ error: `Demo mode: "${action}" is not part of the demo.` }, 400)
     }

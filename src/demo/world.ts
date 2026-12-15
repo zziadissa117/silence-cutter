@@ -5,7 +5,8 @@
 
 import type { Person } from '../campaign/cloud'
 import type { PostizAccount, Profile, ServerPost } from '../campaign/posting'
-import type { WarmupList } from '../campaign/warmups'
+import type { WarmBank } from '../campaign/warmups'
+import { NICHES } from '../campaign/warmups'
 import { addDays, localDate, zoned } from '../../supabase/functions/postiz/slots.ts'
 
 export const DEMO_NAME = 'Sam'
@@ -70,7 +71,7 @@ export interface World {
   /** Every post, back 45 days, for the numbers. */
   history: ServerPost[]
   people: Person[]
-  warmups: WarmupList
+  warmups: WarmBank
   songs: { id: string; name: string; type: string; size: number; sha: string; addedAt: number; sfx?: true }[]
 }
 
@@ -307,20 +308,14 @@ export function makeWorld(now: number, tz: string, videoUrl: (name: string) => s
     { name: 'riley', status: 'invited', until: iso(now + 30 * 3_600_000), since: iso(now - 18 * 3_600_000) },
   ]
 
-  const warmups: WarmupList = {
+  const warmups: WarmBank = {
     owner: true,
-    partner: false,
-    categories: [
-      { id: 'training', name: 'Training', status: 'approved', by: '', addedAt: 1 },
-      { id: 'ai', name: 'AI', status: 'approved', by: '', addedAt: 2 },
-      { id: 'food', name: 'Food', status: 'waiting', by: 'jordan', addedAt: now - 3_600_000 },
-    ],
-    ideas: [
-      { id: 'w-1', title: 'Point at the text', category: 'training', script: 'Phone on the table, look at it, point up when the text comes in.', headline: 'POV: you started training', headlineStyle: 'outline', seconds: 7, sound: null, example: { link: 'https://www.tiktok.com/@demo/video/1' }, by: '', byName: 'Sam', status: 'approved', addedAt: now - 9 * 86_400_000 },
-      { id: 'w-2', title: 'Slow nod', category: 'ai', script: 'Look into the camera, nod slowly twice, smile on the second.', headline: 'When the AI finally gets it', headlineStyle: 'box', seconds: 6, sound: null, example: null, by: '', byName: 'Sam', status: 'approved', addedAt: now - 6 * 86_400_000 },
-      { id: 'w-3', title: 'Coffee sip', category: 'training', script: 'Sip, look away, look back at the camera.', headline: 'Me after 5 AM gym', headlineStyle: 'snap', seconds: 7, sound: null, example: null, by: 'jordan', byName: 'jordan', status: 'approved', addedAt: now - 4 * 86_400_000 },
-      { id: 'w-4', title: 'Fridge open', category: 'food', script: 'Open the fridge, stare at it, close it slowly.', headline: 'Meal prep Sunday be like', headlineStyle: 'outline', seconds: 5, sound: null, example: null, by: 'jordan', byName: 'jordan', status: 'waiting', addedAt: now - 2 * 3_600_000 },
-    ],
+    niches: NICHES.map((n) => ({
+      id: n.id,
+      name: n.name,
+      headlines: n.id === 'ai' ? ['This AI edits for me', 'POV: you found the tool', 'Nobody uses this AI'] : n.id === 'fitness' ? ['Day 40 no skipped workouts', 'Me after 5 AM gym'] : [],
+      songs: [],
+    })),
   }
 
   return { profile, posts, history, people, warmups, songs: [] }

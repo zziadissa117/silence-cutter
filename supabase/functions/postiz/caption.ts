@@ -31,6 +31,9 @@ export interface PostingRules {
   /** Only these of the campaign's accounts - an extra warm-up for one that
    *  went cold. Set by the server. */
   only?: string[]
+  /** A warm-up posted by hand to the accounts he picked (his ask,
+   *  2026-12-15): `only` is the list itself, whatever campaign holds them. */
+  anyAccount?: boolean
   /** What goes in the caption of each kind of video (his ask, 2026-11-15:
    *  MediaMaxing pays $6 for an advanced post - talking heads - and $3 for a
    *  basic one - reactions - tracked by the caption): hashtags, a line, or

@@ -440,7 +440,7 @@ export interface SendEntry {
      *  time (none for straight away) - or spread over the campaign's times
      *  with the rest of its batch - with his caption or none for Claude to
      *  write, and what it is about. */
-    byHand?: { at: string | null; caption: string; about: string; spread?: boolean }
+    byHand?: { at: string | null; caption: string; about: string; spread?: boolean; /** Only these accounts, whatever campaign holds them: a warm-up he posts (warmups.ts). */ only?: string[] }
     /** A video made again from an earlier post (music added): what he had
      *  already written for it, so it is not written again. */
     carry?: {

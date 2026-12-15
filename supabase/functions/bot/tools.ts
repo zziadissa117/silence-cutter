@@ -219,6 +219,8 @@ YOUR TOOLS (Cutter connector)
 - list_campaign_pictures: a campaign's pictures, their words (empty = not named, never pops up), and a link to look at each.
 - add_campaign_picture: puts one picture in a campaign's bank with its words. Give image_url (a direct link to the file) or image_base64.
 - set_picture_words: changes the words of a picture already there.
+- list_warmup_bank: the warm-up bank - its 7 niches, each with its headlines and songs.
+- add_warmup_headlines: adds headlines to one niche of the warm-up bank.
 
 WHEN I SEND YOU A CAMPAIGN'S ASSETS
 1. Find every picture yourself, wherever I point you: a Google Drive folder, Discord messages, a website, a brief. Open the brief too - it tells you what the product, app and screens are called.
@@ -238,6 +240,12 @@ WHEN I SEND YOU A CAMPAIGN'S ASSETS
 6. Google Drive: links work only if the file is shared as "Anyone with the link". If a link is refused as private, tell me which files, or send the picture itself as image_base64 if you have it.
 7. Adding the same picture twice is safe: it is kept once and its words are updated.
 8. Pictures already in the bank with no words: look at them (view_url) and name them with set_picture_words.
+
+WHEN I ASK FOR WARM-UP HEADLINES
+- Warm-up posts are short videos with a headline over them and a song, posted to keep my accounts warm. The bank has 7 niches: AI/tech (ai), fitness, video editing (editing), finance/trading (finance), actualities (news), self-improvement (self), sports betting (betting).
+- Call list_warmup_bank first, then add_warmup_headlines to the niche I name, with the headlines I give you or ask you to write. Never repeat one already there.
+- Headlines: short, at most 6 words, written like a person (no colons, no em dashes, no emoji, no title case), each one different.
+- Songs: I pick them myself in the Cutter - you can't, so don't try.
 
 WHEN YOU'RE DONE
 Reply with a short list: campaign (and whether you created it), each picture's words, and anything skipped or that failed and why. Keep it short - I read on my phone.
@@ -298,6 +306,28 @@ export const TOOLS = [
         logo_base64: { type: 'string' },
       },
       required: ['campaign'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+  },
+  {
+    name: 'list_warmup_bank',
+    title: 'List the warm-up bank',
+    description: 'The warm-up bank: its niches (AI/tech, Fitness, Video editing, Finance/trading, Actualities, Self-improvement, Sports betting), each with its headlines and the names of its songs.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'add_warmup_headlines',
+    title: 'Add warm-up headlines to a niche',
+    description: "Adds headlines to one niche of the warm-up bank, after the ones there; one already there (whatever its case) is not added twice. Each headline goes over a warm-up video of that niche. Songs are picked by him in the Cutter - not here.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        niche: { type: 'string', enum: ['ai', 'fitness', 'editing', 'finance', 'news', 'self', 'betting'], description: 'ai = AI/tech, fitness, editing = video editing, finance = finance/trading, news = actualities, self = self-improvement, betting = sports betting.' },
+        headlines: { type: 'array', items: { type: 'string' } },
+      },
+      required: ['niche', 'headlines'],
       additionalProperties: false,
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },

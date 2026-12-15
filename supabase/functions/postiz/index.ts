@@ -62,6 +62,7 @@
 //   read-note      { profile, note, count }     -> { plan, caption }   New post's note: when, and the captions (handNote.ts)
 //   trial-reword   { profile, text, rewordings } -> { rewordings, checked, costCents }   Trial reels: a running reel's
 //                  rewordings checked again, the ones that don't sound right replaced.
+//   warmup-niche { profile, still }             -> { niche }      a warm-up video's niche from one frame (warmupNiche.ts)
 //   trial-headlines { profile, words, have? }   -> { headlines, costCents }   Trial reels: a talking clip's
 //                                                headlines, one per copy, from what he says (trialHeadlines.ts)
 //   trial-read     { profile, still, hook? }    -> { read, costCents }   Trial reels: Claude reads the viral reel's
@@ -115,6 +116,7 @@ import { TELL_AGAIN_DAYS, USUAL_TO, deadAccounts, deadNote, userName, type DeadA
 import { LOOK_BACK_DAYS as ALARM_LOOK_BACK_DAYS, alarmNote, changedFormat, nextAlarms, type AlarmState, type WatchedPost } from './lowViews.ts'
 import { IDEAS_SCHEMA, IDEAS_SYSTEM, cleanIdeas, ideasMessage } from './headlineIdeas.ts'
 import { HEADLINE_MAX_WORDS } from './headlineWords.ts'
+import { NICHE_SCHEMA, NICHE_SYSTEM, nicheFrom } from './warmupNiche.ts'
 import { NOTE_SCHEMA, NOTE_SYSTEM, cleanNote, noteMessage } from './handNote.ts'
 import { MOTION_ANSWER, MOTION_SYSTEM, cleanReply, parseMotionAnswer, cleanStoryboard, fakeStoryboard, motionMessage, numberedWords, type ChatTurn, type FormatAsk, type Storyboard } from './motion.ts'
 import { HEADLINE_CHOICES, VIDEO_HEADLINE_SCHEMA, VIDEO_HEADLINE_SYSTEM, cleanVideoHeadline, headlineChoices, headlineExamples, headlineProblem, pastHeadlines, videoHeadlineMessage, type PastVideo } from './videoHeadline.ts'
@@ -971,6 +973,43 @@ async function headlineIdeas(profile: Profile, body: Record<string, unknown>): P
  *  their place and a dozen rewordings of a word or two (trial.ts). The still
  *  is the only thing of the video that leaves the phone (his OK, 2026-11-04).
  *  `hook`: the words he typed, when he typed them - then only reworded. */
+/** A warm-up video's niche from one frame of it (warmupNiche.ts): null when
+ *  there is no key or Claude couldn't tell - he picks it with a tap. */
+async function warmupNiche(profile: Profile, body: Record<string, unknown>): Promise<Response> {
+  const still = typeof body.still === 'string' && /^[A-Za-z0-9+/=]+$/.test(body.still) && body.still.length < 2_000_000 ? body.still : ''
+  if (!still) throw new Problem('No frame of the video came.')
+  const keys = await keysFor(profile.id)
+  if (!keys.anthropic) return reply({ niche: null })
+  if (keys.anthropic === FAKE_CLAUDE) return reply({ niche: 'ai' })
+  const client = new Anthropic({ apiKey: keys.anthropic, maxRetries: 1, timeout: MINUTE })
+  const request = {
+    model: MODEL,
+    max_tokens: 1000,
+    system: NICHE_SYSTEM,
+    output_config: { effort: 'low', format: { type: 'json_schema', schema: NICHE_SCHEMA } },
+    messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: still } }, { type: 'text', text: 'Which niche is this video?' }] }],
+  }
+  let response
+  try {
+    response = await client.beta.messages.create({ ...request, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } as never)
+  } catch (error) {
+    if (error instanceof Anthropic.BadRequestError && /fallback/i.test(error.message)) {
+      response = await client.beta.messages.create(request as never).catch(anthropicProblem)
+    } else anthropicProblem(error)
+  }
+  const said = (response as { content: { type: string; text?: string }[] }).content
+    .filter((b) => b.type === 'text')
+    .map((b) => b.text ?? '')
+    .join('')
+  let parsed: unknown = null
+  try {
+    parsed = JSON.parse(said)
+  } catch {
+    parsed = null
+  }
+  return reply({ niche: nicheFrom(parsed) })
+}
+
 async function trialRead(profile: Profile, body: Record<string, unknown>): Promise<Response> {
   if (!(await trialAllowedFor(profile.space_id))) throw new Problem('Trial reels are not turned on for this login.', false, 403)
   const still = typeof body.still === 'string' && /^[A-Za-z0-9+/=]+$/.test(body.still) && body.still.length < 4_000_000 ? body.still : ''
@@ -2386,6 +2425,12 @@ async function start(profile: Profile, body: Record<string, unknown>): Promise<R
   const batch = hand ? null : batchInfo(meta.batch)
   // A warm-up: at its own time, always his yes first.
   const warm = hand || batch ? null : warmupOf(meta.warmup, key)
+  // Only some accounts: a cold account's warm-up, or a warm-up he posts by
+  // hand to the accounts he picked (his ask, 2026-12-15).
+  const handOnly = hand && meta.byHand ? (meta.byHand as Record<string, unknown>).only : null
+  const only = (warm?.only ? [warm.only] : Array.isArray(handOnly) ? handOnly : [])
+    .filter((id): id is string => typeof id === 'string' && profile.accounts.some((a) => a.id === id))
+    .slice(0, 50)
   // A Trial reel only from a login allowed them: never a copy posted as a
   // normal Reel to someone's followers instead.
   if (batch?.trial && !(await trialAllowedFor(profile.space_id))) throw new Problem('Trial reels are not turned on for this login.')
@@ -2419,7 +2464,7 @@ async function start(profile: Profile, body: Record<string, unknown>): Promise<R
         // Formats video he scheduled himself goes at its time (approvalFor).
         rules: {
           ...rules,
-          ...(warm?.only && profile.accounts.some((a) => a.id === warm.only) ? { only: [warm.only] } : {}),
+          ...(only.length > 0 ? { only, ...(warm ? {} : { anyAccount: true }) } : {}),
           approval: warm ? 'me' : approvalFor(rules.approval, {
                 hand: Boolean(hand),
                 approveNow,
@@ -2667,7 +2712,7 @@ async function prepare(start: Post): Promise<Post> {
   }
 
   const chosen = profile.settings.campaigns?.[post.campaign_id]
-  const accounts = (chosen?.accounts ?? [])
+  const accounts = (post.rules.anyAccount && post.rules.only ? post.rules.only : (chosen?.accounts ?? []))
     .filter((accountId) => !post.rules.only || post.rules.only.includes(accountId))
     .map((accountId) => profile.accounts.find((a) => a.id === accountId))
     .filter((a): a is Account => Boolean(a))
@@ -5463,6 +5508,8 @@ Deno.serve(async (req) => {
         return await motionResult(profile, body)
       case 'trial-read':
         return await trialRead(profile, body)
+      case 'warmup-niche':
+        return await warmupNiche(profile, body)
       case 'trial-reword':
         return await trialReword(profile, body)
       case 'trial-headlines':

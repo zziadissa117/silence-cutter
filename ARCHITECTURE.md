@@ -738,31 +738,33 @@ files come down the first time they are used (`ensureSong`: `song-urls`, checked
 `songFile`, `copySong`, the Music screen's play and `BatchEdit` all go through it. Every song action
 is behind the cutter login (`spaceFor`); the rows and the bucket have no policies.
 
-## Warm-ups (`warmups.ts`, `WarmupView.tsx`, server `cutter/warmups.ts`)
+## Warm-ups (`warmups.ts`, `warmupMake.ts`, `WarmupView.tsx`, server `cutter/warmbank.ts`)
 
-Short posts that warm an account up between its batch videos: a set headline, a
-set sound, a set length (about 7 s), no talking, no captions.
+His ask, 2026-12-15 (replacing the shared ideas, the filming, the automatic posting
+between batch videos and the cold-account asks): drop videos in, each comes out with
+a headline and a song of its niche, then he saves it or posts it himself.
 
-- **Ideas** are shared by every login: rows `warmup:<id>` / categories `warmcat:<id>`
-  in `cutter_config`, files at `warmup/<sha>` in `cutter-files`, all through
-  `warmupAction` in `cutter/index.ts` after a valid login. The owner's ideas go up
-  at once; anyone else's (and a new category) wait for his OK, and he can change
-  them first. His and his partners' (People -> Partner) come first.
-- **Filming** (`WarmupFilm.tsx`, `Recorder` `limitSec`/`sound`): several in one go,
-  the idea's sound playing, stopping by itself. Made by `warmupMake.ts` (the batch
-  montage render) and kept on the phone (`warmups:made` meta + bank file) until it
-  goes out - once, ever.
-- **Posting** (`warmupPlan.planWarmups`, `warmupSend.sendDueWarmups`): per campaign
-  (`Campaign.warmups {categories, perWeek}`), evenly apart, at the best hour, on
-  top of the batch, an idea never twice on a campaign, best-viewed ideas first.
-  Key `warmup:<idea>:<made>`, `meta.warmup {idea, at, only?}`; the server
-  (`postiz/batch.warmupOf`) keeps the time and always asks his yes, with its own
-  notification (`warmupReady`).
-- **Cold accounts** (`ColdWarmup.tsx`, `warmupPlan.planExtra`): an account in
-  `Insights.trouble` (postiz/deadAccounts.ts) asks "Post an extra warm-up on it?"
-  in Warm-ups and in Analytics; Yes sends one at the next best hour to that
-  account only (`rules.only` on the post: the scheduler and `attachAccounts`
-  keep it to that account); asked again a week later if still cold.
+- **The bank:** seven fixed niches (`warmbank.NICHES`: AI/tech, Fitness, Video editing,
+  Finance/trading, Actualities, Self-improvement, Sports betting), each a row
+  `warmbank:<niche>` in `cutter_config` - headlines, and songs taken from his music bank
+  (files `music/<sha>`). Every login reads it (`warmbank`, `warmbank-urls` for the song
+  files of the bank only); only the owner changes it (`warmbank-save`), and his CUTTER
+  bot adds headlines (`bot` tools `list_warmup_bank`, `add_warmup_headlines`). Folded
+  away under the drop zone (`warmups:bankOpen`).
+- **Dropping videos in:** each is kept on the phone (`warmsrc-<id>`), its niche read by
+  Claude from one still (`stills.stillsOf`, postiz `warmup-niche`, `warmupNiche.ts`;
+  none without a key - he picks it), then the least used headline and song of that
+  niche (`leastUsed`, `warmups:used`), made one at a time by the batch montage render
+  (`makeMontage`: its own sound left out, the song in its place, the headline over it),
+  kept as `warmout-<id>`. The list is `warmups:results` meta. A niche changed by hand
+  or "Another headline" makes it again.
+- **Save / Post:** Save opens the share sheet with the file read beforehand (the sheet
+  only opens straight from the tap). Post sends it at once to the accounts he ticks:
+  `queueSend` under campaign `warmups` ("Warm-ups"), `meta.byHand.only` = the accounts;
+  the server puts them in `rules.only` with `anyAccount`, so exactly those accounts get
+  it whatever campaign holds them (`prepare`). Caption = the headline. Key
+  `warmhand:<id>:<accounts>`: the same video to the same accounts goes once.
+- Warm-ups queued by the old system before this still go through `postiz/batch.warmupOf`.
 
 ## The Cutter server (`server/`, on Railway)
 

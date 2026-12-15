@@ -1,564 +1,395 @@
-// More -> Warm-ups (his ask, 2026-11-11): ideas for short warm-up posts that
-// anyone using the Cutter can film in a few seconds - each with its example (a
-// post on Instagram or TikTok, or a video), how to film it, its headline, its
-// sound and its length. Anyone adds one; the owner's own (and his partners')
-// go up at once, anyone else's wait for his OK - he can change them first.
-// The same for a new category. See warmups.ts.
+// More -> Warm-ups (his ask, 2026-12-15): "I just drop in all the videos I
+// want. The music and the headlines are already set. They're in a closed
+// section that I can open again ... then it gives me the results of each video
+// depending on the niche. I can just save it and go post it myself, or
+// directly post to an account that's already connected to Postiz."
+//
+// Drop videos in: each gets its niche (Claude reads one frame; one tap
+// changes it), the least used headline and song of that niche, and is made.
+// The bank - headlines and songs per niche - is folded away under the drop
+// zone: he and his CUTTER bot fill it; everyone else reads it. See warmups.ts.
 
-import { LinesInput } from './LinesInput'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { VideoPicker } from '../VideoPicker'
-import { HeadlineLook } from './JobRow'
-import type { Campaign, HeadlineStyle } from './look'
+import { canShareFiles, shareFiles } from '../share'
+import { LinesInput } from './LinesInput'
+import { UploadIcon } from './icons'
 import { BackToMore } from './MoreView'
-import { isVideoFile, songFile, soundOf, songName, useMusicBank } from './musicBank'
-import { ColdWarmupAsk, askAbout, campaignOf } from './ColdWarmup'
-import { accountLabel, lastInsights, lastPosts, listInsights, listPosts, postingHere } from './posting'
+import { isEffect, useMusicBank, type Song } from './musicBank'
+import { accountLabel, postingHere } from './posting'
 import { PlayButton } from './TrackPlayer'
-import { ideaViews } from './warmupPlan'
+import { makeWarmup, postWarmup } from './warmupMake'
 import {
-  addCategory,
-  approveCategory,
-  approveWarmup,
-  newWarmupId,
-  removeWarmup,
-  saveWarmup,
-  sendWarmupFile,
-  useWarmups,
-  warmupFile,
-  WARMUP_SECONDS,
-  dropMade,
-  madeFile,
-  useMade,
-  type MadeWarmup,
-  type WarmupCategory,
-  type WarmupIdea,
+  NICHES,
+  changeResults,
+  dropResult,
+  fileOf,
+  keepSource,
+  newWarmId,
+  useResults,
+  useWarmBank,
+  warmSongFile,
+  type NicheId,
+  type WarmBank,
+  type WarmNiche,
+  type WarmResult,
+  type WarmSong,
 } from './warmups'
-import { WarmupFilm } from './WarmupFilm'
 
-const where = (link: string) => (/tiktok\.com/i.test(link) ? 'TikTok' : 'Instagram')
+const BANK_OPEN = 'warmups:bankOpen'
 
-/** How many in one go of "Film several": a couple of minutes' filming. */
-const IN_ONE_GO = 5
+function remembered(): boolean {
+  try {
+    return localStorage.getItem(BANK_OPEN) === '1'
+  } catch {
+    return false
+  }
+}
 
-export function WarmupView({
-  onBack,
-  campaigns = [],
-  onSaveCampaign,
-}: {
-  onBack?: () => void
-  /** His campaigns, to say which get warm-ups, how many a week, from which categories. */
-  campaigns?: Campaign[]
-  onSaveCampaign?: (campaign: Campaign) => void
-}) {
-  const { list, refresh, problem } = useWarmups()
-  const [category, setCategory] = useState<string>('all')
-  const [editing, setEditing] = useState<WarmupIdea | 'new' | null>(null)
-  const [busy, setBusy] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [filming, setFilming] = useState<WarmupIdea[] | null>(null)
-  const made = useMade()
-  // How each idea's warm-ups do: their average views (warmupPlan.ideaViews).
-  const [views, setViews] = useState<Map<string, number>>(() => ideaViews(lastPosts()))
+const nicheName = (id: NicheId | null) => NICHES.find((n) => n.id === id)?.name ?? 'No niche'
+
+export function WarmupView({ onBack }: { onBack?: () => void }) {
+  const { bank, save, problem } = useWarmBank()
+  const results = useResults()
+  const [open, setOpen] = useState(remembered)
+  const bankRef = useRef(bank)
   useEffect(() => {
-    let alive = true
-    void listPosts()
-      .then((posts) => alive && setViews(ideaViews(posts)))
-      .catch(() => {})
-    return () => {
-      alive = false
-    }
-  }, [])
-  // Accounts that stopped getting views: an extra warm-up, if he says yes.
-  const [cold, setCold] = useState(() => lastInsights().trouble ?? [])
-  useEffect(() => {
-    let alive = true
-    void listInsights()
-      .then((got) => alive && setCold(got.trouble ?? []))
-      .catch(() => {})
-    return () => {
-      alive = false
-    }
-  }, [])
-  const coldHere = cold.filter((a) => askAbout(a.id) && campaignOf(a.id, campaigns))
-  const ready = made.filter((m) => !m.posted)
-  const onFilm = (ideas: WarmupIdea[]) => setFilming(ideas)
-  const approved = list.categories.filter((c) => c.status === 'approved')
-  const nameOf = (id: string) => list.categories.find((c) => c.id === id)?.name ?? id
-  const shown = list.ideas.filter((i) => i.status === 'approved' && (category === 'all' || i.category === category))
-  const waiting = list.ideas.filter((i) => i.status === 'waiting')
-  const waitingCats = list.categories.filter((c) => c.status === 'waiting')
+    bankRef.current = bank
+  }, [bank])
 
-  const run = async (label: string, work: () => Promise<unknown>) => {
-    setBusy(label)
-    setError(null)
+  const drop = async (files: File[]) => {
+    for (const file of files) {
+      const id = newWarmId()
+      const source = await keepSource(id, file)
+      await changeResults((all) => [{ id, source, niche: null, headline: '', song: null, state: 'reading', addedAt: Date.now() }, ...all])
+      void makeWarmup(id, bankRef.current)
+    }
+  }
+
+  // One left half-made when the app closed: made again.
+  const resumed = useRef(false)
+  useEffect(() => {
+    if (resumed.current || results.length === 0) return
+    resumed.current = true
+    for (const r of results) if (r.state === 'reading' || r.state === 'making') void makeWarmup(r.id, bankRef.current)
+  }, [results])
+
+  // A niche that had no headlines gets some: its videos are made now.
+  useEffect(() => {
+    for (const r of results) {
+      if (r.state === 'empty-niche' && bank.niches.find((n) => n.id === r.niche)?.headlines.length) void makeWarmup(r.id, bank)
+    }
+  }, [bank]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const toggle = () => {
+    const next = !open
+    setOpen(next)
     try {
-      await work()
-      await refresh()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setBusy(null)
+      localStorage.setItem(BANK_OPEN, next ? '1' : '0')
+    } catch {
+      // Closed again next time.
     }
   }
 
-  const suggestCategory = () => {
-    const name = window.prompt(list.owner ? 'New category' : 'New category - the owner says yes or no first')
-    if (name?.trim()) void run('Adding the category…', () => addCategory(name.trim()))
-  }
-
-  if (filming) return <WarmupFilm ideas={filming} onClose={() => setFilming(null)} />
-
-  if (editing) {
-    return (
-      <IdeaForm
-        start={editing === 'new' ? null : editing}
-        categories={approved}
-        owner={list.owner}
-        firstCategory={category === 'all' ? approved[0]?.id : category}
-        onCancel={() => setEditing(null)}
-        onSaved={() => {
-          setEditing(null)
-          void refresh()
-        }}
-      />
-    )
-  }
+  const filled = bank.niches.filter((n) => n.headlines.length > 0).length
 
   return (
-    <section className="screen warmups" aria-label="Warm-ups">
+    <section className="screen warmups">
       {onBack ? <BackToMore onBack={onBack} /> : null}
       <div className="screen-head">
         <h1>Warm-ups</h1>
-        <button type="button" className="btn small primary" onClick={() => setEditing('new')}>
-          + Idea
-        </button>
       </div>
-      <p className="lede">
-        Short posts that warm an account up between its videos: a set headline, a set sound, about 7 seconds, no talking.
-        Read how to film it, film it, done.
-      </p>
-      {shown.length > 0 ? (
-        <button
-          type="button"
-          className="btn primary wide"
-          onClick={() => {
-            // The ones he has filmed least first, a couple of minutes' worth.
-            const times = (id: string) => made.filter((m) => m.ideaId === id).length
-            onFilm([...shown].sort((a, b) => times(a.id) - times(b.id)).slice(0, IN_ONE_GO))
-          }}
-        >
-          Film {Math.min(IN_ONE_GO, shown.length)} in one go
+      <p className="lede">Drop in your videos. Each gets a headline and a song of its niche - then save it or post it.</p>
+
+      <VideoPicker className="drop" label="Drop in videos" onFiles={(f) => void drop(f)} tip>
+        <span className="icon">
+          <UploadIcon />
+        </span>
+        <span className="big">Drop in videos</span>
+        <span className="hint">As many as you want - each gets its niche's headline and song</span>
+      </VideoPicker>
+
+      <div className="card-group warm-bank">
+        <button type="button" className="setting warm-bank-head" onClick={toggle} aria-expanded={open}>
+          <span className="setting-text">
+            <span className="row-name">Headlines & songs</span>
+            <span className="row-line">
+              {filled} of {NICHES.length} niches have headlines{bank.owner ? '' : ' · read-only'}
+            </span>
+          </span>
+          <span aria-hidden="true">{open ? '▴' : '▾'}</span>
         </button>
-      ) : null}
-      {coldHere.length > 0 ? (
-        <div className="group">
-          <div className="group-title">Accounts gone cold</div>
-          <p className="hint">Their videos stopped getting views. An extra warm-up goes on that account only, if you say yes.</p>
-          {coldHere.map((a) => (
-            <div key={a.id} className="setting">
-              <div className="setting-text">
-                <span className="row-line">
-                  {accountLabel({ ...a, profile: a.profile ?? postingHere()?.profile.accounts.find((k) => k.id === a.id)?.profile })}
-                </span>
-                <ColdWarmupAsk account={a} campaigns={campaigns} />
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : null}
-      {ready.length > 0 ? <ReadyList ready={ready} /> : null}
-      {onSaveCampaign && campaigns.length > 0 ? <WhereTheyGo campaigns={campaigns} categories={approved} onSave={onSaveCampaign} /> : null}
-      {problem ? <p className="hint warn-text">{problem}</p> : null}
-      {error ? <div className="error">{error}</div> : null}
-      {busy ? <p className="hint">{busy}</p> : null}
+        {open ? bank.niches.map((n) => <NicheBank key={n.id} niche={n} owner={bank.owner} onSave={(change) => save(n.id, change)} />) : null}
+        {problem ? <p className="hint warn-text">{problem}</p> : null}
+      </div>
 
-      {list.owner && (waiting.length > 0 || waitingCats.length > 0) ? (
-        <div className="group warmup-waiting">
-          <div className="group-title">Waiting for your OK · {waiting.length + waitingCats.length}</div>
-          {waitingCats.map((c) => (
-            <div key={c.id} className="setting">
-              <div className="setting-text">
-                <span className="row-line">Category: {c.name}</span>
-              </div>
-              <button type="button" className="btn small primary" disabled={busy !== null} onClick={() => void run('Approving…', () => approveCategory(c.id, true))}>
-                Approve
-              </button>
-              <button type="button" className="btn small" disabled={busy !== null} onClick={() => void run('Refusing…', () => approveCategory(c.id, false))}>
-                Refuse
-              </button>
-            </div>
-          ))}
-          {waiting.map((idea) => (
-            <IdeaCard key={idea.id} idea={idea} category={nameOf(idea.category)}>
-              <button type="button" className="btn small primary" disabled={busy !== null} onClick={() => void run('Approving…', () => approveWarmup(idea.id, true))}>
-                Approve
-              </button>
-              <button type="button" className="btn small" disabled={busy !== null} onClick={() => setEditing(idea)}>
-                Change it
-              </button>
-              <button
-                type="button"
-                className="btn small danger"
-                disabled={busy !== null}
-                onClick={() => window.confirm(`Refuse "${idea.title}"? It is taken out.`) && void run('Refusing…', () => approveWarmup(idea.id, false))}
-              >
-                Refuse
-              </button>
-            </IdeaCard>
-          ))}
-        </div>
-      ) : null}
-
-      <div className="seg warmup-cats" role="tablist" aria-label="Category">
-        {[{ id: 'all', name: 'All' } as Pick<WarmupCategory, 'id' | 'name'>, ...approved].map((c) => (
-          <button key={c.id} type="button" role="tab" aria-selected={category === c.id} className={category === c.id ? 'active' : ''} onClick={() => setCategory(c.id)}>
-            {c.name}
-          </button>
+      {results.length > 0 ? <div className="list-title">Your warm-ups</div> : null}
+      <div className="warm-results">
+        {results.map((r) => (
+          <ResultCard key={r.id} result={r} bank={bank} />
         ))}
-        <button type="button" className="linkbtn" onClick={suggestCategory}>
-          + Category
-        </button>
       </div>
-
-      {!list.owner && waiting.length > 0 ? (
-        <p className="hint">
-          {waiting.length} of yours waiting for the owner's OK: {waiting.map((i) => i.title).join(', ')}.
-        </p>
-      ) : null}
-      {shown.length === 0 ? <p className="empty">No warm-up ideas here yet. Add the first with + Idea.</p> : null}
-      {shown.map((idea) => (
-        <IdeaCard key={idea.id} idea={idea} category={nameOf(idea.category)} views={views.get(idea.id)}>
-          <button type="button" className="btn small primary" onClick={() => onFilm([idea])}>
-            Film it
-          </button>
-          {list.owner ? (
-            <>
-              <button type="button" className="btn small" onClick={() => setEditing(idea)}>
-                Change it
-              </button>
-              <button
-                type="button"
-                className="btn small danger"
-                disabled={busy !== null}
-                onClick={() => window.confirm(`Take "${idea.title}" out for everyone?`) && void run('Taking it out…', () => removeWarmup(idea.id))}
-              >
-                Take out
-              </button>
-            </>
-          ) : null}
-        </IdeaCard>
-      ))}
     </section>
   )
 }
 
-/** Which campaigns get warm-ups, how many every 7 days, from which
- *  categories - on top of their batch videos, at their accounts' best hour,
- *  each waiting for his yes (warmupPlan.ts). */
-function WhereTheyGo({ campaigns, categories, onSave }: { campaigns: Campaign[]; categories: WarmupCategory[]; onSave: (campaign: Campaign) => void }) {
+function NicheBank({ niche, owner, onSave }: { niche: WarmNiche; owner: boolean; onSave: (change: { headlines?: string[]; songs?: WarmSong[] }) => Promise<void> }) {
+  const [open, setOpen] = useState(false)
+  const [adding, setAdding] = useState('')
+  const [picking, setPicking] = useState(false)
+  const add = () => {
+    const lines = adding
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
+    if (lines.length === 0) return
+    const known = new Set(niche.headlines.map((h) => h.toLowerCase()))
+    void onSave({ headlines: [...niche.headlines, ...lines.filter((l) => !known.has(l.toLowerCase()))] })
+    setAdding('')
+  }
   return (
-    <div className="group">
-      <div className="group-title">Where they go</div>
-      <p className="hint">On top of the batch, at each account's best hour. Each waits for your OK - you get a notification.</p>
-      {campaigns.map((c) => {
-        const w = c.warmups
-        const set = (warmups: Campaign['warmups']) => onSave({ ...c, warmups })
-        return (
-          <div key={c.id} className="warmup-where">
-            <label className="toggle">
-              <input type="checkbox" checked={Boolean(w)} onChange={(e) => set(e.target.checked ? { categories: [], perWeek: 2 } : undefined)} />
-              <span className="row-name">{c.name || 'Campaign'}</span>
-            </label>
-            {w ? (
-              <>
-                <div className="stepper">
-                  <button type="button" className="btn small icon-btn" aria-label="Fewer a week" disabled={w.perWeek <= 1} onClick={() => set({ ...w, perWeek: w.perWeek - 1 })}>
-                    −
+    <div className="warm-niche">
+      <button type="button" className="setting" onClick={() => setOpen(!open)} aria-expanded={open}>
+        <span className="setting-text">
+          <span className="row-name">{niche.name}</span>
+          <span className="row-line">
+            {niche.headlines.length} headline{niche.headlines.length === 1 ? '' : 's'} · {niche.songs.length} song{niche.songs.length === 1 ? '' : 's'}
+          </span>
+        </span>
+        <span aria-hidden="true">{open ? '▴' : '▾'}</span>
+      </button>
+      {open ? (
+        <div className="warm-niche-body">
+          {niche.headlines.length === 0 ? <p className="hint">No headlines yet{owner ? ' - add them here, or ask your CUTTER bot.' : '.'}</p> : null}
+          <ul className="warm-list">
+            {niche.headlines.map((h) => (
+              <li key={h}>
+                <span>{h}</span>
+                {owner ? (
+                  <button type="button" className="linkbtn" aria-label={`Remove ${h}`} onClick={() => void onSave({ headlines: niche.headlines.filter((x) => x !== h) })}>
+                    ✕
                   </button>
-                  <span className="stepper-value">{w.perWeek} a week</span>
-                  <button type="button" className="btn small icon-btn" aria-label="More a week" disabled={w.perWeek >= 7} onClick={() => set({ ...w, perWeek: w.perWeek + 1 })}>
-                    +
-                  </button>
-                </div>
-                <div className="warmup-chips">
-                  {categories.map((cat) => {
-                    const on = w.categories.includes(cat.id)
-                    return (
-                      <button
-                        key={cat.id}
-                        type="button"
-                        className={`chip${on ? ' on' : ''}`}
-                        aria-pressed={on}
-                        onClick={() => set({ ...w, categories: on ? w.categories.filter((x) => x !== cat.id) : [...w.categories, cat.id] })}
-                      >
-                        {cat.name}
-                      </button>
-                    )
-                  })}
-                  <span className="hint">{w.categories.length === 0 ? 'Every category' : ''}</span>
-                </div>
-              </>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+          {owner ? (
+            <div className="warm-add">
+              <LinesInput value={adding} onChange={setAdding} placeholder="New headlines, one per line" aria-label={`New ${niche.name} headlines`} />
+              <button type="button" className="btn small primary" disabled={!adding.trim()} onClick={add}>
+                Add
+              </button>
+            </div>
+          ) : null}
+
+          <div className="warm-songs-head">
+            <span className="row-name">Songs</span>
+            {owner ? (
+              <button type="button" className="btn small" onClick={() => setPicking(!picking)}>
+                {picking ? 'Done' : 'Choose songs'}
+              </button>
             ) : null}
           </div>
-        )
-      })}
+          {picking ? (
+            <SongChooser chosen={niche.songs} onChange={(songs) => void onSave({ songs })} />
+          ) : niche.songs.length === 0 ? (
+            <p className="hint">No songs yet{owner ? ' - choose them from your music bank.' : '.'}</p>
+          ) : (
+            <ul className="warm-list">
+              {niche.songs.map((s) => (
+                <li key={s.sha}>
+                  <PlayButton name={s.name} load={() => warmSongFile(s)} />
+                  <span>{s.name}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : null}
     </div>
   )
 }
 
-/** The warm-ups filmed on this phone, waiting to go out. */
-function ReadyList({ ready }: { ready: MadeWarmup[] }) {
-  const [watching, setWatching] = useState<{ id: string; url: string } | null>(null)
-  const watch = async (m: MadeWarmup) => {
-    if (watching) URL.revokeObjectURL(watching.url)
-    const file = await madeFile(m)
-    setWatching(file ? { id: m.id, url: URL.createObjectURL(file) } : null)
-  }
+/** His music bank's songs, ticked for this niche. Only songs already on the
+ *  server (shared, with their file) can be in the bank: a new one is a moment
+ *  away from it. */
+function SongChooser({ chosen, onChange }: { chosen: WarmSong[]; onChange: (songs: WarmSong[]) => void }) {
+  const music = useMusicBank('songs').filter((s: Song) => !isEffect(s))
+  const has = new Set(chosen.map((c) => c.sha))
+  if (music.length === 0) return <p className="hint">Your music bank is empty - add songs in More, Bank, Music.</p>
   return (
-    <div className="group">
-      <div className="group-title">Ready to post · {ready.length}</div>
-      <p className="hint">Each goes out once, on a campaign you turned warm-ups on for.</p>
-      {ready.map((m) => (
-        <div key={m.id} className="setting">
-          <div className="setting-text">
-            <span className="row-line">{m.title}</span>
-            <span className="row-line hint">{m.headline || 'No headline'}</span>
-          </div>
-          <button type="button" className="btn small" onClick={() => void watch(m)}>
-            Watch
-          </button>
-          <button type="button" className="btn small danger" onClick={() => window.confirm(`Throw away this "${m.title}"?`) && void dropMade(m.id)}>
-            ✕
-          </button>
-        </div>
+    <ul className="warm-list">
+      {music.map((s: Song) => (
+        <li key={s.id}>
+          <label className="toggle">
+            <input
+              type="checkbox"
+              disabled={!s.sha}
+              checked={Boolean(s.sha && has.has(s.sha))}
+              onChange={(e) => {
+                if (!s.sha) return
+                const ref: WarmSong = { id: s.id, name: s.name, sha: s.sha, type: s.type, size: s.size }
+                onChange(e.target.checked ? [...chosen.filter((c) => c.sha !== s.sha), ref] : chosen.filter((c) => c.sha !== s.sha))
+              }}
+            />
+            <span className="label">{s.name}</span>
+            {!s.sha ? <span className="hint"> · still uploading</span> : null}
+          </label>
+        </li>
       ))}
-      {watching ? <video className="warmup-example" src={watching.url} controls playsInline autoPlay /> : null}
-    </div>
+    </ul>
   )
 }
 
-/** One idea: what it is, its example, how to film it, its headline, sound and length. */
-function IdeaCard({ idea, category, views, children }: { idea: WarmupIdea; category: string; views?: number; children?: React.ReactNode }) {
-  const [example, setExample] = useState<string | null>(null)
-  const [loading, setLoading] = useState(false)
-  const showExample = async () => {
-    if (!idea.example || !('video' in idea.example)) return
-    setLoading(true)
-    const file = await warmupFile(idea.example.video)
-    setLoading(false)
-    if (file) setExample(URL.createObjectURL(file))
+const STATE_LINE: Record<WarmResult['state'], string> = {
+  reading: 'Finding its niche…',
+  making: 'Making…',
+  done: '',
+  failed: "Couldn't be made",
+  'no-niche': 'Which niche is it?',
+  'empty-niche': 'No headlines in this niche yet',
+}
+
+function ResultCard({ result, bank }: { result: WarmResult; bank: WarmBank }) {
+  const [file, setFile] = useState<File | null>(null)
+  const [url, setUrl] = useState<string | null>(null)
+  const [posting, setPosting] = useState(false)
+  const [note, setNote] = useState<string | null>(null)
+
+  // The finished video, read once it is there: ready for the share sheet,
+  // which opens only straight from the tap.
+  useEffect(() => {
+    let alive = true
+    let made: string | null = null
+    if (result.state === 'done' && result.file) {
+      void fileOf(result.file).then((f) => {
+        if (!alive || !f) return
+        setFile(f)
+        made = URL.createObjectURL(f)
+        setUrl(made)
+      })
+    } else {
+      setFile(null)
+      setUrl(null)
+    }
+    return () => {
+      alive = false
+      if (made) URL.revokeObjectURL(made)
+    }
+  }, [result.state, result.file])
+
+  const setNiche = (niche: NicheId) => {
+    void changeResults((all) => all.map((r) => (r.id === result.id ? { ...r, niche, guessed: false, state: 'making' } : r))).then(() => makeWarmup(result.id, bank))
   }
-  return (
-    <div className="warmup-card">
-      <div className="warmup-head">
-        <span className="row-name">{idea.title}</span>
-        <span className="hint">
-          {category} · {idea.seconds} s{idea.byName ? ` · ${idea.byName}` : ''}
-        </span>
-        {views !== undefined ? <span className="hint">Your warm-ups of it: {Math.round(views).toLocaleString()} views on average</span> : null}
-      </div>
-      {idea.example && 'link' in idea.example ? (
-        <a className="btn small" href={idea.example.link} target="_blank" rel="noreferrer">
-          See it on {where(idea.example.link)}
-        </a>
-      ) : idea.example && 'video' in idea.example ? (
-        example ? (
-          <video className="warmup-example" src={example} controls playsInline />
-        ) : (
-          <button type="button" className="btn small" disabled={loading} onClick={() => void showExample()}>
-            {loading ? 'Getting it…' : 'See the example'}
-          </button>
-        )
-      ) : null}
-      {idea.script ? <p className="warmup-script">{idea.script}</p> : null}
-      {idea.headline ? (
-        <p className="hint">
-          Headline: <strong>{idea.headline}</strong>
-        </p>
-      ) : null}
-      {idea.sound ? (
-        <div className="warmup-sound">
-          <PlayButton name={idea.sound.name} load={() => warmupFile(idea.sound!)} />
-          <span className="hint">{idea.sound.name}</span>
-        </div>
-      ) : null}
-      {children ? <div className="actions-row">{children}</div> : null}
-    </div>
-  )
-}
-
-/** Adding an idea, or changing one. */
-function IdeaForm({
-  start,
-  categories,
-  owner,
-  firstCategory,
-  onCancel,
-  onSaved,
-}: {
-  start: WarmupIdea | null
-  categories: WarmupCategory[]
-  owner: boolean
-  firstCategory?: string
-  onCancel: () => void
-  onSaved: () => void
-}) {
-  const songs = useMusicBank('all')
-  const [title, setTitle] = useState(start?.title ?? '')
-  const [category, setCategory] = useState(start?.category ?? firstCategory ?? categories[0]?.id ?? '')
-  const [script, setScript] = useState(start?.script ?? '')
-  const [headline, setHeadline] = useState(start?.headline ?? '')
-  const [style, setStyle] = useState<HeadlineStyle>(start?.headlineStyle ?? 'box')
-  const [seconds, setSeconds] = useState(start?.seconds ?? WARMUP_SECONDS.usual)
-  const [link, setLink] = useState(start?.example && 'link' in start.example ? start.example.link : '')
-  const [video, setVideo] = useState<File | null>(null)
-  const [sound, setSound] = useState<{ file: File; name: string } | null>(null)
-  const [busy, setBusy] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const soundPicker = useRef<HTMLInputElement>(null)
-  const keptSound = start?.sound ?? null
-  const keptVideo = start?.example && 'video' in start.example ? start.example.video : null
-  const ready = title.trim() && category && !busy
-  const linkOk = useMemo(() => !link.trim() || /^https:\/\/([\w-]+\.)*(instagram|tiktok)\.com\//i.test(link.trim()), [link])
 
   const save = async () => {
-    if (!ready || !linkOk) return
-    setError(null)
-    try {
-      setBusy('Sending the sound…')
-      const soundFile = sound ? await sendWarmupFile(sound.file, sound.name) : keptSound
-      setBusy(video ? 'Sending the example…' : 'Saving…')
-      const videoFile = video ? await sendWarmupFile(video, video.name) : null
-      const example = link.trim() ? { link: link.trim() } : videoFile ? { video: videoFile } : keptVideo ? { video: keptVideo } : null
-      setBusy('Saving…')
-      await saveWarmup({
-        id: start?.id ?? newWarmupId(),
-        title: title.trim(),
-        category,
-        script: script.trim(),
-        headline: headline.trim(),
-        headlineStyle: style === 'box' || style === 'outline' || style === 'snap' ? style : 'box',
-        seconds,
-        sound: soundFile,
-        example,
-        addedAt: start?.addedAt ?? Date.now(),
-      })
-      onSaved()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setBusy(null)
-    }
+    if (!file) return
+    setNote(null)
+    if (canShareFiles([file])) {
+      const outcome = await shareFiles([file])
+      if (outcome === 'shared') void changeResults((all) => all.map((r) => (r.id === result.id ? { ...r, saved: true } : r)))
+      else if (outcome === 'retry') setNote('Tap Save again.')
+      else if (outcome === 'unsupported') download(file)
+    } else download(file)
   }
 
-  const pickSound = async (file: File) => {
-    setBusy(isVideoFile(file) ? `Taking the sound out of ${file.name}…` : null)
-    try {
-      const audio = isVideoFile(file) ? await soundOf(file) : file
-      setSound({ file: audio, name: songName(file.name) })
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setBusy(null)
-    }
-  }
-
+  const busy = result.state === 'reading' || result.state === 'making'
   return (
-    <section className="screen warmups" aria-label={start ? 'Change the warm-up idea' : 'New warm-up idea'}>
-      <div className="screen-head">
-        <h1>{start ? 'Change the idea' : 'New warm-up idea'}</h1>
-      </div>
-      {!owner && !start ? <p className="lede">It goes up for everyone once the owner says yes.</p> : null}
-      <label className="field">
-        <span className="label">Title</span>
-        <input type="text" value={title} maxLength={80} placeholder="Point at the text" onChange={(e) => setTitle(e.target.value)} />
-      </label>
-      <label className="field">
-        <span className="label">Category</span>
-        <select value={category} onChange={(e) => setCategory(e.target.value)}>
-          {categories.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <div className="field">
-        <span className="label">Example</span>
-        <input type="text" inputMode="url" autoCapitalize="none" value={link} placeholder="A link to the post on Instagram or TikTok" onChange={(e) => setLink(e.target.value)} />
-        {!linkOk ? <span className="hint warn-text">Only a link to Instagram or TikTok.</span> : null}
-        {!link.trim() ? (
-          <VideoPicker className="btn small" label="Or a video" onFiles={(files) => setVideo(files[0] ?? null)}>
-            {video ? `Video: ${video.name}` : keptVideo ? 'Change the video' : 'Or a video'}
-          </VideoPicker>
-        ) : null}
-      </div>
-      <label className="field">
-        <span className="label">How to film it</span>
-        <textarea rows={4} value={script} maxLength={1500} placeholder="Phone on the table, look at it, point up when the text comes in." onChange={(e) => setScript(e.target.value)} />
-      </label>
-      <label className="field">
-        <span className="label">Headline</span>
-        <LinesInput value={headline} maxLength={120} placeholder="POV: you started training" onChange={setHeadline} />
-        <span className="hint">Whoever films it can change it for their video.</span>
-      </label>
-      <HeadlineLook value={style} onPick={setStyle} />
-      <div className="field">
-        <span className="label">Sound</span>
-        <select
-          value=""
-          onChange={(e) => {
-            const song = songs.find((s) => s.id === e.target.value)
-            if (song) void songFile(song).then((file) => file && setSound({ file, name: song.name }))
-          }}
-        >
-          <option value="">{sound ? sound.name : keptSound ? keptSound.name : 'From the music bank…'}</option>
-          {songs.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
-        </select>
-        <button type="button" className="btn small" onClick={() => soundPicker.current?.click()}>
-          Or a sound from my phone
-        </button>
-        <input
-          ref={soundPicker}
-          type="file"
-          hidden
-          accept="audio/*,video/*,.mp3,.m4a,.wav,.aac,.mp4,.mov"
-          onChange={(e) => {
-            const file = e.target.files?.[0]
-            e.target.value = ''
-            if (file) void pickSound(file)
-          }}
-        />
-        <span className="hint">The trend or the music - the video's own sound is left out.</span>
-      </div>
-      <div className="field">
-        <span className="label">Length</span>
-        <div className="stepper">
-          <button type="button" className="btn small icon-btn" aria-label="Shorter" disabled={seconds <= WARMUP_SECONDS.min} onClick={() => setSeconds(seconds - 1)}>
-            −
-          </button>
-          <span className="stepper-value">{seconds} s</span>
-          <button type="button" className="btn small icon-btn" aria-label="Longer" disabled={seconds >= WARMUP_SECONDS.max} onClick={() => setSeconds(seconds + 1)}>
-            +
+    <div className="card warm-result">
+      {url ? <video className="warm-video" src={url} controls playsInline preload="metadata" /> : <div className="warm-video warm-wait">{STATE_LINE[result.state] || ' '}</div>}
+      <div className="warm-info">
+        <label className="warm-niche-pick">
+          <span className="hint">{result.guessed ? 'Niche (guessed)' : 'Niche'}</span>
+          <select value={result.niche ?? ''} disabled={busy} onChange={(e) => setNiche(e.target.value as NicheId)}>
+            {result.niche ? null : <option value="">Pick one</option>}
+            {NICHES.map((n) => (
+              <option key={n.id} value={n.id}>
+                {n.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {result.headline ? <p className="warm-headline">{result.headline}</p> : null}
+        {result.song ? <p className="hint">♪ {result.song.name}</p> : null}
+        {result.state === 'empty-niche' ? <p className="hint">Add {nicheName(result.niche)} headlines in Headlines & songs - it is made as soon as there are some.</p> : null}
+        {result.state === 'failed' || result.problem ? <p className="hint warn-text">{result.problem}</p> : null}
+        {result.posted ? <p className="hint">Posted to {result.posted.accounts.length} account{result.posted.accounts.length === 1 ? '' : 's'}</p> : result.saved ? <p className="hint">Saved</p> : null}
+        {note ? <p className="hint warn-text">{note}</p> : null}
+
+        <div className="warm-actions">
+          {result.state === 'done' ? (
+            <>
+              <button type="button" className="btn small primary" disabled={!file} onClick={() => void save()}>
+                Save
+              </button>
+              <button type="button" className="btn small primary" onClick={() => setPosting(!posting)}>
+                Post
+              </button>
+              <button type="button" className="btn small" onClick={() => void makeWarmup(result.id, bank, true)}>
+                Another headline
+              </button>
+            </>
+          ) : result.state === 'failed' ? (
+            <button type="button" className="btn small" onClick={() => void makeWarmup(result.id, bank)}>
+              Try again
+            </button>
+          ) : null}
+          <button type="button" className="linkbtn" disabled={busy} onClick={() => void dropResult(result.id)}>
+            Remove
           </button>
         </div>
       </div>
-      {error ? <div className="error">{error}</div> : null}
-      {busy ? <p className="hint">{busy}</p> : null}
-      <div className="actions-row">
-        <button type="button" className="btn primary" disabled={!ready || !linkOk} onClick={() => void save()}>
-          {start ? 'Save' : owner ? 'Add it' : 'Send it for OK'}
-        </button>
-        <button type="button" className="btn" onClick={onCancel}>
-          Cancel
-        </button>
-      </div>
-    </section>
+      {posting && result.state === 'done' ? <PostTo result={result} onDone={() => setPosting(false)} /> : null}
+    </div>
+  )
+}
+
+function download(file: File) {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(file)
+  a.download = file.name
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 60_000)
+}
+
+/** The Postiz accounts, ticked, then Post now. */
+function PostTo({ result, onDone }: { result: WarmResult; onDone: () => void }) {
+  const local = postingHere()
+  const accounts = useMemo(() => (local?.profile.accounts ?? []).filter((a) => !a.disabled), [local])
+  const [picked, setPicked] = useState<string[]>(result.posted?.accounts ?? [])
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  if (!local) return <p className="hint">Set up posting in Settings to post from here.</p>
+  const send = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      const sent = await postWarmup(result, picked)
+      if (sent === 'duplicate') setError('Already sent to these accounts.')
+      else onDone()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="warm-post">
+      <ul className="warm-list">
+        {accounts.map((a) => (
+          <li key={a.id}>
+            <label className="toggle">
+              <input type="checkbox" checked={picked.includes(a.id)} onChange={(e) => setPicked(e.target.checked ? [...picked, a.id] : picked.filter((x) => x !== a.id))} />
+              <span className="label">{accountLabel(a)}</span>
+            </label>
+          </li>
+        ))}
+      </ul>
+      <button type="button" className="btn small primary" disabled={busy || picked.length === 0} onClick={() => void send()}>
+        {busy ? 'Sending…' : `Post now to ${picked.length || ''} account${picked.length === 1 ? '' : 's'}`.replace('to  ', 'to ')}
+      </button>
+      {error ? <p className="hint warn-text">{error}</p> : null}
+    </div>
   )
 }

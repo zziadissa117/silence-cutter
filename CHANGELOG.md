@@ -3,6 +3,33 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Warm-ups: drop videos in, each gets its niche's headline and song - save or post
+- His ask (2026-12-15): "keep it simple ... remove the 'accounts gone cold' section ... a bank of different
+  headlines for the warmup posts, with a bank of different musics ... classified by category ... I just drop in
+  all the videos I want. The music and the headlines are already set. They're in a closed section that I can
+  open again ... it gives me the results of each video depending on the niche. I can just save it ... or
+  directly post to an account that's already connected to Postiz." His picks: the Cutter guesses each video's
+  niche; replace the old warm-ups entirely; everyone reads the bank, only he changes it.
+- More -> Warm-ups is now: a drop zone; "Headlines & songs" folded under it (stays as he leaves it) with the 7
+  niches - AI/tech, Fitness, Video editing, Finance/trading, Actualities, Self-improvement, Sports betting - each
+  with its headlines (he adds several at once, one per line, or ✕ one) and songs (ticked from his music bank,
+  played with ▶); then each video he dropped: its niche (Claude read one frame - "guessed"; a tap changes it and
+  makes it again), its headline and song (the least used of the niche, so each comes round), Save (share
+  sheet), Post (tick accounts -> Post now, sent at once to exactly those, the headline as caption), Another
+  headline, Remove. A niche with no headlines yet says so, and its videos are made the moment it has some.
+- His CUTTER bot fills the headlines: `list_warmup_bank`, `add_warmup_headlines` (never twice); the guide it
+  reads tells it how (6 words at most). Songs he picks himself in the Cutter.
+- Gone: the shared warm-up ideas and their approving, filming warm-ups in the Cutter, warm-ups posted by
+  themselves between batch videos, "accounts gone cold" (in Warm-ups and in Analytics), People's Partner switch.
+  Warm-ups already sent to the server before this still go out as they were.
+- Server: `cutter/warmbank.ts` (+ `warmbank`, `warmbank-save`, `warmbank-urls`), the old warm-up actions
+  removed; postiz `warmup-niche` (`warmupNiche.ts`); a post by hand can name its accounts (`byHand.only` ->
+  `rules.only` + `anyAccount`).
+- Seen in the demo at 390x844 (as him and as a student): drop a video -> niche guessed -> made with a niche
+  headline -> Post to one account -> "Posted to 1 account"; the bank folded and open, read-only for a student.
+  The niche guess and the posting were the demo's pretend server; **not tried on an iPhone or with real Postiz**.
+- Needs deploying: run ./deploy-server.sh (deploy.sh does it by itself).
+
 ## Trybe: Submitted, and a Revisions section; the server lines gone
 - His ask (2026-12-15): a SUBMITTED button, asked for when he saves a video so he doesn't forget, the
   submitted ones in a revisions section folded away; and no "On your server, not on this phone" section.

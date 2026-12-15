@@ -120,7 +120,7 @@ describe('the MCP messages', () => {
     expect(init.result.capabilities).toEqual({ tools: { listChanged: false } })
     expect(typeof init.result.instructions).toBe('string')
     const list = answerPlain({ jsonrpc: '2.0', id: 2, method: 'tools/list' }) as { result: { tools: { name: string }[] } }
-    expect(list.result.tools.map((t) => t.name)).toEqual(['get_cutter_guide', 'list_campaigns', 'create_campaign', 'set_campaign_brand', 'list_campaign_pictures', 'add_campaign_picture', 'set_picture_words'])
+    expect(list.result.tools.map((t) => t.name)).toEqual(['get_cutter_guide', 'list_campaigns', 'create_campaign', 'set_campaign_brand', 'list_warmup_bank', 'add_warmup_headlines', 'list_campaign_pictures', 'add_campaign_picture', 'set_picture_words'])
   })
   it('hands Grok the latest guide itself, first, so he never pastes instructions again', () => {
     const guide = answerPlain({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'get_cutter_guide', arguments: {} } }) as { result: { content: { text: string }[] } }

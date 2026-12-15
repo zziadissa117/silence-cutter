@@ -239,9 +239,9 @@ export interface Campaign {
    *  never posted, and kept - with their recording - until Tribe approves
    *  them. Shown purple. */
   tribe?: boolean
-  /** Warm-up posts between its videos (warmups.ts, his ask 2026-11-11): from
-   *  these categories (none: any), this many every 7 days, on top of the
-   *  batch. Absent: none. */
+  /** Warm-up posts between its videos (2026-11-11 to 2026-12-15): no longer
+   *  read - warm-ups are posted by hand now (WarmupView.tsx). Kept so old
+   *  campaigns still read as they were saved. */
   warmups?: { categories: string[]; perWeek: number }
   updatedAt: number
 }

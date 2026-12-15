@@ -1,68 +1,78 @@
-// Warm-up posts on the phone (his ask, 2026-11-11; the shared ideas are the
-// cutter function's - supabase/functions/cutter/warmups.ts): the ideas and
-// categories everyone shares, kept here too so the screen opens without
-// signal; adding, changing, approving; and an idea's sound and example video,
-// sent up once (named by what is in them) and brought down the first time
-// they are used, then kept on the phone.
+// Warm-up posts on the phone (his ask, 2026-12-15, replacing the warm-up
+// ideas): a bank of headlines and songs per niche, filled by him and his
+// CUTTER bot (server cutter/warmbank.ts), and the videos he drops in - each
+// given its niche (Claude reads one frame), a headline and a song of that
+// niche, made, then saved or posted by him. Nothing posts by itself.
 
 import { useCallback, useEffect, useState } from 'react'
 
-import type { WarmupCategory, WarmupFile, WarmupIdea } from '../../supabase/functions/cutter/warmups.ts'
+import type { NicheId, WarmNiche, WarmSong } from '../../supabase/functions/cutter/warmbank.ts'
+import { NICHES } from '../../supabase/functions/cutter/warmbank.ts'
 import { CloudError, askShared } from './cloud'
 import { deleteBankFile, getMeta, loadBankFile, saveBankFile, setMeta } from './store'
 
-export type { WarmupCategory, WarmupFile, WarmupIdea }
-export { FIRST_CATEGORIES, SECONDS as WARMUP_SECONDS } from '../../supabase/functions/cutter/warmups.ts'
+export type { NicheId, WarmNiche, WarmSong }
+export { NICHES }
 
-export interface WarmupList {
-  ideas: WarmupIdea[]
-  categories: WarmupCategory[]
-  /** This login is the owner: he approves, and his ideas go up at once. */
+export interface WarmBank {
+  niches: WarmNiche[]
+  /** This login is the owner: he changes the bank; everyone else reads it. */
   owner: boolean
-  partner: boolean
 }
 
-const KEY = 'warmups:list'
-const EMPTY: WarmupList = { ideas: [], categories: [], owner: false, partner: false }
+const BANK_KEY = 'warmbank:list'
+const EMPTY: WarmBank = { niches: NICHES.map((n) => ({ id: n.id, name: n.name, headlines: [], songs: [] })), owner: false }
 
-async function kept(): Promise<WarmupList> {
+async function keptBank(): Promise<WarmBank> {
   try {
-    const raw = await getMeta(KEY)
-    return raw ? { ...EMPTY, ...(JSON.parse(raw) as WarmupList) } : EMPTY
+    const raw = await getMeta(BANK_KEY)
+    return raw ? { ...EMPTY, ...(JSON.parse(raw) as WarmBank) } : EMPTY
   } catch {
     return EMPTY
   }
 }
 
-/** The list as the server has it now, kept here for next time. */
-export async function fetchWarmups(): Promise<WarmupList> {
-  const list = await askShared<WarmupList>('warmups')
-  if (!list) return kept()
-  await setMeta(KEY, JSON.stringify(list)).catch(() => {})
-  return list
-}
-
-/** The list, from the phone at once and then from the server. */
-export function useWarmups(): { list: WarmupList; refresh: () => Promise<void>; problem: string | null } {
-  const [list, setList] = useState<WarmupList>(EMPTY)
+/** The bank, from the phone at once and then from the server. */
+export function useWarmBank(): { bank: WarmBank; refresh: () => Promise<void>; save: (niche: NicheId, change: { headlines?: string[]; songs?: WarmSong[] }) => Promise<void>; problem: string | null } {
+  const [bank, setBank] = useState<WarmBank>(EMPTY)
   const [problem, setProblem] = useState<string | null>(null)
+  const keep = useCallback((next: WarmBank) => {
+    setBank(next)
+    void setMeta(BANK_KEY, JSON.stringify(next)).catch(() => {})
+  }, [])
   const refresh = useCallback(async () => {
     try {
-      setList(await fetchWarmups())
+      const got = await askShared<WarmBank>('warmbank')
+      if (got) keep(got)
       setProblem(null)
     } catch (error) {
       setProblem(error instanceof Error ? error.message : String(error))
     }
-  }, [])
+  }, [keep])
+  const save = useCallback(
+    async (niche: NicheId, change: { headlines?: string[]; songs?: WarmSong[] }) => {
+      // On the phone at once; the server's answer is the list from then on.
+      setBank((b) => ({ ...b, niches: b.niches.map((n) => (n.id === niche ? { ...n, ...change } : n)) }))
+      try {
+        const got = await askShared<{ niches: WarmNiche[] }>('warmbank-save', { niche, ...change })
+        if (got) keep({ niches: got.niches, owner: true })
+        setProblem(null)
+      } catch (error) {
+        setProblem(error instanceof Error ? error.message : String(error))
+        void refresh()
+      }
+    },
+    [keep, refresh],
+  )
   useEffect(() => {
     let alive = true
-    void kept().then((k) => alive && setList((now) => (now === EMPTY ? k : now)))
+    void keptBank().then((k) => alive && setBank((now) => (now === EMPTY ? k : now)))
     void refresh()
     return () => {
       alive = false
     }
   }, [refresh])
-  return { list, refresh, problem }
+  return { bank, refresh, save, problem }
 }
 
 async function sha256(bytes: ArrayBuffer): Promise<string> {
@@ -70,168 +80,155 @@ async function sha256(bytes: ArrayBuffer): Promise<string> {
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('')
 }
 
-/** Where a warm-up file is kept on this phone. */
-const localId = (sha: string) => `warm-${sha}`
-
-/** A sound or example video up to the server - once: it is named by what is
- *  in it - and kept on this phone. */
-export async function sendWarmupFile(file: Blob, name: string): Promise<WarmupFile> {
-  const bytes = await file.arrayBuffer()
-  const sha = await sha256(bytes)
-  const answer = await askShared<{ url: string | null }>('warmup-upload', { sha })
-  if (!answer) throw new CloudError('Sign in to add warm-up ideas.')
-  if (answer.url) {
-    const form = new FormData()
-    form.append('cacheControl', '31536000')
-    form.append('', file)
-    const response = await fetch(answer.url, { method: 'PUT', body: form, headers: { 'x-upsert': 'false' } })
-    if (!response.ok && !/duplicate|already exists/i.test(await response.text().catch(() => ''))) {
-      throw new CloudError(`${name} could not be sent (${response.status}).`)
-    }
-  }
-  await saveBankFile(localId(sha), file).catch(() => {})
-  return { sha, name, type: file.type || 'application/octet-stream', size: file.size }
-}
-
-/** A warm-up file: from the phone, or brought down once and kept. Null when
- *  it can't be had (no signal, or taken out). */
-export async function warmupFile(file: WarmupFile): Promise<File | null> {
-  const here = await loadBankFile({ id: localId(file.sha), name: file.name, type: file.type, size: file.size }).catch(() => null)
-  if (here) return here
-  const answer = await askShared<{ urls: Record<string, string> }>('warmup-urls', { shas: [file.sha] }).catch(() => null)
-  const url = answer?.urls[file.sha]
+/** A bank song's file: kept on this phone after the first time. Null when it
+ *  can't be had (no signal, or taken out of the bank). */
+export async function warmSongFile(song: WarmSong): Promise<File | null> {
+  const id = `warmsong-${song.sha}`
+  const here = await loadBankFile({ id, name: song.name, type: song.type, size: song.size }).catch(() => null)
+  if (here) return new File([here], song.name, { type: song.type })
+  const answer = await askShared<{ urls: Record<string, string> }>('warmbank-urls', { shas: [song.sha] }).catch(() => null)
+  const url = answer?.urls[song.sha]
   if (!url) return null
   const response = await fetch(url).catch(() => null)
   if (!response?.ok) return null
   const bytes = await response.arrayBuffer()
-  if ((await sha256(bytes)) !== file.sha) return null
-  const got = new File([bytes], file.name, { type: file.type })
-  await saveBankFile(localId(file.sha), got).catch(() => {})
-  return got
+  if ((await sha256(bytes)) !== song.sha) return null
+  const file = new File([bytes], song.name, { type: song.type })
+  await saveBankFile(id, file).catch(() => {})
+  return file
 }
 
-/** A new or changed idea. Its files go up first; the server takes it once
- *  they are there. */
-export async function saveWarmup(idea: Omit<WarmupIdea, 'by' | 'byName' | 'status'> & Partial<Pick<WarmupIdea, 'status'>>): Promise<WarmupIdea> {
-  for (let tries = 0; ; tries++) {
-    try {
-      const answer = await askShared<{ idea: WarmupIdea }>('warmup-save', { idea })
-      if (!answer) throw new CloudError('Sign in to add warm-up ideas.')
-      return answer.idea
-    } catch (error) {
-      // A file still arriving: a moment later.
-      if (tries < 3 && error instanceof CloudError && /arrived/.test(error.message)) {
-        await new Promise((r) => setTimeout(r, 1500))
-        continue
-      }
-      throw error
-    }
+// --- Choosing --------------------------------------------------------------
+
+/** How often each headline and song was given, so each comes round in turn. */
+export type Used = Record<string, number>
+
+/** The one of `items` used least so far - ties to the first, after `skip`
+ *  (the one he just asked another for). */
+export function leastUsed<T>(items: readonly T[], keyOf: (item: T) => string, used: Used, skip?: string): T | null {
+  const pool = items.length > 1 && skip !== undefined ? items.filter((i) => keyOf(i) !== skip) : items
+  let best: T | null = null
+  for (const item of pool) {
+    if (best === null || (used[keyOf(item)] ?? 0) < (used[keyOf(best)] ?? 0)) best = item
+  }
+  return best
+}
+
+const USED_KEY = 'warmups:used'
+
+export async function loadUsed(): Promise<Used> {
+  try {
+    return JSON.parse((await getMeta(USED_KEY)) ?? '{}') as Used
+  } catch {
+    return {}
   }
 }
 
-export async function approveWarmup(id: string, approve: boolean): Promise<void> {
-  await askShared('warmup-approve', { id, approve })
+export async function markUsed(keys: readonly string[]): Promise<void> {
+  const used = await loadUsed()
+  for (const k of keys) used[k] = (used[k] ?? 0) + 1
+  await setMeta(USED_KEY, JSON.stringify(used)).catch(() => {})
 }
 
-export async function removeWarmup(id: string): Promise<void> {
-  await askShared('warmup-remove', { id })
-}
+export const headlineKey = (niche: NicheId, text: string) => `h:${niche}:${text.toLowerCase()}`
+export const songKey = (sha: string) => `s:${sha}`
 
-export async function addCategory(name: string): Promise<WarmupCategory | null> {
-  return (await askShared<{ category: WarmupCategory }>('warmcat-add', { name }))?.category ?? null
-}
+// --- The videos he drops in ------------------------------------------------
 
-export async function approveCategory(id: string, approve: boolean): Promise<void> {
-  await askShared('warmcat-approve', { id, approve })
-}
-
-export const newWarmupId = () => `w-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
-
-// --- Warm-ups filmed on this phone -------------------------------------------
-//
-// Each finished warm-up video waits here until it goes out - once, ever (his
-// rule: "a video that's been posted once does not get posted again"). The
-// video is kept like the batch's clips; the list is one row of meta.
-
-export interface MadeWarmup {
+export interface WarmResult {
   id: string
-  ideaId: string
-  title: string
-  category: string
+  /** What he dropped: kept until he takes the result out, to make it again. */
+  source: { id: string; name: string; type: string; size: number }
+  niche: NicheId | null
+  /** Claude picked the niche (else he did, or it couldn't be told). */
+  guessed?: boolean
   headline: string
-  seconds: number
-  madeAt: number
-  /** The finished video, kept on this phone (store.saveBankFile). */
-  file: { id: string; name: string; type: string; size: number }
-  /** Where it went: the campaign, and the post's key. Never sent twice. */
-  posted?: { campaignId: string; key: string; at: string }
+  song: { sha: string; name: string } | null
+  state: 'reading' | 'making' | 'done' | 'failed' | 'no-niche' | 'empty-niche'
+  /** What went wrong, said plainly. */
+  problem?: string
+  /** The finished video. */
+  file?: { id: string; name: string; type: string; size: number }
+  addedAt: number
+  saved?: boolean
+  /** Sent to Postiz: when, and to which accounts. */
+  posted?: { at: number; accounts: string[] }
 }
 
-const MADE_KEY = 'warmups:made'
-const madeListeners = new Set<(made: MadeWarmup[]) => void>()
+const RESULTS_KEY = 'warmups:results'
+const listeners = new Set<(r: WarmResult[]) => void>()
 
-export async function loadMade(): Promise<MadeWarmup[]> {
+export async function loadResults(): Promise<WarmResult[]> {
   try {
-    const raw = await getMeta(MADE_KEY)
-    return raw ? (JSON.parse(raw) as MadeWarmup[]) : []
+    const raw = await getMeta(RESULTS_KEY)
+    return raw ? (JSON.parse(raw) as WarmResult[]) : []
   } catch {
     return []
   }
 }
 
-export async function saveMade(made: MadeWarmup[]): Promise<void> {
-  await setMeta(MADE_KEY, JSON.stringify(made))
-  for (const listener of madeListeners) listener(made)
+let writing = Promise.resolve()
+
+/** Changes the list, one change at a time, and tells the screen. */
+export function changeResults(change: (all: WarmResult[]) => WarmResult[]): Promise<WarmResult[]> {
+  const done = writing.then(async () => {
+    const next = change(await loadResults())
+    await setMeta(RESULTS_KEY, JSON.stringify(next))
+    for (const l of listeners) l(next)
+    return next
+  })
+  writing = done.then(
+    () => undefined,
+    () => undefined,
+  )
+  return done
 }
 
-/** A finished warm-up, kept until it goes out. */
-export async function keepMade(blob: Blob, idea: Pick<WarmupIdea, 'id' | 'title' | 'category' | 'seconds'>, headline: string): Promise<MadeWarmup> {
-  const id = newWarmupId()
-  const fileId = `warmmade-${id}`
-  const name = `Warm-up ${idea.title}.mp4`.replace(/[\\/:*?"<>|]/g, '')
-  await saveBankFile(fileId, blob)
-  const made: MadeWarmup = {
-    id,
-    ideaId: idea.id,
-    title: idea.title,
-    category: idea.category,
-    headline,
-    seconds: idea.seconds,
-    madeAt: Date.now(),
-    file: { id: fileId, name, type: 'video/mp4', size: blob.size },
-  }
-  await saveMade([...(await loadMade()), made])
-  return made
-}
-
-export async function madeFile(made: MadeWarmup): Promise<File | null> {
-  return loadBankFile(made.file).catch(() => null)
-}
-
-/** One he doesn't want: gone, its video with it. */
-export async function dropMade(id: string): Promise<void> {
-  const all = await loadMade()
-  const gone = all.find((m) => m.id === id)
-  await saveMade(all.filter((m) => m.id !== id))
-  if (gone) await deleteBankFile(gone.file.id).catch(() => {})
-}
-
-/** Called whenever the filmed warm-ups change. */
-export function watchMade(listener: (made: MadeWarmup[]) => void): () => void {
-  madeListeners.add(listener)
-  return () => madeListeners.delete(listener)
-}
-
-export function useMade(): MadeWarmup[] {
-  const [made, setMade] = useState<MadeWarmup[]>([])
+export function useResults(): WarmResult[] {
+  const [results, setResults] = useState<WarmResult[]>([])
   useEffect(() => {
     let alive = true
-    void loadMade().then((m) => alive && setMade(m))
-    madeListeners.add(setMade)
+    void loadResults().then((r) => alive && setResults(r))
+    listeners.add(setResults)
     return () => {
       alive = false
-      madeListeners.delete(setMade)
+      listeners.delete(setResults)
     }
   }, [])
-  return made
+  return results
 }
+
+export const newWarmId = () => `wr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
+
+/** A dropped video, kept on this phone. */
+export async function keepSource(id: string, file: File): Promise<WarmResult['source']> {
+  const fileId = `warmsrc-${id}`
+  await saveBankFile(fileId, file)
+  return { id: fileId, name: file.name, type: file.type || 'video/mp4', size: file.size }
+}
+
+export async function keepResultVideo(id: string, blob: Blob, headline: string): Promise<NonNullable<WarmResult['file']>> {
+  const fileId = `warmout-${id}`
+  await saveBankFile(fileId, blob)
+  const name = `Warm-up ${headline}`.replace(/[\\/:*?"<>|]/g, '').slice(0, 60).trim() + '.mp4'
+  return { id: fileId, name, type: 'video/mp4', size: blob.size }
+}
+
+export async function fileOf(file: { id: string; name: string; type: string; size: number }): Promise<File | null> {
+  return loadBankFile(file).catch(() => null)
+}
+
+/** One he is done with: gone, with its videos. */
+export async function dropResult(id: string): Promise<void> {
+  let gone: WarmResult | undefined
+  await changeResults((all) => {
+    gone = all.find((r) => r.id === id)
+    return all.filter((r) => r.id !== id)
+  })
+  if (gone) {
+    await deleteBankFile(gone.source.id).catch(() => {})
+    if (gone.file) await deleteBankFile(gone.file.id).catch(() => {})
+  }
+}
+
+export class WarmupProblem extends CloudError {}

@@ -797,6 +797,20 @@ export async function readNote(note: string, count: number): Promise<ReadNote> {
   return call<ReadNote>('read-note', { profile: profileId(), note, count })
 }
 
+/** A warm-up video's niche, from one frame of it (postiz warmupNiche.ts).
+ *  Null when it can't be told - no posting here, no key, no answer in 30 s:
+ *  he picks it with a tap. */
+export async function warmupNiche(still: string): Promise<string | null> {
+  try {
+    const asked = call<{ niche?: string | null }>('warmup-niche', { profile: profileId(), still })
+    const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 30_000))
+    const answer = await Promise.race([asked, timeout])
+    return answer?.niche ?? null
+  } catch {
+    return null
+  }
+}
+
 /** A talking video's headline, written by Claude from all he says in it in
  *  the style of his past headlines (postiz/videoHeadline.ts). "" when it
  *  can't be had - no posting here, no signal, no answer within 30 s - and
