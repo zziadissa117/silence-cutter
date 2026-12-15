@@ -146,18 +146,16 @@ describe('finding the moment something happens in a step clip', () => {
 
 describe('a step with a single clip', () => {
   it('plays whole - the products shown in full - while a step with several clips plays a moment of each', () => {
-    expect(playsWhole({ files: [{ id: 'products-16s' }] })).toBe(true)
-    expect(playsWhole({ files: [{ id: 'draw-1' }, { id: 'draw-2' }] })).toBe(false)
+    expect(playsWhole({ name: 'The products', files: [{ id: 'products-16s' }] })).toBe(true)
+    expect(playsWhole({ name: 'DRAW SOMETHING', files: [{ id: 'draw-1' }, { id: 'draw-2' }] })).toBe(false)
     // A step no longer in the campaign: a moment, as before.
     expect(playsWhole(undefined)).toBe(false)
   })
-})
 
-describe('a reaction format plays its clips whole (his ask, 2026-12-14)', () => {
-  it('never picks a moment in a reaction format, as before in the others', async () => {
-    const { playsMoments } = await import('./stepPiece')
-    expect(playsMoments('reaction')).toBe(false)
-    expect(playsMoments('greenscreen')).toBe(true)
-    expect(playsMoments(undefined)).toBe(true)
+  it('a step with no name - no words over it - plays its clips whole (his ask, 2026-12-15)', () => {
+    const two = [{ id: 'a' }, { id: 'b' }]
+    expect(playsWhole({ name: 'Step 9', files: two })).toBe(true)
+    expect(playsWhole({ name: '', files: two })).toBe(true)
+    expect(playsWhole({ name: 'Step 9', texts: [{ text: 'Watch this' }], files: two } as never)).toBe(false)
   })
 })

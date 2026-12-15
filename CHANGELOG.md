@@ -54,18 +54,15 @@ underneath. Kept up to date with each commit.
   can sign in to his Grok).
 - Needs deploying: run ./deploy-server.sh (it now ships the new `bot` function too).
 
-## Reaction formats: every product clip plays whole, however long
-- His report (2026-12-14): "When I put in a long clip, like a 9-second clip or whatever, it cuts it to 1 second
-  ... whatever the length of that clip is, I want the cutter to keep it in the batch section. This is for
-  reaction formats only."
-- Why: a product step's clip longer than 4 s played only its "moment" (2-5 s, found from what moves in it),
-  and all the steps together were then squeezed under 12 s, each down to a second at the least
-  (`stepPiece.pickPiece`, `fitShowcase`).
-- Now, in a reaction format, every step's clip plays whole, as long as he made it, and nothing squeezes them
-  (`stepPiece.playsMoments`, in `CampaignApp`'s montage `windows`). The card says so ("whole, however long you
-  made it"). Talking heads already played their clips whole; green screen, split screen and 3-2-1 are unchanged.
-  Batch videos already made keep their length; the ones made from now on - on the phone or the Cutter
-  server - follow this.
+## Batch steps with no name play their clips whole; everything else back as it was
+- His ask (2026-12-15): "Make it so it's the full clip, but apart from that, reverse to how it used to be ...
+  just make it so the steps with no names are the full seconds." A step with no name (left as "Step 9", or
+  empty) has no words over it - those are the clips he wants whole.
+- Yesterday's change (every clip of a reaction format played whole) is undone: back exactly as before - a
+  step's clip plays the moment something happens in it, the steps together kept under 12 s.
+- Now a step with no words over it - no name, no words of its own - plays each of its clips whole, however
+  long, and is never squeezed with the others (`stepPiece.playsWhole`, which a step with one clip already
+  was). Every format that picks moments (reaction, green screen); talking heads played whole already.
 
 ## New batch format: 3-2-1 (square)
 - His ask (2026-12-13), from two reels he showed ("Using Roblox to pay my rent in under 35 seconds", "Using AI
