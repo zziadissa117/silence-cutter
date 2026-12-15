@@ -3,6 +3,74 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Edit screen: a video you put on plays the moment it comes up
+- His report (2026-12-15): "Overlay video sometimes doesn't play when I press Play."
+- What happened (a video from the phone put on a talking video, in demo mode, Chrome at iPhone size):
+  - The video you put on was only made when its moment came: it had to load then (and its loading was started
+    twice), so it stood still 0.3 to 1.2 s after its moment and moved only half the time it was up.
+  - Play pressed with the playhead inside it started it at the tap, half a second before your video moved; it
+    was then pulled back by jumps.
+  - A 4K video put on, with Play started before it, never played in half the tries: it was sent back to your
+    video's time again and again, each jump undoing the one before.
+  - On an iPhone that only lets a video play after a tap (Low Power Mode is reported to do this; tried here by
+    pretending), it never played - and nothing said so: each refusal was swallowed and tried again on every
+    frame.
+  - When your video's own Play waited for a clip at a cut, the video put on played on and got ahead of it.
+- Now:
+  - Every video you put on is on the page from the moment the edit screen opens - hidden, on its first frame -
+    so it starts the moment it comes up.
+  - It starts when your video starts moving, not at the tap, and waits whenever your video waits.
+  - It keeps with your video by playing a touch faster or slower; only when it is half a second off is it
+    moved, once, and not again for a second and a half.
+  - Once it has ended it is never started again (no more end played twice).
+  - The tap on Play also lets every video you put on play later: an iPhone lets a video play without a tap only
+    once a tap has played it.
+  - If the phone still refuses to play it, or can't play the file, the Cutter says so (a report), once - not 60
+    times a second in silence.
+  - The sounds you put on (Sound) do the same: they start with your video, keep with it and wait when it waits.
+- Measured, before -> after (a 6 s phone video put on, demo video, Chrome at iPhone size; 4 runs before, 2
+  after, each case; "moving" = its picture moving, counted on the screen's own refreshes):
+  - Put on in the middle of a clip, Play from 1.5 s before it: moving 1.0 to 1.2 s after its moment -> within
+    the same screen refresh (21 ms at most); off from your video by up to 186 ms -> 16 ms.
+  - Put on right at a cut: 0.33 to 0.46 s late -> on time; off up to 233 ms -> 27 ms.
+  - Play pressed inside it: started 0.17 to 0.52 s before your video moved, then 1-2 jumps, off up to 0.59 s ->
+    on time, no jump, off up to 24 ms.
+  - Play after scrubbing back and forth: 1.0 to 1.1 s late -> on time.
+  - A 4K video put on, Play inside it: up to 5 jumps, off up to 1.9 s -> no jump, off up to 37 ms.
+  - A 4K video put on, Play before it: never played in 2 runs of 4, 1.2 s late in the other 2 -> on time.
+  - A phone that refuses a play without a tap (pretended): never played in 4 runs of 4 -> on time in both, the
+    tap on Play having let it.
+  - Its loading started twice on every Play -> once, when the edit screen opens.
+- What you put on, where and for how long, and the finished video: unchanged.
+- His phone now reports, once a visit, how the videos and sounds put on went in Play: how long after its moment
+  each one moved, how far off it got, the jumps, the refusals. Numbers only.
+- **Not tried on an iPhone.** One test: put a video from your phone on a talking video in the middle of a clip,
+  and another one right at a cut; press Play a second before the first one, Pause inside the second, Play
+  again. Then once more with Low Power Mode on. Each should move the moment it comes up and stay with you.
+- Underneath:
+  - New `overlayPlay.ts`: `followOverlay` (one overlay at one frame of Play: still until `clockOn`, started at
+    its moment from the clock's time, ±6% `playbackRate` within half a second, a seek only beyond it - at most
+    every 1.5 s, never over a seek going, 3 a Play, landing as far ahead as the last one took - never while it
+    is still starting, never in its last moments; `ended` -> never again; `NotAllowedError` -> `onRefused`
+    once, a video with its sound first tried again muted; `AbortError` -> again next frame), `unlock` (`play()`
+    + `pause()` muted inside the tap, once per element), `rest`, `overlayLine` (the report).
+  - `CutsEditor.followOverlays` runs it for every video and sound put on, on each frame of Play
+    (`followTime`) and at `PlayHandlers.onHold` (new: `previewPlayer` says when its clock waits and goes on);
+    `clockOn` once the clock has moved on from where it stood at `onStarted` or after a wait (`clockFrom`: the
+    Cutter's sound starts a few hundredths after its first frame), or when the phone's player starts (the
+    fallback Play, a Check's `listenTo`); `stop()` rests them and sends the report; `play()` unlocks them. The overlay `useEffect`s
+    keep only the still positioning (no `play()` any more); `load()` is asked only when the video isn't
+    loading already (it threw the load away).
+  - Every video put on is rendered all along in `overlays` order (a playing `<video>` is never moved), hidden
+    (`visibility: hidden; pointer-events: none`) while it isn't up or picked; `onError` reports once a page.
+  - Not here: a tap on a video put on still picks it (playing from it was not wanted); the panel's ▶ goes with
+    the change to what a tap opens.
+- Tested: `overlayPlay.test.ts` (waiting for the first frame, the start, nudges, one seek and no loop, the
+  three-seek cap, left alone while starting, never restarted once ended, stopped by the phone, waits with the
+  clock, refusals of a video and of a sound, a start broken off, unlock), `overlayPlayback.test.tsx` (on the
+  page all along and hidden, unlocked in the tap once, a file it can't play said once). In demo mode at
+  iPhone size (Chrome): the seven cases above, base and after in turn.
+
 ## Edit screen: what broke when we tried hard to break the one-screen editor, fixed
 - One panel at a time, the captions too: Extra edits hides the captions' arrow like every other panel, so the
   captions never open over it. (The tester also found a dragged bar's panel covering the bar, and a second panel

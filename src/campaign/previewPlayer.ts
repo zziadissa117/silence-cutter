@@ -223,6 +223,9 @@ export interface PlayHandlers {
   onEnd: () => void
   /** Something this phone couldn't do: back to its own player. */
   onFail: (why: string) => void
+  /** The clock waits for a clip not decoded yet (true), or goes on again
+   *  (false): what plays along with it - the videos he put on - waits too. */
+  onHold?: (held: boolean) => void
 }
 
 /** One clip's frames, decoded a few ahead. */
@@ -425,10 +428,12 @@ class Run {
       this.holdSince = performance.now()
       this.numbers.holds++
       void ctx.suspend().catch(() => {})
+      this.on.onHold?.(true)
     } else if (!on && this.holdSince !== null) {
       this.numbers.heldMs += performance.now() - this.holdSince
       this.holdSince = null
       void ctx.resume().catch(() => {})
+      this.on.onHold?.(false)
     }
   }
 

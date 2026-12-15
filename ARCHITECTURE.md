@@ -619,6 +619,16 @@ put on coming up or going, the headline going; the clip; the timeline's half scr
 second - every frame while a bar or a picker is open. While playing the timeline is slid by a
 transform on `.cuts-track` (`scrollTo`), its scroll set once at Stop (`ownScroll` keeps that scroll
 from being taken for his finger). The filmstrip waits while Play runs (`useFilmstrip` `paused`).
+The videos and sounds he put on are `<video>`/`<audio>` elements over the canvas, every video kept
+on the page while the editor is open (hidden, on its first frame, until its moment) and moved on
+each frame of Play by `CutsEditor.followOverlays` through `overlayPlay.followOverlay`: still on
+their frame until the clock moves on from the first frame (`onStarted`, `clockFrom`) and while it
+waits for a clip (`PlayHandlers.onHold`), started at their moment, kept with the clock by playing 6% faster or
+slower, sent to it only when half a second off (at most every 1.5 s, never over a seek still
+going, 3 a Play), never started again once ended. The tap on Play plays and pauses each of them
+once, muted (`overlayPlay.unlock`), so the iPhone lets them play later without a tap. A refused
+`play()` and a video the phone can't play are reported once a page (`fallback`/`overlay play`), and
+how they went in a Play once a page (`check`/`overlay play`, `overlayPlay.overlayLine`).
 The clock is held (`ctx.suspend`) while the next clip's first frame or sound isn't ready. Stop
 seeks the `<video>` to the frame stopped on and hides the canvas once it is there. A clip whose
 decoder gives up is decoded again once (`Run.retryFailed`); a Play that fails still opens the

@@ -91,6 +91,7 @@ import {
   type ManualPicture,
 } from './manualPictures'
 import { drawHeadline, layoutHeadline, type HeadlineLayout } from './overlay'
+import { followOverlay, newRun, overlayLine, rest, unlock, type OverlayRun } from './overlayPlay'
 import { effectFile, SoundPicker, type PickedSound } from './SoundPicker'
 import { useKeyboard } from './CaptionSheet'
 import type { MotionSound } from './motion/sfx'
@@ -156,6 +157,11 @@ const PLAY_FAILS = 2
 /** While playing, React draws the screen again at least this often (ms); in
  *  between, only when something it draws comes up or goes. */
 const PLAY_REDRAW_MS = 1000
+/** The videos and sounds put on in Play (overlayPlay.ts): how they went, a
+ *  refusal by the phone, a video it can't play - each said once a page. */
+let overlaysReported = false
+let overlayRefusedReported = false
+let overlayFailedReported = false
 
 export function edgeScroll(strip: HTMLElement | null, onScrolled: () => void) {
   const scroll0 = strip?.scrollLeft ?? 0
@@ -1204,6 +1210,52 @@ export function CutsEditor({
    *  thing he tapped or a picker open (they show the playhead's time, "Start
    *  here" takes it), every frame, as before. */
   const playFollow = useRef<{ moments: number[]; chunk: number; everyFrame: boolean }>({ moments: [], chunk: 1, everyFrame: false })
+  /** Play's clock is moving - its first frame up, or the phone's player
+   *  started: the videos and sounds put on start only then (overlayPlay.ts;
+   *  started at the tap, they ran ahead of a clock that hadn't moved). */
+  const clockOn = useRef(false)
+  /** Where Play's clock stands still - its first frame up, or after it
+   *  waited for a clip: they start once it has moved on from here (the
+   *  Cutter's sound, and so its clock, starts a few hundredths after its
+   *  first frame - started with that frame, they were that much ahead). */
+  const clockFrom = useRef<number | null>(null)
+  /** Each of them through this Play. */
+  const overlayRuns = useRef(new Map<string, OverlayRun>())
+  /** Those a tap on Play has let play later (overlayPlay.unlock). */
+  const unlocked = useRef(new WeakSet<object>())
+  /** The videos and sounds he put on, at raw moment `to` of Play's clock -
+   *  on each of its frames, not on React's redraws (his report, 2026-12-15:
+   *  "Overlay video sometimes doesn't play when I press Play"). */
+  const followOverlays = useCallback((to: number) => {
+    if (!clockOn.current && clockFrom.current !== null && to > clockFrom.current + 1e-4) {
+      clockOn.current = true
+      clockFrom.current = null
+    }
+    const k = keepRef.current
+    const out = outputTime(k, to)
+    const now = performance.now()
+    for (const o of overlaysRef.current) {
+      const picture = isVideo(o)
+      if (!picture && !isSound(o)) continue
+      const el = picture ? videoEls.current.get(o.id) : soundEls.current.get(o.id)
+      if (!el) continue
+      let run = overlayRuns.current.get(o.id)
+      if (!run) overlayRuns.current.set(o.id, (run = newRun()))
+      followOverlay(el, run, {
+        local: out - outputTime(k, o.at),
+        seconds: o.seconds,
+        clockOn: clockOn.current,
+        now,
+        sound: picture ? Boolean(o.withSound) : true,
+        picture,
+        onRefused: (why) => {
+          if (overlayRefusedReported) return
+          overlayRefusedReported = true
+          report({ kind: 'fallback', phase: 'overlay play', message: `the phone refused to play ${picture ? `a video put on${o.withSound ? ' with its sound' : ''}` : 'a sound put on'}: ${why}` })
+        },
+      })
+    }
+  }, [])
   const followTime = useCallback((to: number) => {
     tRef.current = to
     if (playingRef.current) {
@@ -1219,6 +1271,7 @@ export function CutsEditor({
       if (timer.current) timer.current.textContent = `${formatPrecise(out)} / ${formatPrecise(keptLength(k))}`
       repaintRef.current()
       for (const listener of listeners.current) listener(to, true)
+      followOverlays(to)
       const { moments, chunk, everyFrame } = playFollow.current
       const last = lastRedraw.current
       const now = performance.now()
@@ -1245,7 +1298,7 @@ export function CutsEditor({
       window.clearTimeout(idleTime.current)
       idleTime.current = window.setTimeout(() => setT(tRef.current), 120)
     })
-  }, [])
+  }, [followOverlays])
   useEffect(
     () => () => {
       cancelAnimationFrame(showTime.current)
@@ -1379,6 +1432,17 @@ export function CutsEditor({
         report({ kind: 'check', phase: 'play', message: playLine(numbers, drawnReports) })
       }
     } else hideDrawn()
+    // The videos and sounds put on stop with it; how they went, once a page.
+    clockOn.current = false
+    clockFrom.current = null
+    for (const el of videoEls.current.values()) rest(el)
+    for (const el of soundEls.current.values()) rest(el)
+    const went = overlayLine(overlayRuns.current.values(), performance.now())
+    overlayRuns.current = new Map()
+    if (went && !overlaysReported) {
+      overlaysReported = true
+      report({ kind: 'check', phase: 'overlay play', message: went })
+    }
     playingRef.current = false
     // The timeline back from its slide, scrolled to where it stopped.
     if (slid.current) scrollTo(tRef.current)
@@ -1721,8 +1785,9 @@ export function CutsEditor({
       ].map(({ id, layout }) => ({ id, box: fingerSized(boxOfText(layout, frameSize.width, frameSize.height), frameSize.width, frameSize.height) }))
     : []
 
-  // The videos he put on play along with the video, on its clock, and sit
-  // on their frame while he scrolls.
+  // The videos he put on sit on their frame while he scrolls - one not up
+  // on its first, ready for its moment. Playing, Play's clock moves them
+  // frame by frame (followOverlays, overlayPlay.ts).
   useEffect(() => {
     for (const o of overlays) {
       if (!isVideo(o)) continue
@@ -1730,56 +1795,37 @@ export function CutsEditor({
       if (!el) continue
       if (el.readyState < 1) {
         // The iPhone may not load a video nobody has played yet: asked to,
-        // once, so it shows on the preview where its bar is.
-        if (!el.dataset.asked) {
+        // once, so it shows on the preview where its bar is - never while it
+        // is loading already (that threw the load away and began it again).
+        if (!el.dataset.asked && el.networkState !== HTMLMediaElement.NETWORK_LOADING) {
           el.dataset.asked = '1'
           el.load()
         }
         continue
       }
+      if (playing) continue
+      if (!el.paused) el.pause()
       const local = outT - outputTime(keep, o.at)
       if (local < 0 || local >= o.seconds) {
-        if (!el.paused) el.pause()
-        if (o.id === selectedPic && Math.abs(el.currentTime - Math.max(0, local < 0 ? 0 : o.seconds - 0.05)) > 0.05) el.currentTime = local < 0 ? 0 : Math.max(0, o.seconds - 0.05)
+        const at = o.id === selectedPic ? (local < 0 ? 0 : Math.max(0, o.seconds - 0.05)) : local < 0 ? 0 : null
+        if (at !== null && !el.seeking && Math.abs(el.currentTime - at) > 0.05) el.currentTime = at
         continue
       }
-      if (playing) {
-        if (el.paused) {
-          el.currentTime = local
-          void el.play().catch(() => {
-            // With its sound the phone may refuse it: it plays muted here
-            // (the finished video still has its sound).
-            if (el.muted) return
-            el.muted = true
-            void el.play().catch(() => {})
-          })
-        } else if (Math.abs(el.currentTime - local) > 0.3) el.currentTime = local
-      } else {
-        if (!el.paused) el.pause()
-        if (Math.abs(el.currentTime - local) > 0.04) el.currentTime = local
-      }
+      if (Math.abs(el.currentTime - local) > 0.04) el.currentTime = local
     }
   }, [outT, playing, overlays, keep, selectedPic])
 
-  // His sounds play along while the video plays, each from its moment, at
-  // its volume; still, they are quiet.
+  // His sounds at their volume; still, they are quiet. Playing, Play's clock
+  // starts them, each from its moment (followOverlays).
   useEffect(() => {
     for (const o of overlays) {
       if (!isSound(o)) continue
       const el = soundEls.current.get(o.id)
       if (!el) continue
       el.volume = Math.min(1, 10 ** (o.source.volumeDb / 20))
-      const local = outT - outputTime(keep, o.at)
-      if (!playing || local < 0 || local >= o.seconds) {
-        if (!el.paused) el.pause()
-        continue
-      }
-      if (el.paused) {
-        el.currentTime = local
-        void el.play().catch(() => {})
-      } else if (Math.abs(el.currentTime - local) > 0.3) el.currentTime = local
+      if (!playing && !el.paused) el.pause()
     }
-  }, [outT, playing, overlays, keep])
+  }, [overlays, playing])
 
   /** Two fingers' middle and spread, in the frame's pixels. */
   const fingers = (points: Map<number, { x: number; y: number }>) => {
@@ -2017,7 +2063,15 @@ export function CutsEditor({
     v.playbackRate = 1
     playingRef.current = true
     setPlaying(true)
-    void v.play().catch(() => stop())
+    const run = playRun.current
+    void v.play().then(
+      () => {
+        // The phone's player has started: so do the videos and sounds put
+        // on - unless another Play has begun since.
+        if (playingRef.current && playRun.current === run) clockOn.current = true
+      },
+      () => stop(),
+    )
     const tick = () => {
       const now = v.currentTime
       scrollTo(now)
@@ -2123,6 +2177,10 @@ export function CutsEditor({
     setPlaying(true)
     const run = ++playRun.current
     const mine = () => playingRef.current && playRun.current === run
+    // The videos and sounds put on wait on their frame for the first one.
+    clockOn.current = false
+    clockFrom.current = null
+    overlayRuns.current = new Map()
     scrollTo(from)
     followTime(from)
     p.play(segmentsFrom(keepRef.current, from), canvas, !muteOwn, {
@@ -2130,6 +2188,7 @@ export function CutsEditor({
         if (!mine()) return
         drawnUp.current = true
         canvas.classList.add('on')
+        clockFrom.current = tRef.current
       },
       onTime: (raw) => {
         if (!mine()) return
@@ -2138,6 +2197,14 @@ export function CutsEditor({
       },
       onEnd: () => {
         if (mine()) stop()
+      },
+      onHold: (held) => {
+        // Play's clock waits for a clip: the videos he put on wait with it,
+        // on their frame - played on, they ran ahead of his video.
+        if (!mine()) return
+        clockOn.current = false
+        clockFrom.current = held ? null : tRef.current
+        followOverlays(tRef.current)
       },
       onFail: (why) => {
         const fails = ++drawnFails.current
@@ -2172,6 +2239,10 @@ export function CutsEditor({
       stop()
       return
     }
+    // Each video and sound put on played and paused within this tap: the
+    // iPhone then lets it play when its moment comes (overlayPlay.unlock).
+    for (const el of videoEls.current.values()) unlock(el, unlocked.current)
+    for (const el of soundEls.current.values()) unlock(el, unlocked.current)
     if (preview.current && !ownOff && playCanvas.current) {
       playDrawn(preview.current, playCanvas.current)
       return
@@ -2193,7 +2264,18 @@ export function CutsEditor({
     setPlaying(true)
     const run = ++playRun.current
     const mine = () => playingRef.current && playRun.current === run
-    void v.play().catch(() => mine() && stop())
+    clockOn.current = false
+    clockFrom.current = null
+    overlayRuns.current = new Map()
+    void v.play().then(
+      () => {
+        // The phone's player has started: so do the videos and sounds put on.
+        if (!mine()) return
+        clockOn.current = true
+        followOverlays(tRef.current)
+      },
+      () => mine() && stop(),
+    )
     // Where the player last said it was, and when (editPlay.playingAt).
     let said = from
     let saidAt = performance.now()
@@ -3068,10 +3150,17 @@ export function CutsEditor({
             </div>
           )}
           <canvas ref={playCanvas} className="play-canvas" aria-hidden />
-          {shown.map((o) => {
-            const box = boxes[o.id]
+          {/* What is up (or picked), and every video he put on all along -
+              hidden until its moment, its first frame ready, so it starts at
+              once (overlayPlay.ts): made only at its moment, it stood still
+              up to a second while it loaded. Always in the same order, so a
+              playing video is never moved (moving it stops it). */}
+          {overlays.filter((o) => !isText(o) && !isSound(o) && (isVideo(o) || shown.includes(o))).map((o) => {
+            const up = shown.includes(o)
+            const box = boxes[o.id] ?? previewBoxes([{ ...o, aspect: picAspect[o.id] ?? 16 / 9 }], aspect)[o.id]
             if (!urls[o.id] || !box) return null
-            const style = { left: `${box.left * 100}%`, top: `${box.top * 100}%`, width: `${box.width * 100}%`, height: `${box.height * 100}%` }
+            const place = { left: `${box.left * 100}%`, top: `${box.top * 100}%`, width: `${box.width * 100}%`, height: `${box.height * 100}%` }
+            const style: CSSProperties = up ? place : { ...place, visibility: 'hidden', pointerEvents: 'none' }
             const className = `cuts-pic-preview${o.id === selectedPic ? ' editing' : ''}`
             const hold = {
               onClick: (e: { stopPropagation: () => void }) => e.stopPropagation(),
@@ -3103,6 +3192,13 @@ export function CutsEditor({
                   // shows nothing on a video it hasn't moved to yet).
                   const local = outT - outputTime(keep, o.at)
                   v.currentTime = Math.max(0, Math.min(local, o.seconds - 0.05, (v.duration || o.seconds) - 0.05))
+                }}
+                onError={(e) => {
+                  // A video put on that this phone can't play: said once a page.
+                  if (overlayFailedReported) return
+                  overlayFailedReported = true
+                  const error = e.currentTarget.error
+                  report({ kind: 'fallback', phase: 'overlay play', message: `a video put on can't be played on this phone: ${error ? `error ${error.code}${error.message ? ` ${error.message}` : ''}` : 'no reason given'}` })
                 }}
                 {...hold}
               />
