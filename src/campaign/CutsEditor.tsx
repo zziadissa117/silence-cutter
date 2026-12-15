@@ -11,16 +11,17 @@
 // clip's footage); the clip tools come up along the bottom (Split at the
 // playhead, Delete). Tap a bar: its middle moves it along the video, its
 // ends change when it comes up and how long it stays. Nothing tapped, the
-// toolbar puts things on: Text, Overlay, and the captions and checks below.
+// toolbar puts things on: Overlay, Sound, Extra edits (Pop-in and Zooms) and
+// the checks below - one panel open at a time (his ask, 2026-12-15).
 // Edges snap to the gaps between words only within a few pixels. Play runs
 // only the kept parts, exactly as the video will be. Nothing is made until he
 // is done, and the recording itself is never changed - see cuts.ts.
 //
 // Over the video, as in TikTok's editor: the headline is where it will be -
-// drag it to move it, pinch it to size it - and Text and Overlay put his own
-// words, a picture or a video (from his phone or the banks) on at the
-// playhead, each dragged and pinched the same way. Words and the headline
-// are drawn by the render's own code (overlay.ts).
+// drag it to move it, pinch it to size it - and Overlay puts his own words,
+// a picture or a video (from his phone or the banks) on at the playhead,
+// each dragged and pinched the same way. Words and the headline are drawn
+// by the render's own code (overlay.ts).
 //
 // Smooth on a phone because little moves while he scrolls: the timeline is
 // laid out only around what is on screen and only again when the cuts, the
@@ -193,6 +194,12 @@ const NO_VIDEOS: { id: string; name: string; seconds: number; loadStill: () => P
 
 /** The headline's id among the things on the video he can move. */
 const HEADLINE = 'headline'
+/** What can be open under the video, one at a time (his ask, 2026-12-15:
+ *  "Only one panel open at a time: opening Sound closes Overlay, and the
+ *  other way round"): the Overlay picker (his words, a picture or a video),
+ *  the Sound picker, a tapped clip's speeds, and Extra edits - Pop-in and
+ *  Zooms in the toolbar's row, behind a Back. */
+type Panel = 'overlay' | 'sound' | 'speed' | 'extra' | null
 /** How small and big words can be pinched: a headline's range. */
 const TEXT_WIDTH = { min: TEXT_BASE_PCT * HEADLINE_SCALE.min, max: TEXT_BASE_PCT * HEADLINE_SCALE.max } as const
 
@@ -638,7 +645,6 @@ export function CutsEditor({
   paintOver,
   captionGrip,
   below,
-  onCaptionsTool,
   zooms,
   pops,
   onState,
@@ -713,16 +719,16 @@ export function CutsEditor({
    *  caption's centre as a share of the height; `onMove` while dragging,
    *  `onDone` when let go. */
   captionGrip?: { y: number; onMove: (y: number) => void; onDone: (y: number) => void }
-  /** Shown under the cuts' buttons: the captions, on the same page. */
+  /** Shown under the cuts' buttons: the captions, on the same page (their
+   *  sheet opens from its own up arrow over the toolbar). */
   below?: ReactNode
-  /** The toolbar's Captions: opens the captions' sheet (CaptionSheet.tsx).
-   *  Absent: it scrolls down to what is below. */
-  onCaptionsTool?: () => void
   /** The video's zooms on or off (his ask, 2026-12-04: "sometimes we don't
-   *  want any zooms"); absent where it has none to switch. */
+   *  want any zooms"); absent where it has none to switch. Under the
+   *  toolbar's Extra edits, with Pop-in. */
   zooms?: { on: boolean; onChange: (on: boolean) => void }
   /** Its pictures popping in or shown as they are (his ask, 2026-12-04:
-   *  "i dont want them to pop up like that at all times"). */
+   *  "i dont want them to pop up like that at all times"). Under Extra
+   *  edits. */
   pops?: { on: boolean; onChange: (on: boolean) => void }
   /** Every change to the cuts and pictures, as it happens. */
   onState?: (keep: Range[], overlays: ManualPicture[], newFiles: Map<string, Blob>) => void
@@ -734,7 +740,7 @@ export function CutsEditor({
   /** The quick check (EditScreen): only the video, big - the timeline and
    *  its tools stay hidden until he asks for the timeline editor. */
   quick?: boolean
-  /** Only the cuts: no Text, Overlay or Sound to put on - a batch clip's
+  /** Only the cuts: no Overlay or Sound to put on - a batch clip's
    *  timeline on its check (DropCheck.tsx), where the batch video draws
    *  everything over it. */
   cutsOnly?: boolean
@@ -755,13 +761,6 @@ export function CutsEditor({
   const [t, setT] = useState(initial[0]?.start ?? 0)
   const [px, setPx] = useState(START_PX)
   const [selected, setSelected] = useState<number | null>(null)
-  /** The tapped clip's speeds are showing (its Speed tool). */
-  const [speedOpen, setSpeedOpen] = useState(false)
-  const [speedFor, setSpeedFor] = useState<number | null>(null)
-  if (speedFor !== selected) {
-    setSpeedFor(selected)
-    if (speedOpen) setSpeedOpen(false)
-  }
   const [shift, setShift] = useState<ClipShift | null>(null)
   const [playing, setPlaying] = useState(false)
   const [aspect, setAspect] = useState(9 / 16)
@@ -769,13 +768,24 @@ export function CutsEditor({
   const [viewWidth, setViewWidth] = useState(400)
   const [focus, setFocus] = useState<number | null>(null)
   const [overlays, setOverlays] = useState<ManualPicture[]>(initialOverlays)
-  const [picking, setPicking] = useState(false)
   /** A phone picture just kept in the campaign's bank, waiting for a name. */
   const [naming, setNaming] = useState<{ id: string; text: string; video?: boolean } | null>(null)
-  /** Add sound's picker open. */
-  const [soundPicking, setSoundPicking] = useState(false)
   const soundEls = useRef(new Map<string, HTMLAudioElement>())
   const [selectedPic, setSelectedPic] = useState<string | null>(null)
+  /** The one panel open - opening one closes the one before (Panel). */
+  const [panel, setPanel] = useState<Panel>(null)
+  /** Opens a panel, or closes it when it is the one open. */
+  const togglePanel = (which: Exclude<Panel, null>) => setPanel((open) => (open === which ? null : which))
+  const picking = panel === 'overlay'
+  // A clip or a thing on the video tapped brings up its own tools, and the
+  // panel open closes - as in TikTok's editor: no picker is left open under
+  // tools that aren't its own. A clip's speeds go with the clip.
+  const tapped = selected !== null ? `clip:${selected}` : selectedPic !== null ? `pic:${selectedPic}` : null
+  const [panelFor, setPanelFor] = useState(tapped)
+  if (panelFor !== tapped) {
+    setPanelFor(tapped)
+    if (panel !== null && (tapped !== null || panel === 'speed')) setPanel(null)
+  }
   /** How long the headline stays up here, as its bar's end is dragged. */
   const [headlineSecs, setHeadlineSecs] = useState<number>(headline?.seconds ?? 0)
   const [picNote, setPicNote] = useState<string | null>(null)
@@ -1210,19 +1220,21 @@ export function CutsEditor({
   const onCutPart = 'Move the playhead onto a part of the video that is kept - what you put on comes up there.'
 
   /** Opens the overlay picker - or, with the playhead on a part that is cut
-   *  out, says so at once, not after something has been chosen. */
+   *  out, says so at once, not after something has been chosen. Either way
+   *  the Sound picker closes. */
   const togglePicker = () => {
     if (picking) {
-      setPicking(false)
+      setPanel(null)
       return
     }
     if (partAt(keepRef.current, tRef.current) < 0) {
+      setPanel(null)
       setPicNote(onCutPart)
       return
     }
     setPicNote(null)
     setSelectedPic(null)
-    setPicking(true)
+    setPanel('overlay')
   }
 
   // The picker (or the note) opens under the buttons, which on a phone is
@@ -1263,13 +1275,14 @@ export function CutsEditor({
     record(now())
     setOverlays((list) => [...list, placed].sort((a, b) => a.at - b.at))
     setSelectedPic(id)
-    setPicking(false)
+    setPanel(null)
     setPicNote(null)
     return id
   }
 
   /** Words at the playhead, in the middle, in the headline's look: their box
-   *  opens to type in. */
+   *  opens to type in. Overlay's first choice, Words (his ask, 2026-12-15:
+   *  "Overlay offers Words next to pictures and videos"). */
   const addText = () => {
     if (partAt(keepRef.current, tRef.current) < 0) {
       setPicNote(onCutPart)
@@ -1289,7 +1302,7 @@ export function CutsEditor({
     setOverlays((list) => [...list, words].sort((a, b) => a.at - b.at))
     setSelectedPic(id)
     setNewText(id)
-    setPicking(false)
+    setPanel(null)
     setPicNote(null)
   }
 
@@ -1312,8 +1325,7 @@ export function CutsEditor({
     record(now())
     setOverlays((list) => [...list, sound].sort((a, b) => a.at - b.at))
     setSelectedPic(id)
-    setSoundPicking(false)
-    setPicking(false)
+    setPanel(null)
   }
 
   const updatePicture = (id: string, patch: Partial<ManualPicture>) => {
@@ -1340,14 +1352,6 @@ export function CutsEditor({
   const pickPicture = (o: ManualPicture) => {
     setSelected(null)
     setSelectedPic(o.id)
-  }
-  const goToHeadline = () => {
-    stop()
-    setSelectedPic(HEADLINE)
-    const from = keepRef.current[0]?.start ?? 0
-    scrollTo(from)
-    followTime(from)
-    seek(from)
   }
 
   // What is up at the playhead - and the one being edited, wherever the
@@ -2210,18 +2214,26 @@ export function CutsEditor({
   const soundBars = overlays.filter(isSound).map((o): Bar => ({ id: o.id, at: outputTime(keep, o.at), seconds: o.seconds, kind: 'sound', label: `♪ ${o.source.name}` }))
   const soundRows = overlayRows(soundBars).rows
   const rowCount = soundRows + overlayRows(bars).rows
+  /** The Sound picker opened (the Overlay picker closing), or closed. */
   const openSounds = () => {
     stop()
     setSelected(null)
     setSelectedPic(null)
-    setPicking(false)
-    setSoundPicking((on) => !on)
+    setPicNote(null)
+    togglePanel('sound')
+  }
+  /** Extra edits: Pop-in and Zooms in the toolbar's row (a picker open
+   *  closes). */
+  const openExtra = () => {
+    setPicNote(null)
+    setPanel('extra')
   }
   // The toolbar along the bottom: what can be done to the clip he tapped, to
-  // the thing he tapped, or - nothing tapped - what can be put on.
+  // the thing he tapped, Extra edits' switches, or - nothing tapped - what
+  // can be put on.
   const clipTapped = selected !== null && selected < keep.length ? selected : null
+  const extraOpen = panel === 'extra' && clipTapped === null && !selectedPic && Boolean(pops || zooms)
   const done = () => onDone(keep, withWords(overlays), newFiles.current)
-  const belowRef = useRef<HTMLDivElement>(null)
   const checksRef = useRef<HTMLDivElement>(null)
   const toView = (el: HTMLElement | null) => el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   const asking = checks.filter((c) => c.kind !== 'noise').length
@@ -2548,7 +2560,7 @@ export function CutsEditor({
         </span>
       </div>
 
-      {clipTapped !== null && speedOpen ? (
+      {clipTapped !== null && panel === 'speed' ? (
         <div className="tl-speeds" role="radiogroup" aria-label="This clip's speed">
           {SPEEDS.map((sp) => (
             <button
@@ -2598,7 +2610,7 @@ export function CutsEditor({
           </div>
         </form>
       ) : null}
-      <nav className="tl-tools" aria-label={clipTapped !== null ? 'This clip' : selectedPic ? 'What you tapped' : 'Add to the video'}>
+      <nav className="tl-tools" aria-label={clipTapped !== null ? 'This clip' : selectedPic ? 'What you tapped' : extraOpen ? 'Extra edits' : 'Add to the video'}>
         {clipTapped !== null ? (
           <>
             <ToolButton label="Back" onClick={() => setSelected(null)} icon={<path d="M15 5l-7 7 7 7" />} />
@@ -2628,8 +2640,8 @@ export function CutsEditor({
                 is timed in it (cuts.Part). */}
             <ToolButton
               label="Speed"
-              active={speedOpen}
-              onClick={() => setSpeedOpen((o) => !o)}
+              active={panel === 'speed'}
+              onClick={() => togglePanel('speed')}
               icon={
                 <>
                   <path d="M4 15a8 8 0 1 1 16 0" />
@@ -2663,44 +2675,11 @@ export function CutsEditor({
           </>
         ) : cutsOnly ? (
           <p className="hint tl-cuts-only">Tap a part, then drag its arrows to make it longer or shorter. The arrow at the top makes the clip again.</p>
-        ) : (
+        ) : extraOpen ? (
+          // Extra edits: its switches in the toolbar's own row, behind a Back
+          // (his ask, 2026-12-15) - no panel pushing the screen.
           <>
-            <ToolButton label="Text" onClick={addText} icon={<text x="3" y="17" fontSize="14" fontWeight="600" fill="currentColor" stroke="none">Aa</text>} />
-            <ToolButton
-              label="Overlay"
-              active={picking}
-              onClick={togglePicker}
-              icon={
-                <>
-                  <rect x="4" y="4" width="12" height="12" rx="2" />
-                  <path d="M20 9v9a2 2 0 0 1-2 2H9" />
-                </>
-              }
-            />
-            <ToolButton
-              label="Sound"
-              active={soundPicking}
-              onClick={openSounds}
-              icon={
-                <>
-                  <path d="M9 18V6l10-2v12" />
-                  <circle cx="6.5" cy="18" r="2.5" />
-                  <circle cx="16.5" cy="16" r="2.5" />
-                </>
-              }
-            />
-            {below ? (
-              <ToolButton
-                label="Captions"
-                onClick={() => (onCaptionsTool ? onCaptionsTool() : toView(belowRef.current))}
-                icon={
-                  <>
-                    <rect x="3" y="5" width="18" height="14" rx="2" />
-                    <path d="M7 12h4M13 12h4M7 15h10" />
-                  </>
-                }
-              />
-            ) : null}
+            <ToolButton label="Back" onClick={() => setPanel(null)} icon={<path d="M15 5l-7 7 7 7" />} />
             {pops ? (
               <ToolButton
                 label={pops.on ? 'Pop-in on' : 'Pop-in off'}
@@ -2728,7 +2707,47 @@ export function CutsEditor({
                 }
               />
             ) : null}
-            {headlineLayout ? <ToolButton label="Headline" onClick={goToHeadline} icon={<path d="M6 5v14M18 5v14M6 12h12" />} /> : null}
+          </>
+        ) : (
+          <>
+            {/* His words on the video are in Overlay (Words), the captions
+                behind the up arrow, the headline tapped on the video or its
+                bar (his ask, 2026-12-15: a simpler toolbar). */}
+            <ToolButton
+              label="Overlay"
+              active={picking}
+              onClick={togglePicker}
+              icon={
+                <>
+                  <rect x="4" y="4" width="12" height="12" rx="2" />
+                  <path d="M20 9v9a2 2 0 0 1-2 2H9" />
+                </>
+              }
+            />
+            <ToolButton
+              label="Sound"
+              active={panel === 'sound'}
+              onClick={openSounds}
+              icon={
+                <>
+                  <path d="M9 18V6l10-2v12" />
+                  <circle cx="6.5" cy="18" r="2.5" />
+                  <circle cx="16.5" cy="16" r="2.5" />
+                </>
+              }
+            />
+            {pops || zooms ? (
+              <ToolButton
+                label="Extra edits"
+                onClick={openExtra}
+                icon={
+                  <>
+                    <path d="M4 20 15 9" />
+                    <path d="M17 3v4M15 5h4M19.5 10v3M18 11.5h3M9 3v2M8 4h2" />
+                  </>
+                }
+              />
+            ) : null}
             {asking > 0 ? (
               <ToolButton
                 label={`Check ${asking}`}
@@ -2851,7 +2870,7 @@ export function CutsEditor({
           </div>
         </div>
       ) : null}
-      {soundPicking ? <SoundPicker at={formatPrecise(outT)} onPick={addSound} onClose={() => setSoundPicking(false)} /> : null}
+      {panel === 'sound' ? <SoundPicker at={formatPrecise(outT)} onPick={addSound} onClose={() => setPanel(null)} /> : null}
       {overlays.filter(isSound).map((o) =>
         urls[o.id] ? (
           <audio
@@ -2874,30 +2893,33 @@ export function CutsEditor({
       {picking ? (
         <div className="pic-picker" ref={picPanel}>
           <div className="group-title">Put on at {formatPrecise(outT)}</div>
-          {bank.some((b) => b.campaignId) || videoBank.some((v) => v.campaignId) ? (
-            <>
-              {/* Its own videos on top beside its pictures (his ask,
-                  2026-12-05), not down in the shared bank. */}
-              <span className="hint">This campaign&rsquo;s pictures and videos:</span>
-              <div className="pic-grid">
-                {videoBank
-                  .filter((v) => v.campaignId)
-                  .map((v) => (
-                    <button key={v.id} type="button" className="pic-cell" onClick={() => addOverlay({ kind: 'video', videoId: v.id }, undefined, v.seconds)}>
-                      {bankUrls[`video:${v.id}`] ? <img alt="" src={bankUrls[`video:${v.id}`]} /> : <span className="pic-glyph">▶</span>}
-                      <span>{v.name}</span>
-                    </button>
-                  ))}
-                {bank
-                  .filter((b) => b.campaignId)
-                  .map((b) => (
-                    <button key={b.id} type="button" className="pic-cell" onClick={() => addOverlay({ kind: 'bank', pictureId: b.id })}>
-                      {bankUrls[b.id] ? <img alt="" src={bankUrls[b.id]} /> : null}
-                    </button>
-                  ))}
-              </div>
-            </>
-          ) : null}
+          {/* Words first, next to the campaign's own videos and pictures (his
+              ask, 2026-12-15: "Overlay offers Words next to pictures and
+              videos"); its own on top, not down in the shared bank (his ask,
+              2026-12-05). */}
+          <div className="pic-grid">
+            <button type="button" className="pic-cell pic-words" onClick={addText}>
+              <span className="pic-glyph words" aria-hidden>
+                Aa
+              </span>
+              <span>Words</span>
+            </button>
+            {videoBank
+              .filter((v) => v.campaignId)
+              .map((v) => (
+                <button key={v.id} type="button" className="pic-cell" onClick={() => addOverlay({ kind: 'video', videoId: v.id }, undefined, v.seconds)}>
+                  {bankUrls[`video:${v.id}`] ? <img alt="" src={bankUrls[`video:${v.id}`]} /> : <span className="pic-glyph">▶</span>}
+                  <span>{v.name}</span>
+                </button>
+              ))}
+            {bank
+              .filter((b) => b.campaignId)
+              .map((b) => (
+                <button key={b.id} type="button" className="pic-cell" onClick={() => addOverlay({ kind: 'bank', pictureId: b.id })}>
+                  {bankUrls[b.id] ? <img alt="" src={bankUrls[b.id]} /> : null}
+                </button>
+              ))}
+          </div>
           <button type="button" className="btn wide pic-phone" onClick={() => phonePicker.current?.click()}>
             A photo or video from my phone
           </button>
@@ -2969,13 +2991,13 @@ export function CutsEditor({
           {bank.length === 0 && videoBank.length === 0 ? (
             <p className="hint">The banks are empty. Pictures and videos kept in the Bank tab can be picked here too.</p>
           ) : null}
-          <button type="button" className="linkbtn" onClick={() => setPicking(false)}>
+          <button type="button" className="linkbtn" onClick={() => setPanel(null)}>
             Cancel
           </button>
         </div>
       ) : null}
 
-      {below ? <div ref={belowRef}>{below}</div> : null}
+      {below ? <div>{below}</div> : null}
 
       <p className="hint cuts-hint tip">
         Slide the timeline to move through the video, pinch it to zoom. Tap a clip, then drag its arrows: inward to trim, outward to bring back what was cut.

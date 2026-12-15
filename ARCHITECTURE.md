@@ -581,7 +581,7 @@ width); the bank's pictures do the same with the newest mention. A picture put o
 of its spot. The cuts editor previews with `previewBoxes` - the render's own layout - and edits
 the selected picture in `.pic-edit` (delete, seconds, size, start here, drag/pinch on the video).
 
-## The edit screen as TikTok's editor (headline, + Text, + Overlay)
+## The edit screen as TikTok's editor (headline, + Overlay: words, pictures, videos)
 
 Play (since 2026-12-07) is the Cutter's own, not the phone's video player: `previewPlayer.ts` opens
 the recording with mediabunny (`VideoSampleSink`, `AudioBufferSink`), decodes the clips coming up
@@ -876,7 +876,7 @@ Each clip's Timeline on its check (his ask 2026-11-14): `cutDropped` also return
 the recording's clock, the duration; on the server in `DropResult.plan`). DropIn keeps the recording on the phone as a
 bank file `src-<uuid>` (`keepSource` - before the upload on the server path, since the server deletes its copy when
 the order is let go) and puts a `ClipSource` on the queued `ToCheck` (that file, its size and type, the plan, and the
-effects/brand words/voice/seed it was made with). On the check, Timeline opens `CutsEditor` (`cutsOnly`: no Text,
+effects/brand words/voice/seed it was made with). On the check, Timeline opens `CutsEditor` (`cutsOnly`: no
 Overlay, Sound) on the recording with the plan's keep and words; Done runs `prepareDrop.recut` (renderCampaignCut with
 those parts and the same zooms, words mapped with `captionWords` + `cutTime`), saves the new clip under a new id,
 puts it in the queue item in place of the old (retired), keeps the new keep. The recording is retired when the clip
@@ -1013,8 +1013,11 @@ engine/                        the engine on Railway (Python): engine/ its code,
   (outward brings cut footage back; a start being dragged holds the clips still - `ClipShift` - until the finger
   lets go). Bars (`Bars`) under it for the headline and each thing put on: its middle moves it, its ends change
   when it comes up and how long it stays (`onGrip`). The toolbar along the bottom (`ToolButton`) changes with what
-  is tapped: clip -> Split/Delete; a bar -> Done/Delete; nothing -> Text, Overlay, Captions (opens the captions'
-  sheet), Headline, Check.
+  is tapped: clip -> Back/Split/Delete/Speed; a bar -> Done/Delete; nothing -> Overlay (its first choice Words:
+  his own words), Sound, Extra edits (the row becomes Back/Pop-in/Zooms), Check N. One panel at a time: one
+  `panel` state ('overlay' | 'sound' | 'speed' | 'extra'), so opening one closes the other; a clip, a bar or a
+  thing on the video tapped closes it (its own tools come up), sliding the timeline doesn't (his ask 2026-12-15).
+  The captions' sheet opens from its up arrow; the headline is picked on the video or by its bar.
 - Sounds (the edit screen's Sound tool, `SoundPicker.tsx`): a `ManualPicture` with source `kind: 'sound'`
   (`manualPictures.SoundSource`: `from` bank - a music-bank song or sound effect by id, effect - one of
   `motion/sfx.makeSound`'s, phone - a file kept with the video like a picture of his, `ownFile`), so it is saved,
@@ -1039,7 +1042,7 @@ engine/                        the engine on Railway (Python): engine/ its code,
 - The phrases themselves are not in the page: `CaptionSheet.tsx` puts them in a see-through sheet over the bottom of
   the screen (a portal on `document.body`, above every layer, the Batch check's too), half or three quarters of it
   (`captions.sheetTall`), closed and opened (`captions.sheet` on caption checks, open to start; `captions.sheetEdit`
-  in the edit screen, closed to start, opened by the toolbar's Captions - `CutsEditor.onCaptionsTool`), on the
+  in the edit screen, closed to start, opened by its up arrow over the toolbar), on the
   keyboard while typing (`visualViewport`). Claude's check and the "to check" filter ride at its top; the list
   follows the playing phrase only while it is open.
 - Claude's caption check of a talking video (postiz `recheck-captions`) starts on the questions page, not the edit
