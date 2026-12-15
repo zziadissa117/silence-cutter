@@ -72,6 +72,33 @@ describe('when pictures come up', () => {
   })
 })
 
+describe('only a name clearly said brings a picture up (his report 2026-12-15: "always Toyota")', () => {
+  const today = [w('Today', 0.2), w('I', 0.6), w('show', 0.8), w('you', 1.1), w('the', 1.4), w('data', 1.6)]
+  it("never brings up the angle's picture on a word that only sounds like its name", () => {
+    const look = lookWith({ pictures: [{ ...picture, words: ['Toyota'] }] })
+    const { pictures, notHeard } = wordMoments({ words: today, spoken: today }, look)
+    expect(pictures[0]).toEqual([])
+    expect(notHeard).toEqual(['Toyota'])
+  })
+  it("never brings up the bank's picture or video on one either", () => {
+    const bank = [{ id: 'b', image, words: ['Toyota'], addedAt: 0 }]
+    const look = lookWith({ bank: { ...blankAngle('a', 'Angle').bank, use: true } }, bank)
+    expect(wordMoments({ words: today, spoken: today }, look).bank).toEqual([])
+  })
+  it('still brings the picture up when the name is said', () => {
+    const said = [...today, w('Toyota', 2.2)]
+    const look = lookWith({ pictures: [{ ...picture, words: ['Toyota'] }] })
+    const { pictures } = wordMoments({ words: said, spoken: said }, look)
+    expect(pictures[0][0]).toBeCloseTo(2.2 - PICTURE_LEAD_SEC, 5)
+  })
+  it('keeps finding the brand by its sound for the logo', () => {
+    // The brand's own name is still found as the model misspells it.
+    const misheard = [w('about', 1), w('Virtues', 1.5)]
+    const look = lookWith({}, [], ['Vertus'])
+    expect(wordMoments({ words: misheard, spoken: misheard }, look).logo).toHaveLength(1)
+  })
+})
+
 describe('when a bank video pops up', () => {
   const clip = { id: 'v', words: ["Hershey's"], seconds: 4, width: 1080, height: 1920 }
   const usesBank = { bank: { ...blankAngle('a', 'Angle').bank, use: true } }

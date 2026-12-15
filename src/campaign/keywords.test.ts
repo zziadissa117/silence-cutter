@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { FILLER_PROMPT, findMentions, firing, listeningPrompt, soundKey, squash } from './keywords'
+import { FILLER_PROMPT, findMentions, findNamed, firing, listeningPrompt, nameWords, soundKey, squash } from './keywords'
 
 const heard = (...words: [string, number][]) => words.map(([text, start]) => ({ text, start, end: start + 0.3 }))
 
@@ -75,6 +75,78 @@ describe('findMentions', () => {
   it('finds nothing when there is nothing to listen for', () => {
     expect(findMentions(heard([' Inflow', 1]), [])).toEqual([])
     expect(findMentions(heard([' Inflow', 1]), ['  ', ','])).toEqual([])
+  })
+})
+
+describe('findNamed (pictures and videos that come up on a word)', () => {
+  it('never takes a word that only sounds like the name - "today" is not Toyota', () => {
+    // To soundKey all of these sound like "Toyota" (his report 2026-12-15:
+    // "always Toyota").
+    const everyday = heard([' Today', 0], [' the', 0.5], [' data', 1], [' says', 1.5], [' dude,', 2], [' duty', 3], [' tidy', 4])
+    expect(findNamed(everyday, ['Toyota'])).toEqual([])
+    expect(findMentions(everyday, ['Toyota']).length).toBeGreaterThan(0)
+  })
+
+  it('finds the name said as it is spelled, and its possessive', () => {
+    expect(findNamed(heard([' my', 0], [' Toyota', 0.4], [' broke', 0.9]), ['Toyota'])).toEqual([0.4])
+    expect(findNamed(heard([' the', 0], [" Toyota's", 0.4]), ['Toyota'])).toEqual([0.4])
+  })
+
+  it('takes no plural of an everyday word: "characters" is not the picture "character"', () => {
+    expect(findNamed(heard([' these', 0], [' characters', 0.4]), ['character'])).toEqual([])
+    expect(findNamed(heard([' my', 0], [' views', 0.4]), ['view'])).toEqual([])
+  })
+
+  it('finds a name the model misspelled, written as a name, when no other picture has that word', () => {
+    // "Conor" for the picture "connor": one letter off, a capital mid-sentence.
+    expect(findNamed(heard([' if', 0], [' Conor', 0.3], [' wins', 0.7]), ['connor'])).toEqual([0.3])
+    // Not at a sentence's start, where every word has a capital ...
+    expect(findNamed(heard([' Conor', 0], [' wins', 0.4]), ['connor'])).toEqual([])
+    expect(findNamed(heard([' done.', 0], [' Conor', 0.4]), ['connor'])).toEqual([])
+    // ... not lower case, not a short name, not another first letter ...
+    expect(findNamed(heard([' the', 0], [' conor', 0.3]), ['connor'])).toEqual([])
+    expect(findNamed(heard([' ask', 0], [' Sury', 0.3]), ['siri'])).toEqual([])
+    expect(findNamed(heard([' the', 0], [' Konnor', 0.3]), ['connor'])).toEqual([])
+    // ... and not a word another picture is named by: Tyron is Tyron Woodley's.
+    expect(findNamed(heard([' and', 0], [' Tyron', 0.3]), ['tyson'], new Set(['tyron', 'woodley']))).toEqual([])
+    expect(findNamed(heard([' and', 0], [' Tyron', 0.3]), ['tyson'])).toEqual([0.3])
+    // Never with a number in it.
+    expect(findNamed(heard([' the', 0], [' Model 4', 0.3]), ['model 3'])).toEqual([])
+  })
+
+  it('does not take a word that only contains the name, or is contained in it', () => {
+    expect(findNamed(heard([' cardboard', 1], [' scar', 2]), ['card'])).toEqual([])
+    expect(findNamed(heard([' car', 1]), ['card'])).toEqual([])
+  })
+
+  it('finds a name of several words only when all are said, in order, together', () => {
+    expect(findNamed(heard([' a', 0], [' Kit', 0.4], [' Kat', 0.7]), ['Kit Kat'])).toEqual([0.4])
+    expect(findNamed(heard([' a', 0], [' KitKat', 0.4]), ['Kit Kat'])).toEqual([0.4])
+    expect(findNamed(heard([' Kit', 0.4], [' was', 0.7]), ['Kit Kat'])).toEqual([])
+    expect(findNamed(heard([' Kat', 0.4], [' Kit', 0.7]), ['Kit Kat'])).toEqual([])
+    // A pause between the words: not one name.
+    expect(findNamed([{ text: ' Kit', start: 0, end: 0.3 }, { text: ' Kat', start: 2, end: 2.3 }], ['Kit Kat'])).toEqual([])
+  })
+
+  it('finds a long name the model wrote in pieces, never a short one', () => {
+    expect(findNamed(heard([' use', 0], [' chat', 0.4], [' GPT', 0.7]), ['ChatGPT'])).toEqual([0.4])
+    expect(findNamed(heard([' I', 0], [' use', 0.3], [' in', 0.7], [' flow', 0.9]), ['Inflow'])).toEqual([0.7])
+    // "a" then "I" is not AI.
+    expect(findNamed(heard([' a', 0], [' I', 0.2], [' mean', 0.4]), ['AI'])).toEqual([])
+    expect(findNamed(heard([' the', 0], [' AI', 0.2]), ['AI'])).toEqual([0.2])
+  })
+
+  it('returns every mention once, in order', () => {
+    expect(findNamed(heard([' Toyota', 1], [' toyota', 1.3], [' is', 2], [' Toyota', 9]), ['Toyota', 'toyota'])).toEqual([1, 9])
+  })
+
+  it('lists every word of the names, for the misspelling guard', () => {
+    expect([...nameWords([['Tyron Woodley'], ["Kit Kat", 'kitkat']])]).toEqual(['tyron', 'woodley', 'kit', 'kat', 'kitkat'])
+  })
+
+  it('finds nothing when there is nothing to listen for', () => {
+    expect(findNamed(heard([' Toyota', 1]), [])).toEqual([])
+    expect(findNamed(heard([' Toyota', 1]), ['  ', ','])).toEqual([])
   })
 })
 

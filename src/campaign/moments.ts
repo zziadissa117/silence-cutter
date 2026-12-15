@@ -9,7 +9,7 @@
 // second later, while the caption was already on the word.
 
 import type { WordChunk } from '../media/fillerWords'
-import { findMentions, firing } from './keywords'
+import { findMentions, findNamed, firing, nameWords } from './keywords'
 import type { LogoPosition, VideoLook } from './look'
 
 /** How long before its word a picture or the logo starts to come up. Its pop
@@ -54,19 +54,33 @@ export function wordMoments(
     if (found.length === 0) notHeard.push(...words)
     return found
   }
+  // The pictures and videos that come up on a word: only when their name is
+  // clearly said (keywords.findNamed) - never a word that just sounds like it
+  // ("today" is not Toyota). The logo, the brand-hit zoom and sounds keep
+  // finding the brand's name by its sound, as before.
+  const taken = nameWords([...look.pictures, ...look.bankPictures, ...look.bankVideos].map((p) => p.words))
+  const named = (words: string[]) => {
+    const found = firing(findNamed(exact, words, taken), look.mentions)
+    return found.length > 0 ? found : firing(findNamed(plan.words, words, taken), look.mentions)
+  }
+  const namedHeard = (words: string[]) => {
+    const found = named(words)
+    if (found.length === 0) notHeard.push(...words)
+    return found
+  }
   const early = (moments: number[]) => moments.map((t) => Math.max(0, t - PICTURE_LEAD_SEC))
 
   const logo = look.logo.image ? early(heard(look.logo.words)) : []
   const brand = look.effects.brandHit === 'off' ? [] : heard(look.brandWords)
   const pictures = look.pictures.map((picture) => {
     const at = handAt.get(picture.id)
-    return at !== undefined ? [at] : early(heard(picture.words))
+    return at !== undefined ? [at] : early(namedHeard(picture.words))
   })
   const bank = look.bankPictures
-    .map((picture) => ({ id: picture.id, image: picture.image, ...(picture.position ? { position: picture.position } : {}), moments: early(said(picture.words)) }))
+    .map((picture) => ({ id: picture.id, image: picture.image, ...(picture.position ? { position: picture.position } : {}), moments: early(named(picture.words)) }))
     .filter((cue) => cue.moments.length > 0)
   const videos = look.bankVideos
-    .map((video) => ({ id: video.id, seconds: video.seconds, width: video.width, height: video.height, moments: early(said(video.words)) }))
+    .map((video) => ({ id: video.id, seconds: video.seconds, width: video.width, height: video.height, moments: early(named(video.words)) }))
     .filter((cue) => cue.moments.length > 0)
   // A sound that goes with the pictures comes with them.
   const anyPicture = [...pictures.flat(), ...bank.flatMap((c) => c.moments)].sort((a, b) => a - b)

@@ -164,6 +164,120 @@ export function findMentions(heard: WordChunk[], words: string[]): number[] {
   return distinct
 }
 
+/** A one-word name this short is only ever matched as its own heard word:
+ *  joined across words, "a" and "I" said one after the other would be "AI". */
+const MIN_JOINED_NAME = 5
+
+/** A name the model misspelled ("Conor" for connor) is still found when it is
+ *  at least this long: shorter ones are too close to everyday words. */
+const MIN_NEAR_NAME = 5
+/** From this length a name may be two letters off, not one. */
+const NEAR_TWO_FROM = 8
+
+/** Letters to change, add, drop or swap to turn one word into the other
+ *  (Damerau-Levenshtein, the restricted kind). */
+function editsBetween(a: string, b: string): number {
+  const d: number[][] = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array<number>(b.length).fill(0)])
+  for (let j = 1; j <= b.length; j++) d[0][j] = j
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost)
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1)
+    }
+  }
+  return d[a.length][b.length]
+}
+
+/** Written as a name: a capital letter in the middle of a sentence - how the
+ *  speech model writes a name it doesn't know ("Conor"), never "Today" at a
+ *  sentence's start. */
+function writtenAsName(heard: WordChunk[], i: number): boolean {
+  if (i === 0 || /[.!?]["'”’)]*$/.test(heard[i - 1].text.trim())) return false
+  return /^\p{Lu}/u.test(heard[i].text.trim().replace(/^[^\p{L}\p{N}]+/u, ''))
+}
+
+/** Every moment one of a picture's names is CLEARLY said - for what comes up
+ *  on a word: the angle's pictures, the bank's pictures and its videos (his
+ *  report 2026-12-15: "always Toyota"). Stricter than findMentions, which is
+ *  for the brand's own name: only the name's spelling counts, never a heard
+ *  word that merely sounds like it. To soundKey, "today", "data", "dude" and
+ *  "todo" are all "Toyota", "sure" and "share" are "Siri", "apply" is
+ *  "Apple" - on his 330 posted videos Toyota was listed 78 times, 77 of them
+ *  wrongly.
+ *  - one word: that word ("Toyota's" squashes to it). Split in two by the
+ *    model ("chat GPT" for ChatGPT) only for a name of five letters or more,
+ *    each piece two letters or more. No plurals: "characters" is not the
+ *    picture "character".
+ *  - several words ("Kit Kat"): each word in order, said together - or all of
+ *    them written as one ("KitKat").
+ *  - a one-word name of five letters or more, no digits, the model misspelled
+ *    ("Conor" for connor): one letter off (two from eight letters), the same
+ *    first letter, written as a name (a capital mid-sentence) - and not itself
+ *    a word of another picture's name (`taken`), so "Tyron" stays Tyron
+ *    Woodley's, not Tyson's.
+ *  Mentions closer than a second are one, as in findMentions. */
+export function findNamed(heard: WordChunk[], words: string[], taken: ReadonlySet<string> = new Set()): number[] {
+  const names = words
+    .map((w) => w.trim().split(/\s+/).map(squash).filter((part) => part.length > 0))
+    .filter((parts) => parts.length > 0 && parts.length <= MAX_JOINED)
+  if (names.length === 0) return []
+  const { squashed } = indexOf(heard)
+  const follows = (j: number) => heard[j].start - heard[j - 1].end <= JOIN_GAP_SEC
+
+  /** The heard word is a misspelling of this one-word name. */
+  const near = (i: number, name: string) => {
+    const h = squashed[i]
+    if (name.length < MIN_NEAR_NAME || /\d/.test(name) || /\d/.test(h) || h[0] !== name[0] || taken.has(h)) return false
+    if (Math.abs(h.length - name.length) > 2 || !writtenAsName(heard, i)) return false
+    return editsBetween(h, name) <= (name.length >= NEAR_TWO_FROM ? 2 : 1)
+  }
+
+  const hits: number[] = []
+  for (let i = 0; i < heard.length; i++) {
+    if (!squashed[i]) continue
+    const found = names.some((parts) => {
+      const whole = parts.join('')
+      // Said as one word: "Toyota", "KitKat".
+      if (squashed[i] === whole) return true
+      // A name of several words, each said in order.
+      if (parts.length > 1) {
+        if (i + parts.length > heard.length) return false
+        return parts.every((part, k) => squashed[i + k] === part && (k === 0 || follows(i + k)))
+      }
+      if (near(i, whole)) return true
+      // A long one-word name the model wrote in pieces: "in flow", "chat GPT".
+      if (whole.length < MIN_JOINED_NAME || squashed[i].length < 2) return false
+      let joined = squashed[i]
+      for (let j = i + 1; j < Math.min(heard.length, i + MAX_JOINED); j++) {
+        if (!squashed[j] || squashed[j].length < 2 || !follows(j)) return false
+        joined += squashed[j]
+        if (joined === whole) return true
+        if (joined.length >= whole.length) return false
+      }
+      return false
+    })
+    if (found) hits.push(heard[i].start)
+  }
+
+  const distinct: number[] = []
+  for (const t of hits) {
+    if (distinct.length === 0 || t - distinct[distinct.length - 1] >= SAME_MENTION_SEC) distinct.push(t)
+  }
+  return distinct
+}
+
+/** Every word of these names, for findNamed's `taken`: a misspelling can't
+ *  be one of them. */
+export function nameWords(names: readonly (readonly string[])[]): Set<string> {
+  const out = new Set<string>()
+  for (const list of names) for (const name of list) for (const part of name.trim().split(/\s+/)) {
+    const key = squash(part)
+    if (key) out.add(key)
+  }
+  return out
+}
+
 /** The mentions that fire: all of them, or only the first. */
 export function firing(mentions: number[], which: 'first' | 'every'): number[] {
   return which === 'first' ? mentions.slice(0, 1) : mentions

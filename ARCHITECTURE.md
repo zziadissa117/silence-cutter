@@ -558,6 +558,17 @@ it at its day and time and it is scheduled without waiting in Posts.
 
 ## Pictures that come up together, and pictures put on by hand
 
+Which pictures come up at all: a picture (the angle's or the bank's) and a bank video come up only
+when one of its names is said as written - its own word or possessive (no plurals), a name of several
+words said together in order, a long name the model wrote in pieces ("chat GPT"), or a misspelling of a
+long one-word name written as a name mid-sentence ("Conor" for connor; not a word another picture is
+named by) - `keywords.findNamed`, used by `moments.wordMoments` (the render, the edit screen's timeline)
+and `skipPictures.picturesHeard` (the questions page's list). Never by sound: `soundKey` heard "today",
+"data" and "dude" as "Toyota" (his report 2026-12-15). The bank pictures in scope are
+`skipPictures.bankInScope`: the campaign's own, then the shared bank when the angle uses it, less a shared
+picture named like one of the campaign's. The logo, the brand-hit zoom, sounds and `sort.sortVideo` keep
+`findMentions`, which also accepts a heard word that sounds like the brand's name.
+
 `render.ts` groups the pictures up at a frame by when each came up (`overlay.cameUpTogether`,
 within 0.35 s) and lays each group out with `sideBySide` (one row, same height, inside the safe
 width); the bank's pictures do the same with the newest mention. A picture put on by hand

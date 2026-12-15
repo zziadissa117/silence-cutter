@@ -3,6 +3,38 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Pictures come up only when you say their name (no more "Toyota" on every video)
+- His report (2026-12-15): "The Cutter keeps picking the wrong pictures for 'Pictures in this video', always
+  'Toyota' for example, and I have to remove them by hand every time."
+- Why: a picture came up when a word he said merely SOUNDED like its name. The matcher (`keywords.findMentions`)
+  was built for the brand's name, which the speech model misspells ("Enflow" for Inflow), so it took any heard
+  word with the same consonants in order - and it turns every vowel into the same mark, so a name with two
+  consonants matched everyday words. "Toyota" = data, today, todo, dude; "Siri" = sure, share, zero, sorry;
+  "Apple" = apply, able; "quiet" = quit; "hacker" = higher; "3 times" = times. On his 330 posted talking videos,
+  Toyota was listed 78 times - 77 of them wrongly; Siri 65 times, 59 wrongly. More than half of his videos since
+  Toyota was added listed at least one picture he never talked about.
+- Now a picture (the angle's, the campaign's or the shared bank's) and a bank video that pops up come up only
+  when its name is said (`keywords.findNamed`):
+  - the word as he typed it ("Toyota's" counts); no plurals - "characters" is not the picture "character";
+  - a name of several words said together in order ("Kit Kat"), or written as one ("KitKat");
+  - a long name the speech model wrote in pieces ("chat GPT" for ChatGPT; never a short one - "a" then "I" is
+    not "AI");
+  - a name the speech model misspelled ("Conor" for connor): five letters or more, no digits, one letter off
+    (two from eight letters), the same first letter, written as a name (a capital in mid-sentence, never the
+    first word of a sentence) - and not a word another picture is named by ("Tyron" stays Tyron Woodley's).
+- One picture for one name: when the campaign's own bank has a picture by that name, the shared bank's is left
+  out (Money pilot's Apple/Siri and the shared Siri both came up) (`skipPictures.bankInScope`).
+- Measured on the same 330 videos: pictures listed per video 2.95 -> 2.15; Toyota 78 -> 1, shared Siri 65 -> 0,
+  Money pilot's Apple/Siri 60 -> 19, quiet 10 -> 0, "3 times" 7 -> 0, hacker 10 -> 2.
+- The same rule everywhere: the questions page's "Pictures in this video" (`skipPictures.picturesHeard`), the
+  edit screen's timeline, the finished video and batch talking clips (`moments.wordMoments`). The logo, the
+  brand-hit zoom, sounds and the sorting of a video into its campaign still find the brand's name by its sound,
+  as before. Cutting, captions and what the speech model is told are untouched.
+- Still listed when said, as named: pictures named by everyday words ("views", "ten", "this guy", "cookies",
+  "character"). Your call whether those should need the word said twice.
+- Tests: `keywords.test.ts` (today/data/dude never bring up Toyota; several words, pieces, misspellings),
+  `skipPictures.test.ts` (his real lines; campaign over shared), `moments.test.ts`.
+
 ## Edit screen: no noise on Play or Pause
 - His report (2026-12-15): "Why does it make a noise whenever I press play or pause when I'm in the timeline
   editor?"
