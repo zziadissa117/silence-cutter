@@ -3,6 +3,61 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Edit screen: what broke when we tried hard to break smooth Play, the videos put on and the no-box tools, fixed
+- Tried in demo mode (Chrome, at 390x844 and 375x667), against the three changes before this one:
+  - Play: Play/Pause 20 times fast, Play at the very end and just before a cut, a finger on the timeline while
+    playing and Play again, clips at 0.5x / 2x / 3x side by side, Undo and Redo while playing, the captions,
+    Overlay and Extra edits opened while playing, the headline tapped while playing, the screen turned while
+    playing, the page hidden and frozen while playing, decoders failing, 12 Plays in a row.
+  - Videos put on: two at once, one over a cut, one longer than the rest of the video, one deleted while
+    playing, Whole video and Muted / Sound on tapped while playing, a 4K one, five at once, Play inside one
+    after a finger scrub, Play right at its end, a 6x slower phone, a phone that only plays after a tap
+    (pretended), a sound put on.
+  - The no-box tools: a picture, a video, words, a sound and the headline tapped, every tool of each, Undo
+    after each, a new picture named.
+- Held: the timer and the timeline agreed with the picture on every frame of Play (but for the cut changed
+  while playing, below); nothing left slid or out of place after Stop; never stuck playing; no sound after
+  Pause; nothing kept growing over 12 Plays; videos put on moved within 50 ms of their moment and stayed within
+  0.1 s of your video (0.15 s on the 6x slower phone), jumped at most once (when Whole video moved one), never
+  replayed after their end, never heard while muted or after Pause or Delete; nothing tapped covers the video
+  or the picked bar's ends; the toolbar never slides sideways at 375 wide; the page never scrolls.
+- Fixed:
+  - A picture, video, words or sound put on, then Done: in 6 of 8 tries it was gone from the video (it started
+    a few thousandths after the playhead) until you moved on. It now starts on the playhead, and stays.
+  - Undo right after putting something on: the toolbar kept Done and a Delete of nothing, and the captions'
+    arrow stayed away. Now nothing stays picked.
+  - Undo after changing the look of your words took the words away, with all you had typed. The look is now a
+    step of its own: Undo puts the look back.
+  - Undo, Redo, a clip's speed or a cut brought back while Play played: the picture and your voice went on with
+    the old cut while the timeline and the timer showed the new one, and Play ended where the old cut did. Play
+    now stops, as it does when your finger touches the timeline; Play again plays the new cut. (Changing what
+    you put on while it plays doesn't stop it.)
+  - The phone's own player (only used after the Cutter's Play failed twice on a video) stands still at each cut
+    while it moves to the next clip, and the videos put on played on: up to 0.25 s ahead here, more at each cut
+    (up to a second a cut on 4K). They now wait with it: 0.09 s off at most.
+- Seen, not changed (older than these changes): with the playhead in or after a clip, changing that clip's
+  speed (or its Undo / Redo) while not playing leaves the timeline where it was while the timer shows the new
+  time - Play puts it right. Turned sideways in Safari the video has no room (the app on the home screen stays
+  upright). A picture put on can be picked by a tap in the quick caption check, which has no toolbar for it -
+  its tools are in the Timeline editor.
+- How it cuts and captions, and the finished video: unchanged.
+- **Not tried on an iPhone.** One test: put a picture on in the middle of a clip and tap Done (it stays); tap
+  Undo (nothing stays picked); press Play, then Undo while it plays (Play stops).
+- Underneath:
+  - `CutsEditor.putOnAt`: `addOverlay`, `addText` and `addSound` take `at` as the playhead's moment floored to
+    the hundredth (was rounded: `upAt` then said it wasn't up yet at the playhead once unpicked). A moment in a
+    cut lands at the next clip's start, as `outputTime`, `cutTime` and `MomentPlacer` all place it.
+  - `restore` (Undo/Redo) unpicks a `selectedPic` the snapshot no longer has.
+  - The words' Style row `record`s before a new look.
+  - `drawnKeep`: the `keep` a drawn Play started with (`playDrawn`, cleared in `stop`); a `useEffect` on `keep`
+    stops a drawn Play when it changes. The element Play (`editPlay`) follows cut changes itself and is left be.
+  - The element Play's `jump` sets `clockOn` false and `clockFrom` to where it goes, so `followOverlays` rests
+    what is put on until its clock moves on from there (as `onHold` does for the drawn Play).
+- Tested: `editPicked.test.tsx` (put on then Done with the playhead between two hundredths; Undo right after;
+  the words' look undone), new `playCutChange.test.tsx` (a pretend drawn Play stopped by a cut brought back
+  and by Undo, not by Whole video on a picture). In demo mode (Chrome, 390x844 and 375x667): the cases above,
+  each fix before and after.
+
 ## Edit screen: a video you put on plays the moment it comes up
 - His report (2026-12-15): "Overlay video sometimes doesn't play when I press Play."
 - What happened (a video from the phone put on a talking video, in demo mode, Chrome at iPhone size):

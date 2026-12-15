@@ -276,3 +276,65 @@ describe("a new picture's name", () => {
     expect(tools()).toEqual(['Done', 'Whole video', 'Delete'])
   })
 })
+
+describe('a thing just put on', () => {
+  /** The playhead taken to `seconds` by his finger on the timeline (110 px a second). */
+  const scrollTo = async (seconds: number) => {
+    const strip = host.querySelector('.cuts-strip') as HTMLElement
+    strip.scrollLeft = seconds * 110
+    await act(async () => strip.dispatchEvent(new Event('scroll')))
+    await act(async () => new Promise((r) => setTimeout(r, 200)))
+  }
+  const putOnPhonePicture = async () => {
+    await tap(tool('Overlay'))
+    const input = host.querySelector('.pic-picker input[type=file]') as HTMLInputElement
+    Object.defineProperty(input, 'files', { configurable: true, value: [new File(['png'], 'logo.png', { type: 'image/png' })] })
+    await act(async () => input.dispatchEvent(new Event('change', { bubbles: true })))
+    await act(async () => {})
+  }
+
+  it('stays on the video when he taps Done, the playhead between two hundredths (it started after the playhead)', async () => {
+    const onDone = await open()
+    await scrollTo(6.006)
+    expect(host.querySelector('.cuts-timer')!.textContent).toMatch(/^0:06\.006/)
+    await putOnPhonePicture()
+    expect(host.querySelectorAll('img.cuts-pic-preview')).toHaveLength(1)
+    await tap(tool('Done'))
+    expect(host.querySelectorAll('img.cuts-pic-preview')).toHaveLength(1)
+    // Kept from the playhead's hundredth, never after it.
+    expect(kept(onDone)[0].at).toBe(6)
+  })
+
+  it('taken away by Undo is no longer picked: the tools and the captions\' arrow come back', async () => {
+    await open()
+    await putOnPhonePicture()
+    expect(tools()).toEqual(['Done', 'Whole video', 'Delete'])
+    expect(section().classList.contains('picked')).toBe(true)
+    await tap(host.querySelector('button[aria-label="Undo"]'))
+    expect(host.querySelectorAll('.tl-bar.picture')).toHaveLength(0)
+    expect(tools()).toEqual(['Overlay', 'Sound'])
+    expect(section().classList.contains('picked')).toBe(false)
+    // Redo puts it back, not picked.
+    await tap(host.querySelector('button[aria-label="Redo"]'))
+    expect(host.querySelectorAll('.tl-bar.picture')).toHaveLength(1)
+    expect(tools()).toEqual(['Overlay', 'Sound'])
+  })
+})
+
+describe("his words' look", () => {
+  it('is a step of its own: Undo puts the look back and keeps the words', async () => {
+    const onDone = await open({ overlays: [WORDS] })
+    await tap(host.querySelector('.tl-bar.words'))
+    await tap(tool('Style'))
+    expect(tools()).toEqual(['Back', 'White box', 'Outline', 'Snapchat'])
+    await tap(tool('Snapchat'))
+    expect(tool('Snapchat').classList.contains('on')).toBe(true)
+    // The look he already has: nothing to undo.
+    await tap(tool('Snapchat'))
+    await tap(host.querySelector('button[aria-label="Undo"]'))
+    expect(tool('White box').classList.contains('on')).toBe(true)
+    expect(host.querySelector('button[aria-label="Undo"]')?.hasAttribute('disabled')).toBe(true)
+    const [words] = kept(onDone)
+    expect(words.source).toMatchObject({ kind: 'text', text: 'link in bio', style: 'box' })
+  })
+})

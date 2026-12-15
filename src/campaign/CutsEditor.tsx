@@ -226,6 +226,14 @@ const goesWithTapped = (panel: Panel) => panel === 'speed' || panel === 'style' 
 /** How small and big words can be pinched: a headline's range. */
 const TEXT_WIDTH = { min: TEXT_BASE_PCT * HEADLINE_SCALE.min, max: TEXT_BASE_PCT * HEADLINE_SCALE.max } as const
 
+/** Where a thing put on at the playhead starts: the playhead's moment to the
+ *  hundredth, never after it. Rounded to the nearest, it often started a few
+ *  thousandths after the playhead - and the moment he tapped Done it was gone
+ *  from the video (2026-12-15: 6 of 8 tries), until he moved on a little. */
+function putOnAt(t: number): number {
+  return Math.floor(t * 100 + 1e-6) / 100
+}
+
 /** The box a headline (or words of his) covers, as fractions of the frame -
  *  where a finger can take hold of it. */
 function boxOfText(layout: HeadlineLayout, width: number, height: number): { left: number; top: number; width: number; height: number } {
@@ -1409,6 +1417,9 @@ export function CutsEditor({
       preview.current = null
     }
   }, [file, playerTry, ownOff])
+  /** The clips the Cutter's own Play is playing: the cut as it was when he
+   *  tapped Play (playDrawn). */
+  const drawnKeep = useRef<Range[] | null>(null)
   const stop = useCallback(() => {
     playRun.current += 1
     cancelAnimationFrame(frame.current)
@@ -1444,12 +1455,22 @@ export function CutsEditor({
       report({ kind: 'check', phase: 'overlay play', message: went })
     }
     playingRef.current = false
+    drawnKeep.current = null
     // The timeline back from its slide, scrolled to where it stopped.
     if (slid.current) scrollTo(tRef.current)
     lastRedraw.current = { at: 0, passed: -1, clip: -2, chunk: -1 }
     setPlaying(false)
     setT(tRef.current)
   }, [seek]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The cut changed while it played (Undo, Redo, a clip's speed, a cut
+  // brought back): its picture and his voice went on with the old clips
+  // under a timeline and timer of the new ones, and it ended where the old
+  // cut did. Stopped, as a finger on the timeline stops it: the next Play
+  // plays the new cut.
+  useEffect(() => {
+    if (playingRef.current && drawnKeep.current !== null && drawnKeep.current !== keep) stop()
+  }, [keep, stop])
 
   const onScroll = () => {
     // Following playback: the page moved it, not his finger.
@@ -1607,7 +1628,7 @@ export function CutsEditor({
     const picture: ManualPicture = {
       id,
       source,
-      at: Math.round(tRef.current * 100) / 100,
+      at: putOnAt(tRef.current),
       seconds: defaults?.seconds ?? 3,
       // Big enough to see and to grab (his ask, 2026-11-12: "it's pretty
       // small and hard to click"), in the middle, where a finger finds it.
@@ -1638,7 +1659,7 @@ export function CutsEditor({
     const words: ManualPicture = {
       id,
       source: { kind: 'text', text: '', style: headline?.look.style ?? 'box' },
-      at: Math.round(tRef.current * 100) / 100,
+      at: putOnAt(tRef.current),
       seconds: defaults?.seconds ?? 3,
       position: 'middle',
       widthPct: TEXT_BASE_PCT,
@@ -1663,7 +1684,7 @@ export function CutsEditor({
     const sound: ManualPicture = {
       id,
       source,
-      at: Math.round(tRef.current * 100) / 100,
+      at: putOnAt(tRef.current),
       seconds: Math.round(Math.max(PICTURE_SECONDS.min, source.from === 'effect' ? own : Math.min(own, left)) * 10) / 10,
       position: 'middle',
       widthPct: 0,
@@ -2127,6 +2148,10 @@ export function CutsEditor({
     setKeep(to.keep)
     setOverlays(to.overlays)
     setSelected(null)
+    // What he had picked, taken away by Undo (it had just been put on): no
+    // longer picked. Left picked, the toolbar kept Done and a Delete of
+    // nothing, and the captions' arrow stayed away.
+    setSelectedPic((s) => (s !== null && s !== HEADLINE && !to.overlays.some((o) => o.id === s) ? null : s))
   }
   const undo = () => {
     const previous = past[past.length - 1]
@@ -2181,6 +2206,7 @@ export function CutsEditor({
     clockOn.current = false
     clockFrom.current = null
     overlayRuns.current = new Map()
+    drawnKeep.current = keepRef.current
     scrollTo(from)
     followTime(from)
     p.play(segmentsFrom(keepRef.current, from), canvas, !muteOwn, {
@@ -2302,6 +2328,14 @@ export function CutsEditor({
       }
       const part = partAt(keepRef.current, to)
       const rate = part >= 0 ? speedOf(keepRef.current[part]) : 1
+      // The player stands still while it goes to the next clip (up to a
+      // second on his 4K takes): the videos and sounds he put on wait with
+      // it, on their frame, and go on once it moves again - played on, each
+      // cut put them further ahead of his video, past what they correct.
+      if (!jumpWhilePlaying) {
+        clockOn.current = false
+        clockFrom.current = to
+      }
       scrollTo(to)
       followTime(to)
       if (jumpWhilePlaying) {
@@ -3481,7 +3515,13 @@ export function CutsEditor({
                   key={look.value}
                   label={look.label}
                   active={selectedPicture.source.style === look.value}
-                  onClick={() => setWords(selectedPicture.id, { style: look.value })}
+                  onClick={() => {
+                    if (selectedPicture.source.kind !== 'text' || selectedPicture.source.style === look.value) return
+                    // A step of its own: Undo puts the look back - it used to
+                    // take the words away, all he had typed with them.
+                    record(now())
+                    setWords(selectedPicture.id, { style: look.value })
+                  }}
                   icon={STYLE_ICONS[look.value]}
                 />
               ))}

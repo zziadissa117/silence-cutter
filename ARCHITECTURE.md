@@ -630,7 +630,10 @@ once, muted (`overlayPlay.unlock`), so the iPhone lets them play later without a
 `play()` and a video the phone can't play are reported once a page (`fallback`/`overlay play`), and
 how they went in a Play once a page (`check`/`overlay play`, `overlayPlay.overlayLine`).
 The clock is held (`ctx.suspend`) while the next clip's first frame or sound isn't ready. Stop
-seeks the `<video>` to the frame stopped on and hides the canvas once it is there. A clip whose
+seeks the `<video>` to the frame stopped on and hides the canvas once it is there. A drawn Play
+plays the cut as it was at its tap (`drawnKeep`): a change to the cut while it plays (Undo, Redo, a
+clip's speed, a cut brought back) stops it; a change to what is put on doesn't. In the old element
+Play the videos and sounds put on wait while it jumps to the next clip (`clockFrom` at the jump). A clip whose
 decoder gives up is decoded again once (`Run.retryFailed`); a Play that fails still opens the
 player again for the next Play (`playerTry`); after two failed Plays in a row the old element Play
 (`editPlay.ts`) plays that video (`ownPlayOff`). The first 3 drawn Plays of a page are reported
