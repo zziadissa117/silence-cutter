@@ -17,6 +17,14 @@
 // only the kept parts, exactly as the video will be. Nothing is made until he
 // is done, and the recording itself is never changed - see cuts.ts.
 //
+// A video before him and one after (clips.ts - his ask, 2026-12-15: "A +
+// button on a white square at the very start of the first clip on the
+// timeline, and the same + button at the very end of the whole timeline"):
+// a white + at each end opens the phone's videos at once; the one picked is
+// a clip of its own at that end (EndTile), played in Play and in the finished
+// video, tapped for Done / Muted / Delete. Everything of his sits after the
+// clip before, as in the finished video (endClips.ts).
+//
 // Over the video, as in TikTok's editor: the headline is where it will be -
 // drag it to move it, pinch it to size it - and Overlay puts his own words,
 // a picture or a video (from his phone or the banks) on at the playhead,
@@ -29,9 +37,13 @@
 // frame; and the video is asked for one frame at a time - always the latest
 // place - instead of a new jump on every scroll event.
 
+import { pickArrived, pickSaved } from '../pickWatch'
 import { report } from '../report'
+import { VideoPicker } from '../VideoPicker'
+import type { ClipInfo, ClipPlace } from './clips'
 import { afterClip, clockLeft, playingAt } from './editPlay'
-import { momentsPassed, redrawMoments, segmentsFrom } from './playClock'
+import { endClipId, nearestRaw, offPick, placeAt, rawPos, spotPos, type EndLengths, type EndPicks, type EndSpot, type EndState } from './endClips'
+import { joinedSegments, momentsPassed, redrawMoments, type JoinedRange, type PlaySegment } from './playClock'
 import { PreviewPlayer, playLine } from './previewPlayer'
 import { DeadZone } from './DeadZone'
 import {
@@ -117,10 +129,45 @@ const ROW_H = 34
 
 const clampPx = (px: number) => Math.min(MAX_PX, Math.max(MIN_PX, px))
 
-/** How things stood before a change, for Undo and Redo. */
+/** How things stood before a change, for Undo and Redo: the cuts, what is
+ *  over the video and the videos joined on at the ends (taken as they are
+ *  when a change leaves them be). */
 interface Snapshot {
   keep: Range[]
   overlays: ManualPicture[]
+  ends?: EndState
+}
+
+/** The white + at each end of the timeline (his ask, 2026-12-15): a thumb's
+ *  square, in the clips' row, this far from the clip beside it - further
+ *  while that clip is tapped, so its trim arrow (22 px, and a finger's
+ *  12 px around it) stays free. */
+const END_ADD = 44
+const END_GAP = 10
+const END_GAP_PICKED = 38
+/** Nothing can be put over the videos joined on: the render draws nothing
+ *  over them (render.ts writeClip). */
+const ON_END_CLIP = 'Move the playhead onto your own video - the videos before and after play as they are, with nothing over them.'
+
+/** The videos joined on before and after him (clips.ts) on the timeline -
+ *  EditScreen's timeline editor only (his ask, 2026-12-15): the questions
+ *  page's own clips (job.day.clips), added here with the white + at each end. */
+export interface EndClips {
+  /** This video's own picks and their sound as the screen opens
+   *  (job.day.clips, clips.clipMuted). */
+  start: EndState
+  /** Its angle's clip at each end. */
+  angle: EndPicks
+  /** Every clip on this phone. */
+  all: readonly ClipInfo[]
+  /** A clip's file, from the phone's storage. */
+  load: (id: string) => Promise<Blob | null>
+  /** A video from the phone kept as a clip (clips.addClip): what it is, or
+   *  an error in plain words when it can't be used. */
+  add: (file: File) => Promise<ClipInfo>
+  /** The clips at the ends as they are now - after each change, Undo and
+   *  Redo too: kept for the video at once. */
+  onChange: (state: EndState) => void
 }
 
 /** How near the middle (a share of the frame) a thing has to come to snap
@@ -435,6 +482,7 @@ export interface ClipShift {
 const Track = memo(function Track({
   keep,
   px,
+  lead = 0,
   selected,
   checks,
   strip,
@@ -451,6 +499,8 @@ const Track = memo(function Track({
   onBringBack: (i: number) => void
   keep: Range[]
   px: number
+  /** Where his first clip starts on the timeline: after the video before. */
+  lead?: number
   selected: number | null
   checks: CutCheck[]
   strip: Filmstrip
@@ -464,7 +514,7 @@ const Track = memo(function Track({
   onHandleDown: (i: number, edge: 'start' | 'end', down: ReactPointerEvent<HTMLSpanElement>) => void
 }) {
   const clips = useMemo(() => clipsOf(keep), [keep])
-  const left = (i: number) => clips[i].at * px + (shift && i >= shift.from ? shift.px : 0)
+  const left = (i: number) => (lead + clips[i].at) * px + (shift && i >= shift.from ? shift.px : 0)
   const tile = THUMB.width
   return (
     <>
@@ -472,8 +522,8 @@ const Track = memo(function Track({
         const clip = clips[i]
         const width = clip.length * px
         // The frames of this clip that are on screen.
-        const first = Math.max(0, Math.floor(((from - clip.at) * px) / tile))
-        const last = Math.min(Math.ceil(width / tile) - 1, Math.floor(((to - clip.at) * px) / tile))
+        const first = Math.max(0, Math.floor(((from - lead - clip.at) * px) / tile))
+        const last = Math.min(Math.ceil(width / tile) - 1, Math.floor(((to - lead - clip.at) * px) / tile))
         const tiles: { k: number; src: string | null }[] = []
         // A clip at another speed shows its footage squeezed or stretched.
         const speed = speedOf(part)
@@ -549,7 +599,7 @@ const Track = memo(function Track({
             type="button"
             aria-label={`Check at ${formatPrecise(outputTime(keep, c.start))}`}
             className={`tl-flag${focus === i ? ' on' : ''}`}
-            style={{ left: outputTime(keep, c.start) * px, width: Math.max(10, (outputTime(keep, c.end) - outputTime(keep, c.start)) * px), top: CLIP_TOP - 6 }}
+            style={{ left: (lead + outputTime(keep, c.start)) * px, width: Math.max(10, (outputTime(keep, c.end) - outputTime(keep, c.start)) * px), top: CLIP_TOP - 6 }}
             onClick={(e) => {
               e.stopPropagation()
               onFlag(i)
@@ -560,6 +610,98 @@ const Track = memo(function Track({
     </>
   )
 })
+
+/** A video joined on before or after him (clips.ts) as a clip of its own at
+ *  its end of the timeline (his ask, 2026-12-15: "The added video shows on
+ *  the timeline as its own clip at the start or end"): its frames, its
+ *  length, a hair apart from his own clips and edged in colour, framed in
+ *  white when tapped - no arrows: it plays whole, as the finished video
+ *  plays it. Only the frames around what is on screen are laid out. */
+const EndTile = memo(function EndTile({
+  place,
+  file,
+  seconds,
+  at,
+  px,
+  from,
+  to,
+  muted,
+  selected,
+  paused,
+  onSelect,
+}: {
+  place: ClipPlace
+  /** Its file, once read from the phone: its frames come with it. */
+  file: Blob | null
+  seconds: number
+  /** Where it starts on the timeline (seconds). */
+  at: number
+  px: number
+  /** What is on screen, in seconds of the timeline. */
+  from: number
+  to: number
+  muted: boolean
+  selected: boolean
+  /** Play runs: its small pictures wait, as his own do. */
+  paused: boolean
+  onSelect: (place: ClipPlace | null) => void
+}) {
+  const strip = useFilmstrip(file, seconds, paused)
+  const tile = THUMB.width
+  const width = seconds * px
+  const first = Math.max(0, Math.floor(((from - at) * px) / tile))
+  const last = Math.min(Math.ceil(width / tile) - 1, Math.floor(((to - at) * px) / tile))
+  const tiles: { k: number; src: string | null }[] = []
+  for (let k = first; k <= last; k++) tiles.push({ k, src: frameAt(strip, (k * tile + tile / 2) / px) })
+  const name = place === 'before' ? 'Video before' : 'Video after'
+  return (
+    <div
+      role="button"
+      aria-label={`${name}${muted ? ', muted' : ''}`}
+      aria-pressed={selected}
+      className={`tl-clip tl-end ${place}${selected ? ' on' : ''}`}
+      style={{ left: at * px, width, top: CLIP_TOP, height: CLIP_H }}
+      onClick={(e) => {
+        e.stopPropagation()
+        onSelect(selected ? null : place)
+      }}
+    >
+      <div className="tl-frames">
+        {tiles.map(({ k, src }) =>
+          src ? <img key={k} alt="" src={src} draggable={false} style={{ left: k * tile }} /> : <span key={k} className="tl-frame-empty" style={{ left: k * tile }} />,
+        )}
+      </div>
+      <span className="tl-end-tag" aria-hidden>
+        {muted ? (
+          <svg viewBox="0 0 24 24">
+            <path d="M4 10v4h4l5 4V6L8 10H4zM16 9l6 6M22 9l-6 6" />
+          </svg>
+        ) : null}
+        {place === 'before' ? 'Before' : 'After'}
+      </span>
+    </div>
+  )
+})
+
+/** The white + at one end of the timeline (his ask, 2026-12-15): a tap opens
+ *  the phone's videos at once - the file input itself laid over the square,
+ *  so the tap lands on it (VideoPicker: a hidden input opened from a
+ *  button's click lost picks on an iPhone). */
+function EndAdd({ place, left, busy, onFiles }: { place: ClipPlace; left: number; busy: boolean; onFiles: (files: File[]) => void }) {
+  return (
+    <span className={`tl-end-add-slot${busy ? ' busy' : ''}`} style={{ left, top: CLIP_TOP + (CLIP_H - END_ADD) / 2, width: END_ADD, height: END_ADD }}>
+      <VideoPicker className={`tl-end-add ${place}`} label={place === 'before' ? 'Add a video before' : 'Add a video after'} onFiles={onFiles}>
+        {busy ? (
+          <span className="tl-end-spin" aria-hidden />
+        ) : (
+          <svg viewBox="0 0 24 24" aria-hidden>
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+        )}
+      </VideoPicker>
+    </span>
+  )
+}
 
 /** One thing on the timeline's rows: words, a picture or a video he put on,
  *  or the headline - where it comes up in the video and for how long. */
@@ -805,6 +947,7 @@ export function CutsEditor({
   cutsOnly = false,
   fitScreen = false,
   approve,
+  ends,
 }: {
   name: string
   /** The recording, or null while it is being fetched from storage. */
@@ -921,17 +1064,34 @@ export function CutsEditor({
   /** Approve, at the right of the toolbar's row (his ask, 2026-12-15: "Put
    *  the Approve button in the bottom toolbar row"). */
   approve?: { label: string; onApprove: () => void }
+  /** The videos joined on before and after him, at the timeline's two ends
+   *  with a white + to add one (his ask, 2026-12-15) - in the timeline
+   *  editor, not the quick check or a clip's own timeline (cutsOnly).
+   *  Absent: none here (a reaction). */
+  ends?: EndClips
 }) {
   const [keep, setKeep] = useState(initial)
   /** On one screen (fitScreen): the timeline editor, not the quick check. */
   const fits = fitScreen && !quick
+  /** The videos joined on at the ends, here: the timeline editor only - the
+   *  quick check and a clip's own timeline stay as they were. */
+  const endsOn = ends !== undefined && !cutsOnly && !quick
+  /** This video's clips at the ends as he changes them here (each change
+   *  kept at once, ends.onChange), for Undo and Redo with the rest. */
+  const [endState, setEndState] = useState<EndState>(() => ends?.start ?? { picks: {}, mute: {} })
+  const endStateRef = useRef(endState)
+  endStateRef.current = endState
+  const endsRef = useRef(ends)
+  endsRef.current = ends
   // Undo and redo (the arrows at the top): the cuts and what is over the
   // video, as they were before each change.
   const [past, setPast] = useState<Snapshot[]>([])
   const [future, setFuture] = useState<Snapshot[]>([])
-  /** A change is about to be made: how things were, for Undo. */
+  /** A change is about to be made: how things were, for Undo - the clips at
+   *  the ends as they are, when the change leaves them be. */
   const record = (before: Snapshot) => {
-    setPast((h) => [...h.slice(-49), before])
+    const whole = { ...before, ends: before.ends ?? endStateRef.current }
+    setPast((h) => [...h.slice(-49), whole])
     setFuture([])
   }
   const [t, setT] = useState(initial[0]?.start ?? 0)
@@ -973,11 +1133,15 @@ export function CutsEditor({
   // A clip or a thing on the video tapped brings up its own tools, and the
   // panel open closes - as in TikTok's editor: no picker is left open under
   // tools that aren't its own. A clip's speeds go with the clip.
-  const tapped = selected !== null ? `clip:${selected}` : selectedPic !== null ? `pic:${selectedPic}` : null
+  /** A video joined on at an end, tapped: Done, Muted / Sound on, Delete. */
+  const [selectedEnd, setSelectedEnd] = useState<ClipPlace | null>(null)
+  const tapped = selected !== null ? `clip:${selected}` : selectedPic !== null ? `pic:${selectedPic}` : selectedEnd !== null ? `end:${selectedEnd}` : null
   const [panelFor, setPanelFor] = useState(tapped)
   if (panelFor !== tapped) {
     setPanelFor(tapped)
     if (panel !== null && (tapped !== null || goesWithTapped(panel))) setPanel(null)
+    // A clip of his or a thing on the video tapped: a video joined on no longer is.
+    if (selectedEnd !== null && (selected !== null || selectedPic !== null)) setSelectedEnd(null)
     // Something else tapped: the headline's words are done (kept below).
     if (editingHeadline && tapped !== `pic:${HEADLINE}`) setEditingHeadline(false)
     // ...and his words being typed.
@@ -1076,6 +1240,8 @@ export function CutsEditor({
     const ctx = c.getContext('2d')
     if (!ctx) return
     ctx.clearRect(0, 0, w, h)
+    // In a video joined on: nothing over it, as in the finished video.
+    if (endSpotRef.current) return
     // His words and the headline first: the captions go over them, as in
     // the render.
     const own = drawn.current
@@ -1170,6 +1336,36 @@ export function CutsEditor({
   const inPart = partAt(keep, t)
   const total = keptLength(keep)
 
+  // The videos joined on at the ends (endClips.ts): the clip at each, its
+  // length on the timeline (the render's own: clips.addClip `seconds`) and
+  // its file, read from the phone once - for its frames, its picture under
+  // the playhead and Play. One no longer on the phone isn't shown, as the
+  // finished video leaves it out.
+  const [addedClips, setAddedClips] = useState<ClipInfo[]>([])
+  const [endFiles, setEndFiles] = useState<Record<string, Blob | null>>({})
+  const endFilesRef = useRef(endFiles)
+  endFilesRef.current = endFiles
+  const endInfo = (place: ClipPlace): ClipInfo | null => {
+    if (!endsOn || !ends) return null
+    const id = endClipId(endState, ends.angle, place)
+    if (!id || endFiles[id] === null) return null
+    return addedClips.find((c) => c.id === id) ?? ends.all.find((c) => c.id === id) ?? null
+  }
+  const beforeEnd = endInfo('before')
+  const afterEnd = endInfo('after')
+  const lead = beforeEnd?.seconds ?? 0
+  const tail = afterEnd?.seconds ?? 0
+  /** The whole timeline: the clip before, his kept parts, the clip after. */
+  const fullLength = lead + total + tail
+  const endLengths = useMemo<EndLengths>(() => ({ lead, tail }), [lead, tail])
+  const endLengthsRef = useRef(endLengths)
+  endLengthsRef.current = endLengths
+  /** The playhead in a video joined on - where in it (his recording waits
+   *  under it on his nearest moment, tRef) - or null on his own. Its ref
+   *  follows every frame; the state, as `t` does, when React draws. */
+  const endSpotRef = useRef<EndSpot | null>(null)
+  const [endSpot, setEndSpot] = useState<EndSpot | null>(null)
+
   // --- The video: one frame asked for at a time, always the latest place.
   // While his finger moves the timeline, the nearest frame the phone can
   // show at once (fastSeek - Safari's key-frame seek); the exact frame once it
@@ -1240,14 +1436,17 @@ export function CutsEditor({
   const unlocked = useRef(new WeakSet<object>())
   /** The videos and sounds he put on, at raw moment `to` of Play's clock -
    *  on each of its frames, not on React's redraws (his report, 2026-12-15:
-   *  "Overlay video sometimes doesn't play when I press Play"). */
-  const followOverlays = useCallback((to: number) => {
-    if (!clockOn.current && clockFrom.current !== null && to > clockFrom.current + 1e-4) {
+   *  "Overlay video sometimes doesn't play when I press Play"). In a video
+   *  joined on at an end, `at` is where that is on his own video's clock:
+   *  before his first moment (all of them still, on their first frame) or
+   *  after his last (all of them done) - nothing is over a clip joined on. */
+  const followOverlays = useCallback((to: number, at?: number) => {
+    if (at === undefined && !clockOn.current && clockFrom.current !== null && to > clockFrom.current + 1e-4) {
       clockOn.current = true
       clockFrom.current = null
     }
     const k = keepRef.current
-    const out = outputTime(k, to)
+    const out = at ?? outputTime(k, to)
     const now = performance.now()
     for (const o of overlaysRef.current) {
       const picture = isVideo(o)
@@ -1271,7 +1470,38 @@ export function CutsEditor({
       })
     }
   }, [])
+  /** The section itself: a class on it hides everything over the video at
+   *  once while the playhead is in a video joined on (`at-end`). */
+  const screen = useRef<HTMLElement>(null)
+  /** The timer: where the playhead is on the whole timeline - the video
+   *  before, his, the video after - over how long it all runs. */
+  const timerText = useCallback((pos: number) => {
+    const ends = endLengthsRef.current
+    return `${formatPrecise(pos)} / ${formatPrecise(ends.lead + keptLength(keepRef.current) + ends.tail)}`
+  }, [])
+  /** Where the playhead is on the whole timeline, now. */
+  const hereNow = useCallback(() => {
+    const spot = endSpotRef.current
+    return spot ? spotPos(keepRef.current, endLengthsRef.current, spot) : rawPos(keepRef.current, endLengthsRef.current, tRef.current)
+  }, [])
+  /** The playhead back on his own video, out of a video joined on - and the
+   *  note that nothing goes over a video joined on gone with it. */
+  const leaveEnd = useCallback(() => {
+    if (!endSpotRef.current) return
+    endSpotRef.current = null
+    screen.current?.classList.remove('at-end')
+    setEndSpot(null)
+    setPicNote((note) => (note === ON_END_CLIP ? null : note))
+  }, [])
+  /** What he put on, while the playhead is in a video joined on: nothing of
+   *  it plays - still on its first frame before his video, done after it. */
+  const followOverlaysHere = useCallback(() => {
+    const spot = endSpotRef.current
+    if (spot) followOverlays(tRef.current, spot.place === 'before' ? -1e6 : 1e6)
+    else followOverlays(tRef.current)
+  }, [followOverlays])
   const followTime = useCallback((to: number) => {
+    leaveEnd()
     tRef.current = to
     if (playingRef.current) {
       // Playing: drawn right here, in the frame the picture is drawn in -
@@ -1283,7 +1513,8 @@ export function CutsEditor({
       // timeline - and once a second.
       const k = keepRef.current
       const out = outputTime(k, to)
-      if (timer.current) timer.current.textContent = `${formatPrecise(out)} / ${formatPrecise(keptLength(k))}`
+      const pos = endLengthsRef.current.lead + out
+      if (timer.current) timer.current.textContent = timerText(pos)
       repaintRef.current()
       for (const listener of listeners.current) listener(to, true)
       followOverlays(to)
@@ -1292,7 +1523,7 @@ export function CutsEditor({
       const now = performance.now()
       const passed = momentsPassed(moments, out)
       const clip = partAt(k, to)
-      const stretch = Math.floor(out / chunk)
+      const stretch = Math.floor(pos / chunk)
       if (everyFrame || passed !== last.passed || clip !== last.clip || stretch !== last.chunk || now - last.at >= PLAY_REDRAW_MS) {
         lastRedraw.current = { at: now, passed, clip, chunk: stretch }
         setT(to)
@@ -1306,14 +1537,60 @@ export function CutsEditor({
         setT(tRef.current)
         return
       }
-      const k = keepRef.current
-      if (timer.current) timer.current.textContent = `${formatPrecise(outputTime(k, tRef.current))} / ${formatPrecise(keptLength(k))}`
+      if (timer.current) timer.current.textContent = timerText(hereNow())
       repaintRef.current()
       for (const listener of listeners.current) listener(tRef.current, false)
       window.clearTimeout(idleTime.current)
-      idleTime.current = window.setTimeout(() => setT(tRef.current), 120)
+      idleTime.current = window.setTimeout(() => {
+        setT(tRef.current)
+        setEndSpot(endSpotRef.current)
+      }, 120)
     })
-  }, [followOverlays])
+  }, [followOverlays, leaveEnd, timerText, hereNow])
+  /** The playhead in a video joined on at an end (his ask, 2026-12-15: the
+   *  added video "plays in the preview"): `local` seconds into it. His
+   *  recording waits under it on his nearest moment; the clip's own frame
+   *  shows - its view while still, Play's canvas while playing - with
+   *  nothing over it, as in the finished video (render.ts writeClip). Drawn
+   *  like followTime: the timer each frame, React only coming in or going
+   *  out, at each stretch of timeline and once a second. */
+  const followEnd = useCallback(
+    (place: ClipPlace, local: number) => {
+      const k = keepRef.current
+      const was = endSpotRef.current
+      const spot: EndSpot = { place, local }
+      const into = !was || was.place !== place
+      endSpotRef.current = spot
+      tRef.current = nearestRaw(k, place)
+      const pos = spotPos(k, endLengthsRef.current, spot)
+      if (timer.current) timer.current.textContent = timerText(pos)
+      if (into) {
+        // Everything over the video hidden at once, not a frame later.
+        screen.current?.classList.add('at-end')
+        repaintRef.current()
+        setEndSpot(spot)
+      }
+      if (playingRef.current) {
+        followOverlaysHere()
+        for (const listener of listeners.current) listener(tRef.current, true)
+        const last = lastRedraw.current
+        const now = performance.now()
+        const stretch = Math.floor(pos / playFollow.current.chunk)
+        if (into || stretch !== last.chunk || now - last.at >= PLAY_REDRAW_MS) {
+          lastRedraw.current = { at: now, passed: -1, clip: place === 'before' ? -3 : -4, chunk: stretch }
+          setEndSpot(spot)
+        }
+        return
+      }
+      for (const listener of listeners.current) listener(tRef.current, false)
+      window.clearTimeout(idleTime.current)
+      idleTime.current = window.setTimeout(() => {
+        setT(tRef.current)
+        setEndSpot(endSpotRef.current)
+      }, 120)
+    },
+    [followOverlaysHere, timerText],
+  )
   useEffect(
     () => () => {
       cancelAnimationFrame(showTime.current)
@@ -1341,12 +1618,10 @@ export function CutsEditor({
   /** Where Stop scrolled it to, putting it back from its slide: that scroll
    *  isn't his finger. */
   const ownScroll = useRef<number | null>(null)
-  /** Puts raw moment `to` under the playhead by scrolling the timeline
-   *  there - the timeline shows only what plays, so where it is in the video. */
-  const scrollTo = useCallback((to: number) => {
+  /** Puts `x` px of the timeline under the playhead by scrolling it there. */
+  const scrollToX = useCallback((x: number) => {
     const s = strip.current
     if (!s) return
-    const x = outputTime(keepRef.current, to) * pxRef.current
     const slide = track.current
     if (playingRef.current && slide) {
       slide.style.transform = `translate3d(${s.scrollLeft - x}px, 0, 0)`
@@ -1362,6 +1637,19 @@ export function CutsEditor({
     }
     s.scrollLeft = x
   }, [])
+  /** Puts raw moment `to` under the playhead by scrolling the timeline
+   *  there - the timeline shows only what plays, so where it is in the video
+   *  (after the video joined on before him, endClips.ts). */
+  const scrollTo = useCallback((to: number) => scrollToX(rawPos(keepRef.current, endLengthsRef.current, to) * pxRef.current), [scrollToX])
+  /** The same for a moment in a video joined on at an end. */
+  const scrollToSpot = useCallback((spot: EndSpot) => scrollToX(spotPos(keepRef.current, endLengthsRef.current, spot) * pxRef.current), [scrollToX])
+  /** The timeline under the playhead where the playhead is: in a video
+   *  joined on, or on his own. */
+  const scrollHere = useCallback(() => {
+    const spot = endSpotRef.current
+    if (spot) scrollToSpot(spot)
+    else scrollTo(tRef.current)
+  }, [scrollTo, scrollToSpot])
 
   // Where the timeline starts: the first kept part under the playhead.
   useEffect(() => {
@@ -1370,8 +1658,28 @@ export function CutsEditor({
 
   // Zooming keeps the moment under the playhead where it is.
   useLayoutEffect(() => {
-    scrollTo(tRef.current)
-  }, [px, scrollTo])
+    scrollHere()
+  }, [px, scrollHere])
+
+  // A video joined on put on or taken off, and the timeline shown from the
+  // quick check: laid out again around where the playhead is - in the clip
+  // (the one just added: on its first frame), or on the same moment of his
+  // video. In a clip taken off, on his nearest moment.
+  const laidEnds = useRef({ lead, tail, quick })
+  useLayoutEffect(() => {
+    const was = laidEnds.current
+    if (was.lead === lead && was.tail === tail && was.quick === quick) return
+    laidEnds.current = { lead, tail, quick }
+    const spot = endSpotRef.current
+    const length = spot ? (spot.place === 'before' ? lead : tail) : 0
+    if (spot && length <= 0) {
+      leaveEnd()
+      seek(tRef.current)
+    } else if (spot && spot.local > length - 0.001) endSpotRef.current = { ...spot, local: Math.max(0, length - 0.001) }
+    scrollHere()
+    if (timer.current) timer.current.textContent = timerText(hereNow())
+    repaintRef.current()
+  }, [lead, tail, quick, leaveEnd, scrollHere, seek, timerText, hereNow])
 
   // Counts each Play and each stop: what a Play left waiting (a clip's end, a
   // jump being made) knows it is no longer the one playing.
@@ -1410,13 +1718,18 @@ export function CutsEditor({
   }, [file])
   // The Cutter's own Play for this recording, when this phone can decode it -
   // and opened again, fresh, after it failed.
+  /** Counts the Cutter's Plays opened: the videos joined on are opened with each. */
+  const [playerOpen, setPlayerOpen] = useState(0)
   useEffect(() => {
     const ctx = audio.current
     if (!file || !ctx || ownOff) return
     let gone = false
     void PreviewPlayer.open(file, ctx).then((p) => {
       if (gone) p?.close()
-      else preview.current = p
+      else {
+        preview.current = p
+        setPlayerOpen((n) => n + 1)
+      }
     })
     return () => {
       gone = true
@@ -1427,6 +1740,61 @@ export function CutsEditor({
   /** The clips the Cutter's own Play is playing: the cut as it was when he
    *  tapped Play (playDrawn). */
   const drawnKeep = useRef<Range[] | null>(null)
+  // --- The videos joined on, still: each in a view of its own over his video
+  // (EndView), on the frame under the playhead - a quick one while his finger
+  // moves the timeline, the exact one when it stops, as his own video.
+  const endViews = useRef(new Map<ClipPlace, HTMLVideoElement>())
+  const endSeeking = useRef(new Map<ClipPlace, { busy: boolean; want: number | null; since: number; fast: boolean }>())
+  const endSeekOf = (place: ClipPlace) => {
+    let s = endSeeking.current.get(place)
+    if (!s) endSeeking.current.set(place, (s = { busy: false, want: null, since: 0, fast: false }))
+    return s
+  }
+  const pumpEnd = useCallback((place: ClipPlace) => {
+    const v = endViews.current.get(place)
+    const s = endSeekOf(place)
+    if (s.busy && performance.now() - s.since > 1000) s.busy = false
+    if (!v || v.readyState < 1 || s.busy || s.want === null) return
+    // On its own clock from the first frame the finished video shows of it.
+    const origin = preview.current?.joinedRange(place)?.first ?? 0
+    const end = Number.isFinite(v.duration) && v.duration > 0 ? v.duration - 0.001 : Number.POSITIVE_INFINITY
+    const to = Math.min(Math.max(0, origin + s.want), end)
+    s.want = null
+    if (Math.abs(v.currentTime - to) < 0.0005) return
+    s.busy = true
+    s.since = performance.now()
+    if (s.fast && typeof v.fastSeek === 'function') v.fastSeek(to)
+    else v.currentTime = to
+  }, [])
+  const seekEnd = useCallback(
+    (place: ClipPlace, local: number) => {
+      const s = endSeekOf(place)
+      s.want = local
+      s.fast = false
+      pumpEnd(place)
+    },
+    [pumpEnd],
+  )
+  const settleEnd = useRef(0)
+  const scrubEnd = useCallback(
+    (place: ClipPlace, local: number) => {
+      const s = endSeekOf(place)
+      s.want = local
+      s.fast = true
+      pumpEnd(place)
+      window.clearTimeout(settleEnd.current)
+      settleEnd.current = window.setTimeout(() => {
+        const spot = endSpotRef.current
+        if (spot?.place === place) seekEnd(place, spot.local)
+      }, 140)
+    },
+    [pumpEnd, seekEnd],
+  )
+  useEffect(() => () => window.clearTimeout(settleEnd.current), [])
+  /** The clips at the ends a drawn Play started with: changed while it
+   *  plays (Delete, Muted, Undo), it stops, as a cut changed does. */
+  const drawnEnds = useRef<EndState | null>(null)
+
   const stop = useCallback(() => {
     playRun.current += 1
     cancelAnimationFrame(frame.current)
@@ -1434,13 +1802,26 @@ export function CutsEditor({
     const p = preview.current
     const numbers = p?.numbers()
     const at = p?.stop()
+    const seg = p?.lastSegment?.() ?? null
     if (at != null && drawnUp.current) {
-      // Drawn by the Cutter: the video is sent to the same frame, and the
-      // canvas goes once it shows it - nothing jumps.
-      tRef.current = at
-      seek(at)
-      const v = video.current
-      if (v && !v.seeking && !seeking.current.busy && Math.abs(v.currentTime - at) < 0.0005) hideDrawn()
+      if (seg?.clip) {
+        // Stopped in a video joined on: the playhead stays in it, its frame
+        // on Play's canvas until its own view shows the same one.
+        const spot: EndSpot = { place: seg.clip.place, local: Math.max(0, at - seg.clip.origin) }
+        endSpotRef.current = spot
+        tRef.current = nearestRaw(keepRef.current, spot.place)
+        screen.current?.classList.add('at-end')
+        seekEnd(spot.place, spot.local)
+        seek(tRef.current)
+      } else {
+        // Drawn by the Cutter: the video is sent to the same frame, and the
+        // canvas goes once it shows it - nothing jumps.
+        leaveEnd()
+        tRef.current = at
+        seek(at)
+        const v = video.current
+        if (v && !v.seeking && !seeking.current.busy && Math.abs(v.currentTime - at) < 0.0005) hideDrawn()
+      }
       // Played without failing: its failures are no longer in a row.
       if (!failing.current) drawnFails.current = 0
       // How the page's first few Plays went (playLine): what still stutters
@@ -1466,11 +1847,13 @@ export function CutsEditor({
     }
     playingRef.current = false
     drawnKeep.current = null
+    drawnEnds.current = null
     // The timeline back from its slide, scrolled to where it stopped.
-    if (slid.current) scrollTo(tRef.current)
+    if (slid.current) scrollHere()
     lastRedraw.current = { at: 0, passed: -1, clip: -2, chunk: -1 }
     setPlaying(false)
     setT(tRef.current)
+    setEndSpot(endSpotRef.current)
   }, [seek]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // The cut changed while it played (Undo, Redo, a clip's speed, a cut
@@ -1481,6 +1864,10 @@ export function CutsEditor({
   useEffect(() => {
     if (playingRef.current && drawnKeep.current !== null && drawnKeep.current !== keep) stop()
   }, [keep, stop])
+  // ...and the videos joined on changed while it played.
+  useEffect(() => {
+    if (playingRef.current && drawnEnds.current !== null && drawnEnds.current !== endState) stop()
+  }, [endState, stop])
 
   const onScroll = () => {
     // Following playback: the page moved it, not his finger.
@@ -1501,11 +1888,22 @@ export function CutsEditor({
       setScrollChunk(at)
     }
     const k = keepRef.current
-    let to = sourceAt(k, Math.max(0, s.scrollLeft / pxRef.current))
-    // Past the last frame: on it.
-    if (partAt(k, to) < 0 && k.length > 0) to = Math.max(k[k.length - 1].start, k[k.length - 1].end - 0.001)
-    followTime(to)
-    scrub(to)
+    const ends = endLengthsRef.current
+    const pos = Math.max(0, s.scrollLeft / pxRef.current)
+    // Still where the playhead was put in a video joined on - a scroll to it
+    // lands on whole pixels: left there, not taken for the next clip.
+    const spot = endSpotRef.current
+    if (spot && Math.abs(spotPos(k, ends, spot) - pos) * pxRef.current < 1.5) return
+    // In the video before or after him: its own frame (endClips.placeAt);
+    // on his own, his moment there - past his last frame, on it.
+    const place = placeAt(k, ends, pos)
+    if ('end' in place) {
+      followEnd(place.end.place, place.end.local)
+      scrubEnd(place.end.place, place.end.local)
+      return
+    }
+    followTime(place.raw)
+    scrub(place.raw)
   }
 
   // What is shown on the video: bank pictures from the bank, bank videos from
@@ -1565,6 +1963,66 @@ export function CutsEditor({
     [],
   )
 
+  // The videos joined on: each read from the phone once (one added here is in
+  // hand already), shown in its view and opened for the Cutter's Play.
+  const beforeId = beforeEnd?.id ?? null
+  const afterId = afterEnd?.id ?? null
+  const endLoading = useRef(new Set<string>())
+  useEffect(() => {
+    for (const id of [beforeId, afterId]) {
+      if (!id || id in endFilesRef.current || endLoading.current.has(id)) continue
+      endLoading.current.add(id)
+      const load = endsRef.current?.load
+      void (load ? load(id) : Promise.resolve(null))
+        .catch(() => null)
+        .then((blob) => {
+          endLoading.current.delete(id)
+          // Not on this phone any more (null): left out, as the finished video leaves it out.
+          if (open.current) setEndFiles((files) => (id in files ? files : { ...files, [id]: blob }))
+        })
+    }
+  }, [beforeId, afterId])
+  const beforeFile = beforeId ? (endFiles[beforeId] ?? null) : null
+  const afterFile = afterId ? (endFiles[afterId] ?? null) : null
+  const [beforeUrl, setBeforeUrl] = useState<string | null>(null)
+  const [afterUrl, setAfterUrl] = useState<string | null>(null)
+  useEffect(() => {
+    if (!beforeFile) {
+      setBeforeUrl(null)
+      return
+    }
+    const next = URL.createObjectURL(beforeFile)
+    setBeforeUrl(next)
+    return () => URL.revokeObjectURL(next)
+  }, [beforeFile])
+  useEffect(() => {
+    if (!afterFile) {
+      setAfterUrl(null)
+      return
+    }
+    const next = URL.createObjectURL(afterFile)
+    setAfterUrl(next)
+    return () => URL.revokeObjectURL(next)
+  }, [afterFile])
+  // Opened for the Cutter's Play as they come, and again with a Play opened
+  // again; none at an end lets go of the one there.
+  useEffect(() => {
+    const p = preview.current
+    if (!p) return
+    void p.join('before', beforeFile)
+    void p.join('after', afterFile)
+  }, [playerOpen, beforeFile, afterFile])
+  // Each loaded once its file is set, as his own video is: iOS Safari left a
+  // blob video unloaded (a seek that never ends) until load() was asked for -
+  // its frame would never show when the playhead comes into it.
+  useEffect(() => {
+    for (const el of endViews.current.values()) {
+      if (el.dataset.loaded === el.src) continue
+      el.dataset.loaded = el.src
+      el.load()
+    }
+  }, [beforeUrl, afterUrl])
+
   /** The banks' pictures and videos as thumbnails, while choosing. */
   const [bankUrls, setBankUrls] = useState<Record<string, string>>({})
   useEffect(() => {
@@ -1601,6 +2059,11 @@ export function CutsEditor({
       setPanel(null)
       return
     }
+    if (endSpotRef.current) {
+      setPanel(null)
+      setPicNote(ON_END_CLIP)
+      return
+    }
     if (partAt(keepRef.current, tRef.current) < 0) {
       setPanel(null)
       setPicNote(onCutPart)
@@ -1629,8 +2092,8 @@ export function CutsEditor({
    *  there, so the playhead has to be on a part of the video that is kept.
    *  A video stays up for its own length, at most a minute. */
   const addOverlay = (source: ManualPicture['source'], file?: Blob, length?: number | null): string | null => {
-    if (partAt(keepRef.current, tRef.current) < 0) {
-      setPicNote(onCutPart)
+    if (endSpotRef.current || partAt(keepRef.current, tRef.current) < 0) {
+      setPicNote(endSpotRef.current ? ON_END_CLIP : onCutPart)
       return null
     }
     const id = newPictureId()
@@ -1661,8 +2124,8 @@ export function CutsEditor({
    *  over the timeline). Overlay's first choice, Words (his ask, 2026-12-15:
    *  "Overlay offers Words next to pictures and videos"). */
   const addText = () => {
-    if (partAt(keepRef.current, tRef.current) < 0) {
-      setPicNote(onCutPart)
+    if (endSpotRef.current || partAt(keepRef.current, tRef.current) < 0) {
+      setPicNote(endSpotRef.current ? ON_END_CLIP : onCutPart)
       return
     }
     const id = newPictureId()
@@ -1687,6 +2150,11 @@ export function CutsEditor({
   /** A sound at the playhead: an effect for its own length, a song or a file
    *  of his to the end of the video (or of itself). */
   const addSound = ({ source, length, file }: PickedSound) => {
+    if (endSpotRef.current) {
+      setPanel(null)
+      setPicNote(ON_END_CLIP)
+      return
+    }
     const id = newPictureId()
     if (file) newFiles.current.set(id, file)
     const left = Math.max(PICTURE_SECONDS.min, keptLength(keepRef.current) - outputTime(keepRef.current, tRef.current))
@@ -1746,14 +2214,27 @@ export function CutsEditor({
   const pickPicture = (o: ManualPicture) => {
     setSelected(null)
     setSelectedPic(o.id)
+    // In a video joined on, nothing is over the video: the playhead to where
+    // it comes up, so it shows where it really is.
+    if (!endSpotRef.current) return
+    stop()
+    const at = playableFrom(keepRef.current, o.at) ?? keepRef.current[0]?.start ?? 0
+    scrollTo(at)
+    followTime(at)
+    seek(at)
   }
 
   // What is up at the playhead - and the one being edited, wherever the
   // playhead is - on the finished video's own clock, as the render times it.
   const outT = outputTime(keep, t)
+  /** Where the playhead is on the whole timeline: in a video joined on, or
+   *  on his own after the one before. */
+  const posNow = endSpot ? spotPos(keep, endLengths, endSpot) : lead + outT
+  /** His clip under the playhead - none while it is in a video joined on. */
+  const onPart = endSpot ? -1 : inPart
   useLayoutEffect(() => {
-    if (timer.current) timer.current.textContent = `${formatPrecise(outT)} / ${formatPrecise(total)}`
-  }, [outT, total])
+    if (timer.current) timer.current.textContent = timerText(posNow)
+  }, [posNow, fullLength, timerText])
   const upAt = (o: ManualPicture) => {
     const from = outputTime(keep, o.at)
     return outT >= from && outT < from + o.seconds
@@ -2067,7 +2548,7 @@ export function CutsEditor({
   const goToHeadline = () => {
     setSelected(null)
     setSelectedPic(HEADLINE)
-    if (outputTime(keepRef.current, tRef.current) < headlineSecs) return
+    if (!endSpotRef.current && outputTime(keepRef.current, tRef.current) < headlineSecs) return
     stop()
     const from = keepRef.current[0]?.start ?? 0
     scrollTo(from)
@@ -2155,30 +2636,113 @@ export function CutsEditor({
   }
   const bringBack = useCallback((i: number) => bringBackRef.current(i), [])
 
-  const now = (): Snapshot => ({ keep: keepRef.current, overlays: overlaysRef.current })
+  const now = (): Snapshot => ({ keep: keepRef.current, overlays: overlaysRef.current, ends: endStateRef.current })
+  /** The clips at the ends as they are to be now: kept for the video at once
+   *  (ends.onChange - the questions page's own job.day.clips). */
+  const applyEnds = (next: EndState) => {
+    if (JSON.stringify(next) === JSON.stringify(endStateRef.current)) return
+    endStateRef.current = next
+    setEndState(next)
+    endsRef.current?.onChange(next)
+  }
   const restore = (to: Snapshot) => {
     setKeep(to.keep)
     setOverlays(to.overlays)
+    if (to.ends) applyEnds(to.ends)
     setSelected(null)
+    setSelectedEnd(null)
     // What he had picked, taken away by Undo (it had just been put on): no
     // longer picked. Left picked, the toolbar kept Done and a Delete of
     // nothing, and the captions' arrow stayed away.
     setSelectedPic((s) => (s !== null && s !== HEADLINE && !to.overlays.some((o) => o.id === s) ? null : s))
   }
+  // How things stand is taken before they are put back: in the list's
+  // updater it was read after (the clips at the ends are put back at once),
+  // and Redo brought back what Undo had just put back.
   const undo = () => {
     const previous = past[past.length - 1]
     if (!previous) return
+    const current = now()
     setPast((h) => h.slice(0, -1))
-    setFuture((f) => [...f, now()])
+    setFuture((f) => [...f, current])
     restore(previous)
   }
   const redo = () => {
     const next = future[future.length - 1]
     if (!next) return
+    const current = now()
     setFuture((f) => f.slice(0, -1))
-    setPast((h) => [...h, now()])
+    setPast((h) => [...h, current])
     restore(next)
   }
+
+  /** A video from his phone at one end (his ask, 2026-12-15: "Tapping the
+   *  start + adds a video from my phone before the video; the end + adds one
+   *  after. Instantly, right from the timeline"): kept as the questions
+   *  page's Add keeps it (clips.addClip), picked for this video, and the
+   *  playhead on its first frame - it shows at once. */
+  const [endAdding, setEndAdding] = useState<ClipPlace | null>(null)
+  const addEnd = (place: ClipPlace, files: File[]) => {
+    // Told like every pick, or the picker watch takes a clip that arrived
+    // fine for one the iPhone never handed over.
+    const problem = pickArrived(files)
+    const file = files[0]
+    const add = endsRef.current?.add
+    if (problem || !file || !add) {
+      if (problem) setPicNote(problem)
+      else pickSaved()
+      return
+    }
+    stop()
+    setPicNote(null)
+    setEndAdding(place)
+    void add(file)
+      .then(
+        (clip) => {
+          if (!open.current) return
+          record(now())
+          setAddedClips((list) => [...list.filter((c) => c.id !== clip.id), clip])
+          setEndFiles((files) => ({ ...files, [clip.id]: file }))
+          applyEnds({ ...endStateRef.current, picks: { ...endStateRef.current.picks, [place]: clip.id } })
+          setSelected(null)
+          setSelectedPic(null)
+          setSelectedEnd(null)
+          // On its first frame: laid out with it (laidEnds), shown in its view.
+          followEnd(place, 0)
+          seekEnd(place, 0)
+        },
+        (error: unknown) => {
+          if (open.current) setPicNote(error instanceof Error ? error.message : String(error))
+        },
+      )
+      .finally(() => {
+        if (open.current) setEndAdding(null)
+        pickSaved()
+      })
+  }
+  /** A video joined on taken off this video: none at that end - "none" over
+   *  its angle's, as the questions page's None (Undo puts it back). */
+  const removeEnd = (place: ClipPlace) => {
+    stop()
+    record(now())
+    const picks = { ...endStateRef.current.picks }
+    const off = offPick(endsRef.current?.angle ?? {}, place)
+    if (off) picks[place] = off
+    else delete picks[place]
+    applyEnds({ ...endStateRef.current, picks })
+    setSelectedEnd(null)
+  }
+  /** A video joined on heard or not, here and in the finished video. */
+  const muteEnd = (place: ClipPlace, muted: boolean) => {
+    stop()
+    record(now())
+    applyEnds({ ...endStateRef.current, mute: { ...endStateRef.current.mute, [place]: muted } })
+  }
+  const onEndTap = useCallback((place: ClipPlace | null) => {
+    setSelected(null)
+    setSelectedPic(null)
+    setSelectedEnd(place)
+  }, [])
 
   /** Plays the kept parts from the playhead, drawn by the Cutter (his ask,
    *  2026-12-07: like TikTok's editor - the picture never stops at a cut, the
@@ -2219,17 +2783,38 @@ export function CutsEditor({
     clockFrom.current = null
     overlayRuns.current = new Map()
     drawnKeep.current = keepRef.current
-    scrollTo(from)
-    followTime(from)
-    p.play(segmentsFrom(keepRef.current, from), canvas, !muteOwn, {
+    drawnEnds.current = endStateRef.current
+    // The videos joined on that are ready, played with him: the one before
+    // (from where the playhead is in it), his kept parts, the one after - as
+    // the finished video plays them (playClock.joinedSegments).
+    const joined: Partial<Record<ClipPlace, JoinedRange>> = {}
+    for (const place of ['before', 'after'] as const) {
+      const range = endLengthsRef.current[place === 'before' ? 'lead' : 'tail'] > 0 ? p.joinedRange(place) : null
+      if (range) joined[place] = { ...range, muted: endStateRef.current.mute[place] === true }
+    }
+    const spot = endSpotRef.current
+    if (spot) {
+      scrollToSpot(spot)
+      followEnd(spot.place, spot.local)
+    } else {
+      scrollTo(from)
+      followTime(from)
+    }
+    p.play(joinedSegments(keepRef.current, spot ? { end: spot } : { raw: from }, joined), canvas, !muteOwn, {
       onStarted: () => {
         if (!mine()) return
         drawnUp.current = true
         canvas.classList.add('on')
         clockFrom.current = tRef.current
       },
-      onTime: (raw) => {
+      onTime: (raw, seg: PlaySegment) => {
         if (!mine()) return
+        if (seg.clip) {
+          const at = { place: seg.clip.place, local: raw - seg.clip.origin }
+          scrollToSpot(at)
+          followEnd(at.place, at.local)
+          return
+        }
         scrollTo(raw)
         followTime(raw)
       },
@@ -2242,7 +2827,7 @@ export function CutsEditor({
         if (!mine()) return
         clockOn.current = false
         clockFrom.current = held ? null : tRef.current
-        followOverlays(tRef.current)
+        followOverlaysHere()
       },
       onFail: (why) => {
         const fails = ++drawnFails.current
@@ -2483,6 +3068,8 @@ export function CutsEditor({
       },
       playFrom: (from: number) => {
         stop()
+        // From his own video: out of a video joined on.
+        leaveEnd()
         tRef.current = from
         play()
       },
@@ -2743,19 +3330,21 @@ export function CutsEditor({
   playFollow.current = { moments: redrawAt, chunk, everyFrame: selectedPic !== null || picking || panel === 'sound' }
   // Playing, the playhead's place; scrolled by hand, where his finger has
   // taken it (which runs ahead of the time shown, set when he stops).
-  const around = playing || scrollChunk === null ? Math.floor(outT / chunk) : scrollChunk
+  const around = playing || scrollChunk === null ? Math.floor(posNow / chunk) : scrollChunk
   const marksFrom = Math.max(0, (around - 3) * chunk)
-  const marksTo = Math.min(total, (around + 4) * chunk)
-  // The rows: the headline, then each thing he put on, where it comes up.
+  const marksTo = Math.min(fullLength, (around + 4) * chunk)
+  // The rows: the headline, then each thing he put on, where it comes up -
+  // after the video joined on before him, as in the finished video (its
+  // headline comes up as he comes on: render.ts talkStart).
   const bars: Bar[] = [
     ...(headlineLayout && headline
-      ? [{ id: HEADLINE, at: 0, seconds: Math.min(total, headlineSecs), kind: 'headline' as const, label: headline.look.text.trim() || 'Headline', ...(headline.onSeconds ? { endOnly: true } : {}) }]
+      ? [{ id: HEADLINE, at: lead, seconds: Math.min(total, headlineSecs), kind: 'headline' as const, label: headline.look.text.trim() || 'Headline', ...(headline.onSeconds ? { endOnly: true } : {}) }]
       : []),
     ...overlays
       .filter((o) => !isSound(o))
       .map((o): Bar => ({
         id: o.id,
-        at: outputTime(keep, o.at),
+        at: lead + outputTime(keep, o.at),
         seconds: o.seconds,
         kind: isText(o) ? 'words' : isVideo(o) ? 'video' : 'picture',
         label: o.source.kind === 'text' ? o.source.text.trim() || 'Aa' : isVideo(o) ? 'Video' : 'Picture',
@@ -2764,7 +3353,7 @@ export function CutsEditor({
   ]
   // The sounds in their own lane right under the clips, as TikTok has its
   // "Add sound" there.
-  const soundBars = overlays.filter(isSound).map((o): Bar => ({ id: o.id, at: outputTime(keep, o.at), seconds: o.seconds, kind: 'sound', label: `♪ ${o.source.name}` }))
+  const soundBars = overlays.filter(isSound).map((o): Bar => ({ id: o.id, at: lead + outputTime(keep, o.at), seconds: o.seconds, kind: 'sound', label: `♪ ${o.source.name}` }))
   const soundRows = overlayRows(soundBars).rows
   const rowCount = soundRows + overlayRows(bars).rows
   /** The Sound picker opened (the Overlay picker closing), or closed. */
@@ -2772,6 +3361,12 @@ export function CutsEditor({
     stop()
     setSelected(null)
     setSelectedPic(null)
+    if (endSpotRef.current && panel !== 'sound') {
+      // A sound starts on his own video, never in a video joined on.
+      setPanel(null)
+      setPicNote(ON_END_CLIP)
+      return
+    }
     setPicNote(null)
     togglePanel('sound')
   }
@@ -2785,6 +3380,8 @@ export function CutsEditor({
   // the thing he tapped, Extra edits' switches, or - nothing tapped - what
   // can be put on.
   const clipTapped = selected !== null && selected < keep.length ? selected : null
+  /** A video joined on tapped - while it is still there and nothing else is. */
+  const endTapped = selectedEnd !== null && clipTapped === null && selectedPic === null && (selectedEnd === 'before' ? beforeEnd : afterEnd) ? selectedEnd : null
   const extraOpen = panel === 'extra' && clipTapped === null && !selectedPic && Boolean(pops || zooms)
   // His words' Style and a sound's Volume: the toolbar's row, behind a Back.
   const styleOpen = panel === 'style' && clipTapped === null && selectedPicture !== null && isText(selectedPicture) && typingWords === null
@@ -3025,7 +3622,7 @@ export function CutsEditor({
   ) : null
   // The caption on the video while it stands still: a band over it, to drag
   // it up or down by itself (the grip stays for moments with no caption).
-  const captionUp = captionGrip?.at && !playing && !full && frameSize.height > 0 ? captionGrip.at(t) : null
+  const captionUp = captionGrip?.at && !playing && !full && !endSpot && frameSize.height > 0 ? captionGrip.at(t) : null
   const captionBand = captionUp
     ? (() => {
         // About as tall as the caption is drawn (captions.ts), a fingertip at least.
@@ -3041,7 +3638,8 @@ export function CutsEditor({
 
   return (
     <section
-      className={`screen cuts tiktok${typing ? ' typing' : ''}${quick ? ' quick' : ''}${full ? ' full' : ''}${fits ? ' fits' : ''}${floating || (fits && extraOpen) ? ' panel-open' : ''}${fits && selectedPic !== null ? ' picked' : ''}`}
+      ref={screen}
+      className={`screen cuts tiktok${typing ? ' typing' : ''}${quick ? ' quick' : ''}${full ? ' full' : ''}${fits ? ' fits' : ''}${floating || (fits && extraOpen) ? ' panel-open' : ''}${fits && (selectedPic !== null || endTapped !== null) ? ' picked' : ''}${endSpot ? ' at-end' : ''}`}
       // On one screen, three rows of things put on show; more slide up and
       // down inside the timeline.
       style={fits ? ({ '--strip-max': `${ROWS_TOP + 3 * ROW_H + 8}px` } as CSSProperties) : undefined}
@@ -3186,14 +3784,52 @@ export function CutsEditor({
               onSeeked={() => {
                 seeking.current.busy = false
                 pumpSeek()
-                // The video is on the frame the drawn Play stopped on.
-                if (!playingRef.current && drawnUp.current && !seeking.current.busy) hideDrawn()
+                // The video is on the frame the drawn Play stopped on - in a
+                // video joined on, that one's view shows it (EndView).
+                if (!playingRef.current && drawnUp.current && !seeking.current.busy && !endSpotRef.current) hideDrawn()
               }}
             />
           ) : (
             <div className="review-loading hint">
               {missing ? "This video isn't on the phone any more, so there's nothing to cut." : 'Opening the video…'}
             </div>
+          )}
+          {/* The videos joined on, each over his video while the playhead
+              is in it (EndView): its frame under the playhead, filling the
+              frame as the finished video fills it - under Play's canvas,
+              which draws it while playing. */}
+          {(
+            [
+              ['before', beforeUrl],
+              ['after', afterUrl],
+            ] as const
+          ).map(([place, src]) =>
+            src ? (
+              <video
+                key={place}
+                ref={(el) => {
+                  if (el) endViews.current.set(place, el)
+                  else endViews.current.delete(place)
+                }}
+                className={`end-view${endSpot?.place === place ? ' on' : ''}`}
+                src={src}
+                muted
+                playsInline
+                preload="auto"
+                aria-hidden
+                onLoadedMetadata={() => {
+                  // On the frame under the playhead, or its first.
+                  const spot = endSpotRef.current
+                  seekEnd(place, spot?.place === place ? spot.local : 0)
+                }}
+                onSeeked={() => {
+                  endSeekOf(place).busy = false
+                  pumpEnd(place)
+                  // On the frame the drawn Play stopped on in it.
+                  if (!playingRef.current && drawnUp.current && endSpotRef.current?.place === place && !endSeekOf(place).busy) hideDrawn()
+                }}
+              />
+            ) : null,
           )}
           <canvas ref={playCanvas} className="play-canvas" aria-hidden />
           {/* What is up (or picked), and every video he put on all along -
@@ -3369,16 +4005,60 @@ export function CutsEditor({
             <div
               className="cuts-ruler"
               ref={ruler}
-              style={{ width: Math.max(1, total * px), height: ROWS_TOP + rowCount * ROW_H + 8 }}
+              style={{ width: Math.max(1, fullLength * px), height: ROWS_TOP + rowCount * ROW_H + 8 }}
               onClick={() => {
                 setSelected(null)
                 setSelectedPic(null)
+                setSelectedEnd(null)
               }}
             >
               <Marks px={px} from={marksFrom} to={marksTo} />
+              {/* The videos joined on, each a clip of its own at its end; a
+                  white + at an end with none (his ask, 2026-12-15) - clear
+                  of the trim arrow of his clip beside it, tapped or not. */}
+              {beforeEnd ? (
+                <EndTile
+                  place="before"
+                  file={beforeFile}
+                  seconds={lead}
+                  at={0}
+                  px={px}
+                  from={marksFrom}
+                  to={marksTo}
+                  muted={endState.mute.before === true}
+                  selected={endTapped === 'before'}
+                  paused={playing}
+                  onSelect={onEndTap}
+                />
+              ) : endsOn ? (
+                <EndAdd place="before" left={-(clipTapped === 0 ? END_GAP_PICKED : END_GAP) - END_ADD} busy={endAdding === 'before'} onFiles={(files) => addEnd('before', files)} />
+              ) : null}
+              {afterEnd ? (
+                <EndTile
+                  place="after"
+                  file={afterFile}
+                  seconds={tail}
+                  at={lead + total}
+                  px={px}
+                  from={marksFrom}
+                  to={marksTo}
+                  muted={endState.mute.after === true}
+                  selected={endTapped === 'after'}
+                  paused={playing}
+                  onSelect={onEndTap}
+                />
+              ) : endsOn ? (
+                <EndAdd
+                  place="after"
+                  left={(lead + total) * px + (clipTapped === keep.length - 1 ? END_GAP_PICKED : END_GAP)}
+                  busy={endAdding === 'after'}
+                  onFiles={(files) => addEnd('after', files)}
+                />
+              ) : null}
               <Track
                 keep={keep}
                 px={px}
+                lead={lead}
                 selected={clipTapped}
                 checks={checks}
                 strip={film}
@@ -3407,7 +4087,7 @@ export function CutsEditor({
                 <button
                   type="button"
                   className="tl-add-sound"
-                  style={{ top: ROWS_TOP }}
+                  style={{ top: ROWS_TOP, left: lead * px }}
                   onClick={(e) => {
                     e.stopPropagation()
                     openSounds()
@@ -3435,8 +4115,8 @@ export function CutsEditor({
         {/* With a clip tapped and the playhead on it, the line is where Split
             cuts: drawn as the cut, with scissors (his ask, 2026-11-30: "make
             the split more visible"). */}
-        <span className={`cuts-playhead${clipTapped !== null && partAt(keep, t) === clipTapped ? ' split-here' : ''}`} aria-hidden>
-          {clipTapped !== null && partAt(keep, t) === clipTapped ? (
+        <span className={`cuts-playhead${clipTapped !== null && onPart === clipTapped ? ' split-here' : ''}`} aria-hidden>
+          {clipTapped !== null && onPart === clipTapped ? (
             <span className="split-mark">
               <svg viewBox="0 0 24 24">
                 <circle cx="6" cy="18" r="2.5" />
@@ -3470,7 +4150,23 @@ export function CutsEditor({
         <nav
           className="tl-tools"
           aria-label={
-            fits && namingCard ? 'Name it' : clipTapped !== null ? 'This clip' : styleOpen ? 'Style' : volumeOpen ? 'Volume' : selectedPic ? 'What you tapped' : extraOpen ? 'Extra edits' : 'Add to the video'
+            fits && namingCard
+              ? 'Name it'
+              : clipTapped !== null
+                ? 'This clip'
+                : endTapped !== null
+                  ? endTapped === 'before'
+                    ? 'Video before'
+                    : 'Video after'
+                  : styleOpen
+                    ? 'Style'
+                    : volumeOpen
+                      ? 'Volume'
+                      : selectedPic
+                        ? 'What you tapped'
+                        : extraOpen
+                          ? 'Extra edits'
+                          : 'Add to the video'
           }
         >
           {fits && namingCard ? (
@@ -3485,8 +4181,8 @@ export function CutsEditor({
                 label="Split"
                 // At the playhead, which has to be on the clip he tapped - lit
                 // up when it is, so the cut is plain to see.
-                active={partAt(keep, t) === clipTapped}
-                disabled={partAt(keep, t) !== clipTapped}
+                active={onPart === clipTapped}
+                disabled={onPart !== clipTapped}
                 onClick={() => change(splitAt(keep, tRef.current))}
                 icon={
                   <>
@@ -3516,6 +4212,26 @@ export function CutsEditor({
                   </>
                 }
               />
+            </>
+          ) : endTapped !== null ? (
+            // A video joined on (his ask, 2026-12-15: "It can be removed like
+            // anything else on the timeline"): its sound, and Delete - Undo
+            // puts it back.
+            <>
+              <ToolButton label="Done" onClick={() => setSelectedEnd(null)} icon={<path d="M5 12l5 5 9-10" />} />
+              <ToolButton
+                label={endState.mute[endTapped] ? 'Muted' : 'Sound on'}
+                active={!endState.mute[endTapped]}
+                onClick={() => muteEnd(endTapped, !endState.mute[endTapped])}
+                icon={
+                  endState.mute[endTapped] ? (
+                    <path d="M4 10v4h4l5 4V6L8 10H4zM16 9l6 6M22 9l-6 6" />
+                  ) : (
+                    <path d="M4 10v4h4l5 4V6L8 10H4zM16 9a4 4 0 010 6M18.5 6.5a7.5 7.5 0 010 11" />
+                  )
+                }
+              />
+              <ToolButton label="Delete" onClick={() => removeEnd(endTapped)} icon={<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" />} />
             </>
           ) : styleOpen && selectedPicture?.source.kind === 'text' ? (
             // His words' look: the toolbar's own row behind a Back, like Extra

@@ -17,10 +17,18 @@
 // clip whose decoder gives up is decoded once more; anything this phone still
 // can't do is said (onFail), and the edit screen opens Play again or goes
 // back to the phone's own player (CutsEditor).
+//
+// The videos joined on before and after him (clips.ts - his ask, 2026-12-15:
+// the added video "plays in the preview") play on the same clock, each read
+// from its own file (join): whole, filling the frame as the finished video
+// fills it (reaction.cover), heard unless muted.
 
 import { ALL_FORMATS, AudioBufferSink, BlobSource, Input, VideoSampleSink, type InputAudioTrack, type InputVideoTrack, type VideoSample } from 'mediabunny'
 
+import { openClip } from './clipParts'
+import type { ClipPlace } from './clips'
 import { FrameClock, momentAt, playLength, soundPieces, type PlaySegment, type SoundPiece } from './playClock'
+import { cover } from './reaction'
 import type { StretchReply, StretchRequest } from './stretch.worker'
 import { stretch } from './timeStretch'
 
@@ -217,8 +225,10 @@ export function playLine(n: PlayNumbers, play: number): string {
 export interface PlayHandlers {
   /** The first frame is on the canvas: show it in place of the video. */
   onStarted: () => void
-  /** The moment of the recording showing now - each frame drawn. */
-  onTime: (raw: number) => void
+  /** The moment of the recording showing now - each frame drawn - and the
+   *  clip it is in: a video joined on (`seg.clip`, `raw` on its own file's
+   *  clock) or his recording. */
+  onTime: (raw: number, seg: PlaySegment) => void
   /** Played to the end. */
   onEnd: () => void
   /** Something this phone couldn't do: back to its own player. */
@@ -282,6 +292,8 @@ class Run {
   private shownIn = -1
   private stopped = false
   private lastRaw: number
+  /** The clip `lastRaw` is in. */
+  private lastIndex = 0
   private holdSince: number | null = null
   private lastDrawn = 0
   readonly numbers: PlayNumbers = {
@@ -330,7 +342,12 @@ class Run {
     this.segs = segs
     this.canvas = canvas
     this.on = on
-    this.pieces = withSound && player.audio ? soundPieces(segs) : []
+    // His sound unless his own isn't heard (a reaction), a video joined on's
+    // unless it is muted - each where this phone can read it.
+    this.pieces = soundPieces(segs).filter((p) => {
+      const clip = segs[p.segment].clip
+      return clip ? !clip.muted && player.audioFor(clip.place) !== null : withSound && player.audio !== null
+    })
     this.lastRaw = segs[0]?.start ?? 0
     this.numbers.clips = segs.length
     this.numbers.clipsNot1x = segs.filter((s) => s.speed !== 1).length
@@ -358,7 +375,7 @@ class Run {
     }
     for (let i = index; i < this.segs.length && this.feeds.size < MOST_FEEDS; i++) {
       if (i > index && this.segs[i].at > clock + AHEAD_SEC) break
-      if (!this.feeds.has(i)) this.feeds.set(i, new Feed(this.player.video, this.segs[i]))
+      if (!this.feeds.has(i)) this.feeds.set(i, new Feed(this.player.videoFor(this.segs[i]), this.segs[i]))
     }
     for (const feed of this.feeds.values()) feed.fill()
   }
@@ -437,12 +454,17 @@ class Run {
     }
   }
 
-  private draw(sample: VideoSample): void {
+  private draw(sample: VideoSample, seg: PlaySegment | undefined): void {
     const c = this.canvas
     const ctx = c.getContext('2d')
     if (!ctx) return
     const before = performance.now()
-    sample.draw(ctx, 0, 0, c.width, c.height)
+    if (seg?.clip) {
+      // A video joined on fills the frame, its middle kept, as the finished
+      // video draws it (render.ts writeClip).
+      const place = cover(sample.displayWidth || c.width, sample.displayHeight || c.height, c.width, c.height)
+      sample.draw(ctx, place.x, place.y, place.width, place.height)
+    } else sample.draw(ctx, 0, 0, c.width, c.height)
     const now = performance.now()
     const n = this.numbers
     if (n.drawMs.length < MOST_TIMES) n.drawMs.push(now - before)
@@ -493,7 +515,7 @@ class Run {
       feed.close()
       const seg = this.segs[i]
       const from = i === this.shownIn ? Math.min(seg.end, Math.max(seg.start, this.lastRaw)) : seg.start
-      this.feeds.set(i, new Feed(this.player.video, { ...seg, start: from }))
+      this.feeds.set(i, new Feed(this.player.videoFor(seg), { ...seg, start: from }))
     }
     return null
   }
@@ -515,6 +537,7 @@ class Run {
     const at = momentAt(this.segs, clock)
     if (!at) {
       this.lastRaw = this.segs[this.segs.length - 1]?.end ?? this.lastRaw
+      this.lastIndex = Math.max(0, this.segs.length - 1)
       this.stop()
       this.on.onEnd()
       return
@@ -545,7 +568,13 @@ class Run {
     const feed = this.feeds.get(at.index)!
     this.showFrom(feed, at.raw, at.index)
     this.lastRaw = at.raw
-    this.on.onTime(at.raw)
+    this.lastIndex = at.index
+    this.on.onTime(at.raw, this.segs[at.index])
+  }
+
+  /** The clip Play is in, or stopped in. */
+  segment(): PlaySegment | null {
+    return this.segs[this.lastIndex] ?? null
   }
 
   /** The last decoded frame starting at or before `raw` - the ones after it
@@ -559,7 +588,7 @@ class Run {
     const next = feed.queue[0]
     if (!next || (index === this.shownIn && next.timestamp > raw + 1e-4)) return
     feed.queue.shift()
-    this.draw(next)
+    this.draw(next, this.segs[index])
     next.close()
     this.shownIn = index
     feed.fill()
@@ -606,14 +635,27 @@ class Run {
   }
 }
 
-/** One recording, ready to be played from any moment over any clips. */
+/** A video joined on before or after him, opened for Play (PreviewPlayer.join). */
+interface JoinedClip {
+  input: Input
+  video: VideoSampleSink
+  audio: AudioBufferSink | null
+  /** Its stretch of its own file: from its first frame shown to its end. */
+  first: number
+  end: number
+}
+
 /** For tests: a run made without a recording (`Object.create`). */
 export { Run as PlayRunForTests }
 
+/** One recording, ready to be played from any moment over any clips. */
 export class PreviewPlayer {
   private run: Run | null = null
   /** His voice at a clip's speed, off the page. */
   private readonly stretcher = new Stretcher()
+  /** The videos joined on before and after him, each opened once per file. */
+  private readonly joined = new Map<ClipPlace, { file: Blob; clip: JoinedClip | null; ready: Promise<JoinedClip | null> }>()
+  private closed = false
 
   private readonly input: Input
   readonly video: VideoSampleSink
@@ -653,13 +695,65 @@ export class PreviewPlayer {
     }
   }
 
+  /** The video joined on at `place` (clips.ts), opened for Play from `file`
+   *  - or none, for null. The same file again is the one already open.
+   *  Resolves once it is ready: false when this phone can't play it (Play
+   *  then leaves it out, as the render leaves out a clip it can't read). */
+  async join(place: ClipPlace, file: Blob | null): Promise<boolean> {
+    const had = this.joined.get(place)
+    if (had && had.file === file) return (await had.ready) !== null
+    this.joined.delete(place)
+    if (had) void had.ready.then((clip) => clip?.input.dispose())
+    if (!file || this.closed) return false
+    const entry: { file: Blob; clip: JoinedClip | null; ready: Promise<JoinedClip | null> } = { file, clip: null, ready: Promise.resolve(null) }
+    entry.ready = (async (): Promise<JoinedClip | null> => {
+      if (typeof VideoDecoder === 'undefined') return null
+      try {
+        // Opened as the finished video opens it: the same first frame and end.
+        const clip = await openClip(file, `video ${place}`)
+        const audio = clip.audio && typeof AudioDecoder !== 'undefined' ? new AudioBufferSink(clip.audio) : null
+        const joined: JoinedClip = { input: clip.input, video: new VideoSampleSink(clip.video), audio, first: clip.first, end: clip.duration }
+        if (this.closed || this.joined.get(place) !== entry) {
+          clip.input.dispose()
+          return null
+        }
+        entry.clip = joined
+        return joined
+      } catch {
+        return null
+      }
+    })()
+    this.joined.set(place, entry)
+    return (await entry.ready) !== null
+  }
+
+  /** A video joined on, ready to play: its stretch of its own file. */
+  joinedRange(place: ClipPlace): { first: number; end: number } | null {
+    const clip = this.joined.get(place)?.clip
+    return clip ? { first: clip.first, end: clip.end } : null
+  }
+
+  /** Where a clip's frames are read: his recording, or a video joined on. */
+  videoFor(seg: PlaySegment): VideoSampleSink {
+    if (!seg.clip) return this.video
+    const clip = this.joined.get(seg.clip.place)?.clip
+    if (!clip) throw new Error(`the video ${seg.clip.place} is no longer open`)
+    return clip.video
+  }
+
+  /** Where a sound is read: his recording (no place), or a video joined on. */
+  audioFor(place?: ClipPlace): AudioBufferSink | null {
+    return place ? (this.joined.get(place)?.clip?.audio ?? null) : this.audio
+  }
+
   /** His sound for one piece: exactly its stretch of the recording, faded at
    *  a cut, at the clip's speed with his pitch kept (timeStretch.ts - as the
-   *  finished video does it). */
+   *  finished video does it). A video joined on's the same way, from its file. */
   async soundOf(piece: SoundPiece): Promise<AudioBuffer | null> {
-    if (!this.audio) return null
+    const sink = this.audioFor(piece.clip)
+    if (!sink) return null
     const read: { buffer: AudioBuffer; timestamp: number }[] = []
-    for await (const b of this.audio.buffers(piece.start, piece.end)) read.push({ buffer: b.buffer, timestamp: b.timestamp })
+    for await (const b of sink.buffers(piece.start, piece.end)) read.push({ buffer: b.buffer, timestamp: b.timestamp })
     if (read.length === 0) return null
     const rate = read[0].buffer.sampleRate
     const channels = read[0].buffer.numberOfChannels
@@ -708,6 +802,12 @@ export class PreviewPlayer {
     return this.run?.numbers ?? null
   }
 
+  /** The clip the last Play was in when it stopped: his recording's, or a
+   *  video joined on (`clip`) - where stop()'s moment is. */
+  lastSegment(): PlaySegment | null {
+    return this.run?.segment() ?? null
+  }
+
   /** Stops playing: where the recording was. */
   stop(): number | null {
     const run = this.run
@@ -728,6 +828,9 @@ export class PreviewPlayer {
   close(): void {
     this.stop()
     this.run = null
+    this.closed = true
+    for (const entry of this.joined.values()) void entry.ready.then((clip) => clip?.input.dispose())
+    this.joined.clear()
     this.stretcher.close()
     this.out.disconnect()
     this.input.dispose()

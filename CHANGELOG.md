@@ -3,6 +3,54 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Edit screen: a video before and after, added with a white + at each end of the timeline
+- His ask (2026-12-15): "Put back 'add a video before / after' in the edit screen ... A + button on a white square
+  at the very start of the first clip on the timeline, and the same + button at the very end of the whole
+  timeline. Tapping the start + adds a video from my phone before the video; the end + adds one after. Instantly,
+  right from the timeline, no extra page, no scrolling. The added video shows on the timeline as its own clip at
+  the start or end, plays in the preview, and is in the finished video. It can be removed like anything else on
+  the timeline."
+- What you see now, in the timeline editor (not the quick check): a white square with a + just left of your first
+  clip, and the same at the very end of the timeline. Tap one: your phone's videos open straight away. Pick one: it
+  is on the timeline at once as its own clip at that end (its frames, a thin purple edge, "Before" / "After"), and
+  the video shows its first frame. Everything of yours - the headline, captions, what you put on - starts after
+  the video before, as in the finished video; the timer counts the whole video.
+- Play plays the video before, you, then the video after, without stopping; slide the timeline into one to see its
+  frames. Nothing goes over them (as in the finished video): Overlay or Sound there says to move onto your video.
+- Tap the added clip: Done / Sound on (Muted) / Delete. Undo and Redo work on it like the rest. An end that already
+  has a video (yours, or the angle's) has no + - delete it first. It is the same video before / after as the
+  questions page's "Add…": added here, it is there too, and the other way round.
+- The + moves a little further out while your first (or last) clip is tapped, so it never covers the clip's arrow.
+- The finished video: unchanged - it joins them as it always has. Made for real in demo mode with a clip added
+  here and the same one added on the questions page: the same video (to the frame).
+- Not in Play with the phone's own player (only used after the Cutter's Play failed twice on a video): it plays
+  just your recording.
+- **Not tried on an iPhone.** One test: open a video's Timeline editor, tap the white + left of your first clip,
+  pick a video - it shows at once; press Play (it plays, then you), then tap it and Delete, then Undo.
+- Underneath:
+  - `endClips.ts`: the timeline with a clip at each end - `lead` + his kept parts + `tail` (`rawPos`, `spotPos`,
+    `placeAt`, `nearestRaw`), the picks (`endClipId` = `clips.clipFor`, `offPick`: "none" over the angle's) and
+    what is kept (`endStateOf`, `withEnds`: the picks, and a sound only where it changed).
+  - `CutsEditor`: `ends` prop (`EndClips`); `EndAdd` (the 44 px white square, `VideoPicker`'s input laid over it,
+    `pickArrived`/`pickSaved`), `EndTile` (its `useFilmstrip`); `endState` with Undo/Redo (`Snapshot.ends`);
+    `followEnd`/`leaveEnd`/`endSpotRef` for the playhead in a clip (`.at-end` on the section, `video.end-view`
+    showing its frame, `scrubEnd`/`seekEnd`); `Track` `lead`, bars, headline bar, ruler, timer (`timerText`)
+    on the whole timeline; Overlay / Sound / words / a sound refused there (`ON_END_CLIP`).
+  - `playClock.joinedSegments`, `PlaySegment.clip`, `SoundPiece.clip`; `PreviewPlayer.join` (each file opened
+    once with `clipParts.openClip`, the render's own first frame and end), `videoFor`/`audioFor`, cover-drawn
+    like `render.writeClip`, `onTime(raw, seg)`, `lastSegment()`.
+  - `CampaignApp`: `cuts.ends` for every video but a two-part reaction (as the questions page's Add),
+    `setEndClips` (one write of `job.day.clips`, `keepClipMuted` for a changed sound); `EditScreen` passes `ends`.
+  - Undo/Redo now take how things stand before putting a snapshot back: read in the list's updater, Redo of a
+    deleted clip brought it back instead of taking it off again.
+- Tested: `endClips.test.ts`, `endClipsEditor.test.tsx` (the + shown and hidden, the input under the tap, add /
+  error / Undo / Redo, Delete with and without the angle's, Muted, his video after the clip, Play's segments, the
+  note), `playClock.test.ts` (`joinedSegments`), `previewPlayerJoin.test.ts`. In demo mode (Chrome for Testing,
+  390x844 and 375x667): both +, each added, tapped, Play through the video before and after to the very end, Stop
+  inside one, scrubbed into one, Overlay and Sound there, Muted / Delete / Undo / Redo, a wide clip (fills the
+  frame), Back to the questions page (same clips); the page never scrolls. Real renders, ffprobe: 3 s red clip +
+  13.263 s of him + 4 s blue clip = 20.288 s, 440 Hz then 880 Hz where the clips are, the headline only from 3 s.
+
 ## The Cutter's retakes: the headline keeps the try kept's first word; the pause the sound found, tried hard
 - Fixed: when the speech model timed the try kept's first word starting a second or more before it is said -
   pulled back over the pause before it, as it timed IMG_2935's second "And" (39.26 s, the letter model 41.01 s)

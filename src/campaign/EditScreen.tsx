@@ -64,7 +64,7 @@ export function EditScreen({
   /** The timeline: everything the cuts editor shows. */
   cuts: Pick<
     CutsProps,
-    'duration' | 'initial' | 'words' | 'checks' | 'peaks' | 'noiseNote' | 'overlays' | 'bank' | 'onPhonePicture' | 'onNamePicture' | 'onPhoneVideo' | 'onNameVideo' | 'defaults' | 'loadImage' | 'videoBank' | 'loadVideo' | 'loadSound' | 'headline' | 'zooms' | 'pops'
+    'duration' | 'initial' | 'words' | 'checks' | 'peaks' | 'noiseNote' | 'overlays' | 'bank' | 'onPhonePicture' | 'onNamePicture' | 'onPhoneVideo' | 'onNameVideo' | 'defaults' | 'loadImage' | 'videoBank' | 'loadVideo' | 'loadSound' | 'headline' | 'zooms' | 'pops' | 'ends'
   >
   /** The captions he checks, through the cut as it is now. */
   shown: CaptionWord[]
@@ -206,6 +206,9 @@ export function EditScreen({
       headline={cuts.headline}
       zooms={cuts.zooms}
       pops={cuts.pops}
+      // The video before and after him, added with the white + at each end
+      // of the timeline (his ask, 2026-12-15).
+      ends={cuts.ends}
       onDone={() => finish(false, words.current)}
       onCancel={() => finish(false, words.current)}
       paintOver={paintOver}

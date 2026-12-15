@@ -30,6 +30,16 @@ vi.mock('./previewPlayer', () => {
     numbers() {
       return null
     }
+    // No videos joined on here.
+    async join() {
+      return false
+    }
+    joinedRange() {
+      return null
+    }
+    lastSegment() {
+      return null
+    }
     close() {}
   }
   return { PreviewPlayer, playLine: () => '' }

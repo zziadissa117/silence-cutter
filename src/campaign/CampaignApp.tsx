@@ -73,6 +73,7 @@ import { CaptionChecks, START_AGAIN_MS, phraseText, phraseTexts, shownOf, type C
 import { autoPictureOf, backFromEdit, forNewPlace, picturesOn } from './editRoundTrip'
 import { CutsEditor } from './CutsEditor'
 import { EditScreen, type EditedCuts } from './EditScreen'
+import { endStateOf, withEnds, type EndState } from './endClips'
 import { VoiceSetup, voiceReminder } from './VoiceSetup'
 import { ActionTiles, CampaignRow, HomeHeader, TodayCard } from './HomeTop'
 import { WeekTracker } from './WeekTracker'
@@ -1696,6 +1697,22 @@ export function CampaignApp() {
     keepClipMuted(job.campaignId, job.angleId, place, muted)
     const clips: JobClips = { ...job.day.clips, mute: { ...job.day.clips?.mute, [place]: muted } }
     const day = { ...job.day, clips }
+    setJobs((js) => js.map((j) => (j.id === id ? { ...j, day } : j)))
+    void recordDay(id, day, { campaignId: job.campaignId, angleId: job.angleId, headlineText: job.headlineText })
+  }
+
+  /** A video's clips before and after as the edit screen's timeline sets
+   *  them (his ask, 2026-12-15: the white + at each end, Delete, Muted, Undo
+   *  and Redo) - the questions page's own choices (setClip, setClipMute),
+   *  each change written whole at once, so two in one tap both land. */
+  const setEndClips = (id: string, state: EndState) => {
+    const job = jobsRef.current.find((j) => j.id === id)
+    if (!job?.day) return
+    const next = withEnds(job.day.clips, state, (place) => clipMuted(job.day?.clips?.mute?.[place], job.campaignId, job.angleId, place))
+    // Its sound, as on the questions page: for the angle's next videos too.
+    for (const place of next.sound) keepClipMuted(job.campaignId, job.angleId, place, state.mute[place] === true)
+    const day = { ...job.day, clips: next.clips }
+    jobsRef.current = jobsRef.current.map((j) => (j.id === id ? { ...j, day } : j))
     setJobs((js) => js.map((j) => (j.id === id ? { ...j, day } : j)))
     void recordDay(id, day, { campaignId: job.campaignId, angleId: job.angleId, headlineText: job.headlineText })
   }
@@ -5751,6 +5768,20 @@ export function CampaignApp() {
           videoBank: editorVideos(reviewJob.campaignId),
           loadVideo: bankVideoFile,
           headline: headlineEditFor(reviewJob),
+          // The video before and after him at the timeline's two ends, the
+          // white + to add one from the phone (his ask, 2026-12-15) - the
+          // questions page's own clips; a reaction has its own two parts.
+          ends:
+            reviewJob.reaction || !reviewJob.day
+              ? undefined
+              : {
+                  start: endStateOf(reviewJob.day.clips, (place) => clipMuted(reviewJob.day?.clips?.mute?.[place], reviewJob.campaignId, reviewJob.angleId, place)),
+                  angle: angleClips[angleKey(reviewJob.campaignId, reviewJob.angleId)] ?? {},
+                  all: clipList,
+                  load: clipFile,
+                  add: newClip,
+                  onChange: (state) => setEndClips(reviewJob.id, state),
+                },
           // Pictures popping in, or shown as they are, for this one video.
           pops: {
             on: !reviewJob.day?.noPop,
@@ -5825,9 +5856,10 @@ export function CampaignApp() {
         review={{
           bare: bareCaptions,
           approveLabel: reviewing.length > 1 ? 'Approve & next' : 'Approve',
-          // Nothing under the timeline (his ask, 2026-12-15): no video
-          // before / after here - the questions page keeps its "Add…" - and
-          // the headline is typed on the video itself (CutsEditor, Edit).
+          // Nothing under the timeline (his ask, 2026-12-15): the video
+          // before / after is added with the white + at each end of the
+          // timeline (`cuts.ends` above), the headline typed on the video
+          // itself (CutsEditor, Edit).
           vocabulary: vocabularyFor(reviewJob),
           riskSpans: (reviewJob.day?.plan?.checks ?? []).filter((c) => c.kind !== 'noise' && c.kind !== 'um').map((c) => ({ start: c.start, end: c.end })),
           // The "um"s cut by their sound, to listen to and put back (umFind.ts).

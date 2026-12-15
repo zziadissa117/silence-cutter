@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Part } from './cuts'
-import { FrameClock, momentAt, momentsPassed, playLength, redrawMoments, segmentsFrom, soundPieces } from './playClock'
+import { FrameClock, joinedSegments, momentAt, momentsPassed, playLength, redrawMoments, segmentsFrom, soundPieces } from './playClock'
 
 const keep: Part[] = [
   { start: 0.5, end: 2 },
@@ -45,6 +45,60 @@ describe("the edit screen's Play clock", () => {
       [8 / 3, 4, 8 / 3, false, true],
       [5, 6, 4, true, true],
     ])
+  })
+})
+
+describe('Play through the videos joined on at the ends (his ask, 2026-12-15)', () => {
+  // A 3 s clip before (its first frame shown at 0.2 s of its file), a 4 s
+  // clip after, muted.
+  const joined = { before: { first: 0.2, end: 3.2, muted: false }, after: { first: 0, end: 4, muted: true } }
+
+  it('plays the clip before from where the playhead is in it, then him, then the clip after', () => {
+    const segs = joinedSegments(keep, { end: { place: 'before', local: 1 } }, joined)
+    expect(segs.map((s) => [s.clip?.place ?? 'him', s.start, s.end, s.at])).toEqual([
+      ['before', 1.2, 3.2, 0],
+      ['him', 0.5, 2, 2],
+      ['him', 3, 5, 3.5],
+      ['him', 6, 7, 4.5],
+      ['after', 0, 4, 5.5],
+    ])
+    expect(segs[0].clip).toEqual({ place: 'before', origin: 0.2, muted: false })
+    expect(segs[4].clip).toEqual({ place: 'after', origin: 0, muted: true })
+    expect(playLength(segs)).toBe(9.5)
+    // Its moment on its own file's clock; his after it, nothing cut shown.
+    expect(momentAt(segs, 1.5)).toEqual({ index: 0, raw: 2.7 })
+    expect(momentAt(segs, 2)).toEqual({ index: 1, raw: 0.5 })
+    expect(momentAt(segs, 9)).toEqual({ index: 4, raw: 3.5 })
+  })
+
+  it('from his video: him from there, then the clip after - the clip before is behind the playhead', () => {
+    const segs = joinedSegments(keep, { raw: 6.5 }, joined)
+    expect(segs.map((s) => [s.clip?.place ?? 'him', s.start, s.end, s.at])).toEqual([
+      ['him', 6.5, 7, 0],
+      ['after', 0, 4, 0.5],
+    ])
+  })
+
+  it('in the clip after: the rest of it', () => {
+    expect(joinedSegments(keep, { end: { place: 'after', local: 2.5 } }, joined).map((s) => [s.start, s.end, s.at])).toEqual([[2.5, 4, 0]])
+    // At its very end: nothing left to play.
+    expect(joinedSegments(keep, { end: { place: 'after', local: 4 } }, joined)).toEqual([])
+  })
+
+  it("leaves out a clip that isn't ready, as the render leaves out one it can't read", () => {
+    expect(joinedSegments(keep, { end: { place: 'before', local: 1 } }, {})).toEqual(segmentsFrom(keep, 0.5))
+    expect(joinedSegments(keep, { raw: 1 }, { before: joined.before })).toEqual(segmentsFrom(keep, 1))
+  })
+
+  it("reads each clip's sound from its own file", () => {
+    const pieces = soundPieces(joinedSegments(keep, { end: { place: 'before', local: 1 } }, joined), 1.5)
+    const round = (x: number) => Math.round(x * 1000) / 1000
+    expect(pieces.filter((p) => p.clip === 'before').map((p) => [p.start, p.end, p.at].map(round))).toEqual([
+      [1.2, 2.2, 0],
+      [2.2, 3.2, 1],
+    ])
+    expect(pieces.filter((p) => !p.clip)).toHaveLength(4)
+    expect(pieces.filter((p) => p.clip === 'after')).toHaveLength(3)
   })
 })
 

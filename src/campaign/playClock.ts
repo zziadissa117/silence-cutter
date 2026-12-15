@@ -7,6 +7,7 @@
 // and where Play starts, which moment of the recording is showing at each
 // instant of playing, and the sound in short pieces.
 
+import type { ClipPlace } from './clips'
 import { outputTime, speedOf } from './cuts'
 import type { Range } from '../media/silenceMath'
 
@@ -17,6 +18,10 @@ export interface PlaySegment {
   end: number
   speed: number
   at: number
+  /** A video joined on before or after him (clips.ts, endClips.ts), read
+   *  from its own file - `origin` its first frame shown there
+   *  (clipParts.openClip), `muted` not heard - not from his recording. */
+  clip?: { place: ClipPlace; origin: number; muted: boolean }
 }
 
 /** The clips from `from` on - the first starting at `from` - each placed on
@@ -31,6 +36,46 @@ export function segmentsFrom(keep: readonly Range[], from: number): PlaySegment[
     out.push({ start, end: part.end, speed, at })
     at += (part.end - start) / speed
   }
+  return out
+}
+
+/** A video joined on, as Play reads it: its stretch of its own file, from
+ *  its first frame shown to its end - the render's own (clipParts.openClip:
+ *  `first`, `duration`) - and whether it is heard. */
+export interface JoinedRange {
+  first: number
+  end: number
+  muted: boolean
+}
+
+/** Play's clips on a timeline with videos joined on at its ends (his ask,
+ *  2026-12-15: the added video "plays in the preview"), from where the
+ *  playhead is - in the clip before (`local` seconds into it), on his
+ *  recording (raw moment), or in the clip after: the clip before from there,
+ *  his kept parts, the clip after - each on Play's clock right after the one
+ *  before, as the finished video plays them. Each clip joined on plays whole,
+ *  at its own speed. One not ready to play (absent from `joined`) is left
+ *  out, as the render leaves out one it can't read. */
+export function joinedSegments(
+  keep: readonly Range[],
+  from: { raw: number } | { end: { place: ClipPlace; local: number } },
+  joined: Partial<Record<ClipPlace, JoinedRange>>,
+): PlaySegment[] {
+  const out: PlaySegment[] = []
+  const add = (place: ClipPlace, range: JoinedRange, local: number) => {
+    const start = Math.min(range.end, range.first + Math.max(0, local))
+    if (range.end - start <= 1e-6) return
+    out.push({ start, end: range.end, speed: 1, at: playLength(out), clip: { place, origin: range.first, muted: range.muted } })
+  }
+  if ('end' in from && from.end.place === 'after') {
+    if (joined.after) add('after', joined.after, from.end.local)
+    return out
+  }
+  if ('end' in from && joined.before) add('before', joined.before, from.end.local)
+  const raw = 'end' in from ? (keep[0]?.start ?? 0) : from.raw
+  const lead = playLength(out)
+  for (const s of segmentsFrom(keep, raw)) out.push({ ...s, at: s.at + lead })
+  if (joined.after) add('after', joined.after, 0)
   return out
 }
 
@@ -62,6 +107,8 @@ export interface SoundPiece {
   at: number
   fadeIn: boolean
   fadeOut: boolean
+  /** Read from a video joined on (PlaySegment.clip), not his recording. */
+  clip?: ClipPlace
 }
 
 /** The sound of `segs` in pieces of at most `longest` seconds of recording. */
@@ -73,7 +120,7 @@ export function soundPieces(segs: readonly PlaySegment[], longest = 1.5): SoundP
     for (let k = 0; k < n; k++) {
       const start = s.start + k * step
       const end = k === n - 1 ? s.end : start + step
-      out.push({ segment, start, end, speed: s.speed, at: s.at + (start - s.start) / s.speed, fadeIn: k === 0, fadeOut: k === n - 1 })
+      out.push({ segment, start, end, speed: s.speed, at: s.at + (start - s.start) / s.speed, fadeIn: k === 0, fadeOut: k === n - 1, ...(s.clip ? { clip: s.clip.place } : {}) })
     }
   })
   return out

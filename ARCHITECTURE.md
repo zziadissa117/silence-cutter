@@ -679,6 +679,47 @@ drag and pinch, as `.cuts-pic-preview` does for pictures and `<video>` overlays 
 the finished video's clock, `outputTime`). Things up together get their own timeline row
 (`overlayRows`).
 
+### The videos joined on, at the timeline's ends (his ask, 2026-12-15)
+
+"A + button on a white square at the very start of the first clip on the timeline, and the same + button at the
+very end of the whole timeline." The clips are the questions page's own (`clips.ts`: `job.day.clips` - a clip's
+id, "none", or none for the angle's - and `mute`); only where they are added changes. `CampaignApp` passes
+`cuts.ends` (not for a two-part reaction): `start` (`endClips.endStateOf`), the angle's clips, the clip list, its
+files (`clipFile`), `add` (`newClip` = `clips.addClip`) and `onChange` -> `setEndClips` (`endClips.withEnds`:
+the picks, and a sound only at an end where it changed - with `keepClipMuted` for the angle's next videos, as
+`setClipMute` - written in one go, `jobsRef` updated at once). `CutsEditor` shows them only in the timeline
+editor (`endsOn`: not on the quick check, not `cutsOnly`):
+- `EndAdd`: at an end with no clip, a 44 px white square in the clips' row, `VideoPicker`'s file input laid over
+  it (a tap lands on the input itself - pick watch included); 10 px from his clip, 38 px while that clip is
+  tapped (its trim arrow is 22 px plus a finger's 12). Picked: `add`, then the pick, the playhead on the new
+  clip's first frame (`followEnd`), Undo-able (`record(now())` - `Snapshot.ends`). An error is the note.
+- `EndTile`: the clip at its end, `ClipInfo.seconds` long (the render's own length: `openClip` `duration -
+  first`), its frames (`useFilmstrip` of its file), inset 4 px on his side and edged in purple, "Before"/"After"
+  (a muted mark); tapped (`selectedEnd`/`endTapped`): Done / Muted (Sound on) / Delete in the toolbar's row
+  (`muteEnd`, `removeEnd`: `endClips.offPick` - "none" over the angle's). Each change stops a drawn Play
+  (`drawnEnds`).
+- The timeline is the finished video's: `lead` (the clip before) + his kept parts + `tail`; his clips, flags,
+  bars, the headline's bar and "Add sound" sit `lead` further (`Track` `lead`, `endClips.rawPos`), the ruler
+  and timer cover it all (`timerText`, `fullLength`). Everything of his keeps its moment on his recording (the
+  render's `MomentPlacer` shift includes the clip before; its headline starts at `talkStart`). Verified with
+  real renders in demo mode: the same video with the same clips added here or on the questions page came out
+  the same (611 frames, PSNR 66 dB).
+- The playhead in a clip: `endSpotRef`/`endSpot` (`{ place, local }`), `tRef` on his nearest moment
+  (`nearestRaw`). `onScroll` asks `endClips.placeAt`; `followEnd` writes the timer, and puts `.at-end` on the
+  section at once (CSS hides everything over the video; `repaint` draws nothing; what he put on rests -
+  `followOverlays(to, at)`), React told only coming in or going out (and as `t`, at idle / redraw moments).
+  Still, the clip's own `<video class="end-view">` shows its frame (`scrubEnd`/`seekEnd`, `fastSeek` while
+  moving, from its `first` frame; `load()` asked once its file is set, as for his own video on iOS). Overlay, Sound and their picks say to move onto his video (`ON_END_CLIP`,
+  gone with `leaveEnd`); the headline's bar and a bar tapped take the playhead onto his video.
+- Play: `playDrawn` asks `playClock.joinedSegments` (the clip before from where the playhead is in it, his
+  parts, the clip after; one not yet open is left out); `PreviewPlayer.join(place, file)` opens each file once
+  with `clipParts.openClip` (the render's own first frame and end); `PlaySegment.clip` makes `Run` read that
+  file (`videoFor`, `audioFor` - a muted one's sound not read), draw it filling the frame (`reaction.cover`, as
+  `render.writeClip`), and say where (`onTime(raw, seg)`); `lastSegment()` says where Stop was. The phone's own
+  player (`editPlay.ts`, after two failed Plays) plays only his recording: from a clip it starts on his video.
+- Undo/Redo take how things stand before putting a snapshot back (`undo`/`redo` `current`): in the list's
+  updater it was read after, and Redo brought back what Undo had just put back.
+
 ## Campaign tracker (`WeekTracker.tsx`, `trackerLines.ts`, server `postiz/tracker.ts`)
 
 On the Videos tab, under the Record / Add videos tiles, when posting is set up. The `week` action ({ weeks }: 0 this
@@ -1128,7 +1169,8 @@ engine/                        the engine on Railway (Python): engine/ its code,
   CaptionReview's part of the page sits in `.cuts-below` (no size; its up arrow is fixed, its sheet a portal; with
   every word under the headline - no phrases - the arrow and sheet still come, with the hook switch),
   with no "Captions" title, no Top/Middle/Bottom row (`fitScreen`) and no Approve foot; the edit screen no longer
-  gets `clips` (video before/after stays on the questions page). The sheet carries Approve in its head
+  gets `clips` under the timeline - the video before/after is added at the timeline's own ends (see "The videos
+  joined on, at the timeline's ends"). The sheet carries Approve in its head
   (`CaptionSheet` `action`), "Make it without captions" in its foot under the look, the "um"s cut under the
   phrases; while it is up the frame shrinks to about 45% of the screen so the sheet has room. The caption
   itself is dragged: `captionGrip.at(t)` (EditScreen: the caption up at that moment, its height and size) puts
