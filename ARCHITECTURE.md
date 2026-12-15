@@ -185,7 +185,10 @@ attempt before it starts (a video that kills the tab cannot loop).
   talking-head take (stretched word ends, a cough): pauses cut, words whole.
   Last of all (since 2026-12-15, his ask), a phrase said again: `retakes.cutRetakes` finds
   the tries with `repeats.findRepeats` on the captions through the cut (`captionWords`) and
-  cuts every earlier one - from when its first word was heard (`heardCut`: never where its
+  cuts every earlier one followed by a pause - only when the cut already has a gap (a pause or
+  an "um" taken out) between the end of that try and the start of the next, by heard times
+  (`pausedBetween`; his answer, "Only cut after a pause": said straight through, both stay) -
+  from when its first word was heard (`heardCut`: never where its
   caption is shown, which can sit in the stretch before) or the start of its kept part, when
   only a breath is before it (`wholeParts`, a word counted by its caption or its heard sound),
   to when the next try's was heard - then looks again on what is left, up to 4 rounds. Two

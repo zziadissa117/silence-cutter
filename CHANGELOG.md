@@ -3,6 +3,34 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## The Cutter's retakes: only cut after a pause (his answer)
+- Shown that his 330 posted videos still hold about 17 phrases said twice on purpose - "You can be good at making
+  study type videos, you can be good at making reaction videos", "one with the jeans, one with the sports
+  betting", "not for you, not for you", "a little bit of time or a little bit of money", "that's not how much I
+  made today, that's how much I made while I was sleeping" - next to real retakes ("automatically matches me
+  with campaigns. It automatically matches me with settlements", "a lot of people see, a lot of people have ai
+  agencies", "If you want. If you want about vertus"), his answer (2026-12-15): "Only cut after a pause".
+- Now an earlier try is cut only when his pacing already cut a pause - silence, or an "um" - between the end of
+  that try and the start of the next: he stopped before saying it again (`retakes.pausedBetween`, by when the
+  words were heard). Said straight through, both tries stay and nothing else changes - the plan exactly as
+  without the retake step. How repeats are found (`findRepeats`) is unchanged.
+- A pause is what his pacing cuts: 0.5 s or more on Natural, 0.35 s Balanced, 0.2 s Tight. A shorter breath
+  between two tries is no pause: both stay.
+- Three tries: each by the pause after it - a pause only after the first keeps the last two (said straight
+  through); a pause only before the last cuts both earlier ones.
+- His 17 on purpose: none is cut when said straight through, as in those videos; one said with a pause before
+  its second half is cut - the words can't tell, the pause decides.
+- A phrase the speech model hears over and over with no pause between ("what is this guy, what is this guy,
+  ...") is never cut.
+- What can now cut differently from the entries below: a retake said straight through, with no pause cut
+  between the tries, is no longer cut - both tries stay.
+- Tested: `retakes.test.ts` (his eight lines, each straight through - both stay - and with a pause - the first
+  goes; three tries with a pause only after the first, and only before the last; a pause inside a false start
+  counts, one before or inside the first try does not; the "what is this guy" loop) and `retakesPlan.test.ts`
+  (his lines through planCampaignCut on every pacing, the letter model or not: straight through, the plan the
+  same to the byte as without the step; with a pause, the first try cut; the chains; the loop).
+- Ships with the entries below: ./deploy.sh.
+
 ## The Cutter's retakes: the headline from his first line keeps the try kept whole (found by testing, before it shipped)
 - The speech model's own list of his words (`plan.words`) is what the headline made from his first line (Make
   now, or when Claude's headline can't be had), the campaign a video is sorted into, Claude's headline and the
