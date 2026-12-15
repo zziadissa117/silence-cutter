@@ -3,6 +3,25 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## New batch format: DM (the $25 -> $250 chat hook)
+- His ask (2026-12-15), from the reel he sent ("Trying to edit a video when suddenly... 😭").
+- Batch tab -> + Add a format -> DM. Its card, in the order a video plays:
+  - The first seconds: "You typing at your laptop" (full screen, title on top, its own sound - the typing)
+    and "The chat over you" (his DM screen recording, laid over him where the reel has it: centred, 70%
+    wide, its middle 72% down). The chat sets how long the hook lasts; its sound is kept.
+  - Then: "Your screen recording" on top (its own sound, the steps already written in it - the video lasts
+    as long as it does) and "You watching" under it, no sound, a different take every ~7 s (`faceTurns`).
+  - The end: "You at the end" (optional) - up to 2.4 s of him full screen with the call to action, silent.
+    With none, the call to action goes over the last 2.4 s of the recording.
+  - Title (the format's or the batch's headlines, his headline look), call to action (starts on
+    'Comment "EDIT" for the full process'), music off unless he turns it on.
+- Layout as in the reel: screen recording on TOP, him UNDER it (the recording's burned-in step words then
+  sit on the middle line, clear of TikTok's bottom buttons).
+- Any hook, chat, recording, take and end mix; each whole video made once like every format.
+- How: `dmHook.ts` (steps, turns, chat box), `dmRender.ts` (the video, sibling of countdownRender),
+  `pipeline.makeDm`, `batch.formatBank` kind `dm` (`BankFile.role` 'chat' / 'face' / 'end'),
+  `BatchView.dmBody`, `CampaignApp` make branch. Checked by a real 31.5 s render in Chrome from his files.
+
 ## Settings -> Cutting: "Find the "um"s by their sound" can be turned off
 - A student's ask (2026-12-15): the "um" finder cut his voice most of the time.
 - New switch in Settings -> Cutting, on by default (nothing changes for anyone who leaves it). Off: the

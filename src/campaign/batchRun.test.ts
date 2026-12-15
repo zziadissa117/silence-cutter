@@ -732,3 +732,32 @@ describe('3-2-1 (his ask, 2026-12-13)', () => {
     }
   })
 })
+
+describe('DM (his ask, 2026-12-15)', () => {
+  const f = { id: 'dm', kind: 'dm' as const, name: 'DM', cta: 'Comment "EDIT" for the full process' }
+  const mine = (list: BankFile[], extra: Partial<BankFile> = {}) => list.map((x) => ({ ...x, formats: ['dm'], ...extra }))
+
+  it('mixes a hook, a chat, a recording and a take of him watching into each video, the end when he has one', () => {
+    const b = bank({
+      formats: [f],
+      reactions: [...mine(files('hook', 2)), ...mine(files('face', 3), { role: 'face' }), ...mine(files('end', 1), { role: 'end' })],
+      products: [...mine(files('screen', 2)), ...mine(files('chat', 1), { role: 'chat' })],
+      headlines: ['Trying to edit a video when suddenly... 😭'],
+      steps: [],
+    })
+    expect(missingFor(b)).toEqual([])
+    const plan = planVideos(b, runSlots({ bank: b, place, campaignId: 'c1', now: NOON }).slice(0, 4), { now: NOON, rand: () => 0.3 })
+    expect(plan.videos).toHaveLength(4)
+    for (const v of plan.videos) {
+      expect(v.reaction.id.startsWith('hook')).toBe(true)
+      expect(v.steps?.map((s) => s.file.id.replace(/\d+$/, ''))).toEqual(['chat', 'screen', 'face', 'end'])
+      expect(v.dm).toEqual({ cta: 'Comment "EDIT" for the full process' })
+      expect(v.music).toBeNull()
+    }
+  })
+
+  it('says what is missing: the chat over him', () => {
+    const b = bank({ formats: [f], reactions: [...mine(files('hook', 1)), ...mine(files('face', 1), { role: 'face' })], products: mine(files('screen', 1)), steps: [] })
+    expect(missingFor(b).join(' ')).toContain('The chat over you')
+  })
+})

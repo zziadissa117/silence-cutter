@@ -331,6 +331,9 @@ export interface MontageParts {
     /** 3-2-1 (countdown.ts): `steps` are the face take and the screen
      *  recording; the steps' words and the call to action. */
     countdown?: CountdownLook
+    /** DM (dmHook.ts): `steps` are the chat, the screen recording, a take
+     *  of him watching and maybe the end; the call to action. */
+    dm?: { cta: string }
     /** Two of you: the right take that goes with this left one. */
     twin?: { right: BankFile; screen?: BankFile }
     /** The campaign's product showcase in steps (batch.ts BatchStep): one

@@ -12,6 +12,7 @@
 import type { TwinSide } from './twin'
 import { DEFAULT_MONEY, hookReactions, splitSteps, type MoneyRange, type SplitLine, type SplitRole } from './splitScreen'
 import { countdownSteps, type CountdownLook } from './countdown'
+import { dmHooks, dmSteps, type DmRole } from './dmHook'
 import type { CaptionSize, CaptionStyle, CaptionWord } from './captions'
 import type { ClipSource } from './dropQueue'
 import type { EmojiSprite } from './emojiSprites'
@@ -98,8 +99,10 @@ export interface BankFile {
    *  ('desk', kept with his clips). Absent: the reaction / the product.
    *  Two of you (twin.ts): the side he stands on in this take, or 'screen' -
    *  the screen recording his script cuts to. 3-2-1 (countdown.ts): 'face' -
-   *  him doing the work, on top (a clip of him without it is a hook). */
-  role?: SplitRole | TwinSide | 'screen' | 'face'
+   *  him doing the work, on top (a clip of him without it is a hook). DM
+   *  (dmHook.ts): 'chat' - the chat video over the hook, 'face' - him
+   *  watching under the recording, 'end' - him at the end. */
+  role?: SplitRole | TwinSide | 'screen' | 'face' | DmRole
   /** 3-2-1: where each step after the first starts in this screen recording,
    *  and the call to action - found from its sound effects (countdown.findMarks),
    *  moved by him on the format's card. */
@@ -128,7 +131,7 @@ export interface BankFile {
  *  in a corner over the product (his ask, 2026-11-06: "reaction format,
  *  talking head format, green screen format" - all in the one batch of the
  *  account, several of each when the angles differ). */
-export type FormatKind = 'reaction' | 'talking' | 'greenscreen' | 'split' | 'twin' | 'countdown'
+export type FormatKind = 'reaction' | 'talking' | 'greenscreen' | 'split' | 'twin' | 'countdown' | 'dm'
 
 export interface BatchFormat {
   id: string
@@ -148,7 +151,7 @@ export interface BatchFormat {
   money?: MoneyRange
   /** 3-2-1: the steps' words, in order, numbered when drawn (countdown.ts). */
   countSteps?: string[]
-  /** 3-2-1: the call to action at the end ('Comment "TED" ...'). */
+  /** 3-2-1 and DM: the call to action at the end ('Comment "TED" ...'). */
   cta?: string
   /** Two of you: his scripts (up to a few), each take matched to one. */
   scripts?: string[]
@@ -251,6 +254,7 @@ export const FORMAT_KINDS: { kind: FormatKind; label: string; hint: string }[] =
   { kind: 'greenscreen', label: 'Green screen', hint: 'The product plays full screen, you cut out of your background in a corner.' },
   { kind: 'twin', label: 'Two of you', hint: 'Two takes from one tripod - you on the left, then you on the right - talking to each other. Each pair makes one video.' },
   { kind: 'split', label: 'Split screen', hint: 'You on top, the match then the product under you. Money pops up on the goal, the steps written in the middle.' },
+  { kind: 'dm', label: 'DM', hint: 'You typing at your laptop with the chat over you, then your screen recording on top and you watching under it.' },
   { kind: 'countdown', label: '3-2-1', hint: 'Square. You count 3-2-1 and snap, then you on top and your screen under you, the steps in the middle and a stopwatch running.' },
 ]
 
@@ -350,6 +354,8 @@ export interface BatchBank {
   split?: { lines: SplitLine[]; money: MoneyRange }
   /** 3-2-1 (countdown.ts): the steps' words and the call to action. */
   countdown?: CountdownLook
+  /** DM (dmHook.ts): the call to action at the end. */
+  dm?: { cta: string }
   /** Two of you (a format's own bank only): its pairs, and its right takes. */
   twin?: { pairs: { left: string; right: string }[]; rights: BankFile[]; screens?: BankFile[] }
   /** Only these clip-of-him + product pairings, each in one video ever -
@@ -1023,6 +1029,28 @@ export function formatBank(bank: BatchBank, format: BatchFormat): BatchBank {
       ...(format.noHeadline ? { headlines: [], looks: undefined, hook: undefined, headlineStyles: undefined, headlineStyle: undefined, formula: undefined } : {}),
       formula: undefined,
       // No music unless he turns it on: the recording's own sound is the sound.
+      music: format.noMusic === false ? songsOf(bank.music, format.id) : [],
+      ...(format.headlines?.length && !format.noHeadline ? { headlines: format.headlines } : {}),
+      voice: undefined,
+      formats: [],
+    }
+  }
+  if (format.kind === 'dm') {
+    // His hook clips, then the chat over them, a screen recording, a take of
+    // him watching (the others follow it) and, when he added some, an end.
+    const reactions = bank.reactions.filter(mine)
+    const products = bank.products.filter(mine)
+    return {
+      ...bank,
+      layout: 'after',
+      reactions: dmHooks(reactions).map((r) => ({ ...r, talks: false })),
+      products: products.filter((p) => !p.role),
+      steps: dmSteps(reactions, products),
+      dm: { cta: format.cta ?? '' },
+      ...(format.reactionsOnce ? { reactionsOnce: true } : {}),
+      ...(format.noHeadline ? { headlines: [], looks: undefined, hook: undefined, headlineStyles: undefined, headlineStyle: undefined, formula: undefined } : {}),
+      formula: undefined,
+      // No music unless he turns it on: the chat's and the recording's own sound.
       music: format.noMusic === false ? songsOf(bank.music, format.id) : [],
       ...(format.headlines?.length && !format.noHeadline ? { headlines: format.headlines } : {}),
       voice: undefined,

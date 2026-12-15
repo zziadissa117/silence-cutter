@@ -88,6 +88,9 @@ export interface BatchVideo {
   /** 3-2-1 (countdown.ts): `steps` are the face take and the screen
    *  recording; the steps' words and the call to action. */
   countdown?: CountdownLook
+  /** DM (dmHook.ts): `steps` are the chat, the screen recording, a take of
+   *  him watching and maybe the end; the call to action. */
+  dm?: { cta: string }
   /** Two of you: the right take that goes with this left one. */
   twin?: { right: BankFile; screen?: BankFile }
   /** The product showcase in steps: one clip each, in order, with the
@@ -380,6 +383,7 @@ export function videoOf(
     ...(green ? { greenScreen: bank.corner ?? DEFAULT_CORNER } : {}),
     ...(bank.split ? { split: { lines: bank.split.lines, amount: moneyLine(seed, bank.split.money) } } : {}),
     ...(bank.countdown ? { countdown: bank.countdown } : {}),
+    ...(bank.dm ? { dm: bank.dm } : {}),
     ...((): { twin?: { right: BankFile; screen?: BankFile } } => {
       // Two of you: the right take this video pairs with its left one, and
       // one of the screen recordings, spread over the pairs.

@@ -146,7 +146,7 @@ import {
 } from './look'
 import { postKind } from './postKind'
 import { forgetSend, keepVoiceOnly, queueSend, replaceNow, sending, startSending, watchSending } from './outbox'
-import { headlineFor, listen, make, makeCampaignVideo, makeGreenScreen, makeMontage, makeReaction, makeSongCopy, makeSplit, makeCountdown,
+import { headlineFor, listen, make, makeCampaignVideo, makeGreenScreen, makeMontage, makeReaction, makeSongCopy, makeSplit, makeCountdown, makeDm,
   makeTwin, plainCut, type CampaignResult, type PopSettings } from './pipeline'
 import { makeCutout } from './cutout'
 import { keepCampaignVideo, popCue, posterOf, updateVideo, useVideoBank, videoFile, videosFor, type BankVideo } from './videoBank'
@@ -2301,6 +2301,38 @@ export function CampaignApp() {
               (p) => setPhase('cutting', p),
             ),
           )
+        } else if (next.montage?.bank?.dm && (next.montage.bank.steps?.length ?? 0) >= 3) {
+          // DM: the chat over him typing, then his screen recording on top and
+          // him watching under it - the take picked first, his others after it.
+          const [chatStep, screenStep, faceStep, endStep] = next.montage.bank.steps!
+          const watching = (batchBank?.reactions ?? []).filter((r) => r.role === 'face' && (!jobFormat || r.formats?.includes(jobFormat.id)))
+          const takes = watching.some((r) => r.id === faceStep.file.id) ? watching : [faceStep.file, ...watching]
+          const [chat, screen, end] = await Promise.all([bankFileOf(chatStep.file), bankFileOf(screenStep.file), endStep ? bankFileOf(endStep.file) : Promise.resolve(null)])
+          const faces = (
+            await Promise.all(takes.map(async (t) => ({ id: t.id, file: (await bankFileOf(t).catch(() => null)) as Blob | null })))
+          ).filter((f): f is { id: string; file: Blob } => f.file !== null)
+          const track = await montageMusic(next)
+          const drop = dropFor(batchBank, { syncDrop: true }, next.montage.bank.music?.id)
+          setPhase('cutting', 0)
+          result = await watched(
+            makeDm(
+              {
+                hook: file,
+                chat,
+                screen,
+                faces,
+                firstFace: faceStep.file.id,
+                end,
+                music: track ? { ...track, drop } : null,
+                headlineText: hookText,
+                headlinePlace: jobFormat?.headlinePlace ?? null,
+                cta: jobFormat?.cta ?? next.montage.bank.dm.cta,
+              },
+              jobCampaign,
+              jobAngle,
+              (p) => setPhase('cutting', p),
+            ),
+          )
         } else if (next.montage?.bank?.countdown && next.montage.bank.steps?.length === 2) {
           // 3-2-1: his countdown, then him on top, his screen recording under him.
           const [faceStep, screenStep] = next.montage.bank.steps
@@ -3813,6 +3845,7 @@ export function CampaignApp() {
           ...(v.greenScreen ? { greenScreen: v.greenScreen } : {}),
           ...(v.split ? { split: v.split } : {}),
           ...(v.countdown ? { countdown: v.countdown } : {}),
+          ...(v.dm ? { dm: v.dm } : {}),
           ...(v.twin ? { twin: v.twin } : {}),
           ...(v.steps ? { steps: v.steps } : {}),
           ...(v.headlineStyle ? { headlineStyle: v.headlineStyle } : {}),

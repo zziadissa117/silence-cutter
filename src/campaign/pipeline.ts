@@ -41,6 +41,7 @@ import { placeCues } from './cueClips'
 import { renderGreenScreen, type Corner } from './greenScreenRender'
 import { renderSplit, type SplitInput } from './splitRender'
 import { renderCountdown, type CountdownInput } from './countdownRender'
+import { renderDm, type DmInput } from './dmRender'
 import type { ClipPlace, JoinedClips } from './clips'
 import { planCampaignCut, type CampaignPlan } from './plan'
 import { renderSongSwap } from './songSwap'
@@ -626,6 +627,34 @@ export async function makeCountdown(
   onRenderProgress?: (fraction: number) => void,
 ): Promise<CampaignResult> {
   const rendered = await renderCountdown({ ...input, look: videoLook(campaign, angle, [], null) }, onRenderProgress)
+  return {
+    blob: rendered.blob,
+    storedAs: rendered.storedAs,
+    originalDurationSec: rendered.totalSec,
+    newDurationSec: rendered.totalSec,
+    cuts: 0,
+    logoAt: [],
+    picturesAt: [],
+    headline: input.headlineText.trim(),
+    notHeard: [],
+    said: '',
+    montage: {
+      seconds: [rendered.totalSec],
+      music: input.music && !rendered.musicFailed ? input.music.name : null,
+      ...(rendered.musicFailed ? { musicFailed: rendered.musicFailed } : {}),
+    },
+  }
+}
+
+/** A DM video (dmRender.ts): him typing with the chat over him, then his
+ *  screen recording on top and him watching under it, the call to action. */
+export async function makeDm(
+  input: Omit<DmInput, 'look'>,
+  campaign: Campaign,
+  angle: Angle,
+  onRenderProgress?: (fraction: number) => void,
+): Promise<CampaignResult> {
+  const rendered = await renderDm({ ...input, look: videoLook(campaign, angle, [], null) }, onRenderProgress)
   return {
     blob: rendered.blob,
     storedAs: rendered.storedAs,

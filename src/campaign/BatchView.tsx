@@ -175,6 +175,7 @@ import { copySteps, separate, sharedWith } from './formatCopy'
 import type { SplitRole } from './splitScreen'
 import { CountdownMarks, CountdownWords, lookOf } from './CountdownCard'
 import { EXAMPLE_CTA, EXAMPLE_STEPS } from './countdown'
+import { EXAMPLE_DM_CTA, type DmRole } from './dmHook'
 import {
   carryOnEngineJob,
   engineJob,
@@ -226,7 +227,7 @@ function WhenDue({ due, signal, run }: { due: boolean; signal: string; run: () =
 
 type Kind = 'reactions' | 'products' | 'music'
 /** Where new clips go: one of the bank's lists, or a step of the product. */
-type Target = Kind | { step: string } | { format: string; as: 'reactions' | 'products'; role?: SplitRole | 'face' }
+type Target = Kind | { step: string } | { format: string; as: 'reactions' | 'products'; role?: SplitRole | 'face' | DmRole }
 
 const LEFT_KEY = 'batch.formulaLeft'
 
@@ -916,6 +917,8 @@ export function BatchView({
       ...(kind === 'greenscreen' ? { corner: DEFAULT_CORNER } : {}),
       // 3-2-1 starts on his own example (2026-12-13), changed on its card.
       ...(kind === 'countdown' ? { countSteps: EXAMPLE_STEPS, cta: EXAMPLE_CTA } : {}),
+      // DM starts on his reel's call to action (2026-12-15), changed on its card.
+      ...(kind === 'dm' ? { cta: EXAMPLE_DM_CTA } : {}),
     }
     keep({ ...bank, formats: [...formatsOf(bank), format] })
     setChoosingKind(false)
@@ -1957,6 +1960,67 @@ export function BatchView({
     )
   }
 
+  /** DM (dmHook.ts): his hooks at the laptop, the chat videos over them, his
+   *  screen recordings, his takes watching, his end clips - in the order a
+   *  video plays them - and the title and call to action. */
+  const dmBody = (f: BatchFormat) => {
+    if (!bank) return null
+    return (
+      <div className="format-body">
+        <label className="field">
+          <span className="label">Name</span>
+          <input type="text" value={f.name} maxLength={60} aria-label="Format name" onChange={(e) => changeFormat(f.id, { name: e.target.value })} />
+        </label>
+        <p className="hint tip">You typing at your laptop with the chat over you, then your screen recording on top and you watching under it. Any clip goes with any other - never the same video twice.</p>
+        <div className="format-section">
+          <div className="format-section-title">The first seconds</div>
+          {list('reactions', 'You typing at your laptop', 'Full screen, the title on top, the chat over you. Its own sound kept (the typing).', f.id, undefined, 'none')}
+          {list('products', 'The chat over you', 'Your DM screen recording, laid over you. It sets how long the first seconds last; its sound kept.', f.id, undefined, 'chat')}
+        </div>
+        <div className="format-section">
+          <div className="format-section-title">Then</div>
+          {list('products', 'Your screen recording', 'On top, its own sound kept, the steps already written in it. The video lasts as long as it does.', f.id, undefined, 'none')}
+          {list('reactions', 'You watching', 'Under your recording, no sound. A different take every 7 seconds or so - add a few.', f.id, undefined, 'face')}
+        </div>
+        <div className="format-section">
+          <div className="format-section-title">The end</div>
+          {list('reactions', 'You at the end', 'A couple of seconds of you full screen (the thumbs up) with the call to action. None: the call to action goes over the end of your recording.', f.id, undefined, 'end')}
+        </div>
+        <div className="format-section">
+          <div className="format-section-title">On screen</div>
+          <div className="format-box">
+            <div className="setting">
+              <div className="setting-text">
+                <span className="row-name">Title on top</span>
+                <span className="row-line">{f.noHeadline ? 'Off: no words over you.' : 'Over you while you type.'}</span>
+              </div>
+              <input type="checkbox" className="switch" checked={!f.noHeadline} aria-label="Title on top" onChange={(e) => changeFormat(f.id, { noHeadline: e.target.checked ? undefined : true })} />
+            </div>
+            {f.noHeadline ? null : <FormatHeadlines format={f} shared={bank.headlines.length} onSave={(headlines) => changeFormat(f.id, { headlines })} />}
+            <DmCta key={f.id} value={f.cta ?? ''} onSave={(cta) => changeFormat(f.id, { cta })} />
+            <div className="setting">
+              <div className="setting-text">
+                <span className="row-name">Music under it</span>
+                <span className="row-line">{f.noMusic === false ? 'A song from Music under the whole video, its beat drop where your recording starts.' : 'Off: only the chat’s and your recording’s own sound, as in the reel.'}</span>
+              </div>
+              <input type="checkbox" className="switch" checked={f.noMusic === false} aria-label="Music under it" onChange={(e) => changeFormat(f.id, { noMusic: e.target.checked ? false : undefined })} />
+            </div>
+          </div>
+        </div>
+        {sharedRow(f)}
+        {shareRow(f)}
+        <div className="format-actions format-foot">
+          <button type="button" className="btn small" onClick={() => changeFormat(f.id, { paused: !f.paused || undefined })}>
+            {f.paused ? 'Start it again' : 'Pause'}
+          </button>
+          <button type="button" className="linkbtn danger" onClick={() => removeFormat(f)}>
+            Take out this format
+          </button>
+        </div>
+      </div>
+    )
+  }
+
   const splitBody = (f: BatchFormat) => {
     if (!bank) return null
     const products = filesIn('products', f.id, 'none')
@@ -2459,6 +2523,8 @@ export function BatchView({
               ? `${sub.reactions.length} hook${sub.reactions.length === 1 ? '' : 's'} × ${bodies} bod${bodies === 1 ? 'y' : 'ies'}`
               : f.kind === 'twin'
                 ? `${sub.reactions.length} left × ${sub.products.length} right take${sub.products.length === 1 ? '' : 's'}`
+              : f.kind === 'dm'
+                ? `${sub.reactions.length} hook${sub.reactions.length === 1 ? '' : 's'} · ${steps[0]?.files.length ?? 0} chat${steps[0]?.files.length === 1 ? '' : 's'} · ${steps[1]?.files.length ?? 0} recording${steps[1]?.files.length === 1 ? '' : 's'} · ${steps[2]?.files.length ?? 0} take${steps[2]?.files.length === 1 ? '' : 's'} watching`
               : f.kind === 'countdown'
                 ? `${sub.reactions.length} countdown${sub.reactions.length === 1 ? '' : 's'} · ${steps[0]?.files.length ?? 0} take${steps[0]?.files.length === 1 ? '' : 's'} of you · ${sub.products.length} recording${sub.products.length === 1 ? '' : 's'}`
               : f.kind === 'split'
@@ -2486,6 +2552,8 @@ export function BatchView({
           splitBody(f)
         ) : open && f.kind === 'countdown' ? (
           countdownBody(f)
+        ) : open && f.kind === 'dm' ? (
+          dmBody(f)
         ) : open && f.kind === 'talking' ? (
           talkBody(f, sub, steps, others)
         ) : open ? (
@@ -2783,7 +2851,7 @@ export function BatchView({
   /** Formats left with no song: their videos would have none. */
   const songless = bank && bank.music.length > 0 ? songFormats.filter((f) => !f.noMusic && songsOf(bank.music, f.id).length === 0) : []
   /** The files of a list: one format's only, when `formatId` is given. */
-  const filesIn = (kind: Kind, formatId?: string, role?: SplitRole | 'face' | 'none'): BankFile[] =>
+  const filesIn = (kind: Kind, formatId?: string, role?: SplitRole | 'face' | DmRole | 'none'): BankFile[] =>
     (!bank ? [] : formatId && kind !== 'music' ? bank[kind].filter((f) => f.formats?.includes(formatId)) : bank[kind]).filter((f) =>
       role === undefined ? true : role === 'none' ? !f.role : f.role === role,
     )
@@ -2853,7 +2921,7 @@ export function BatchView({
     )
   }
 
-  const list = (kind: Kind, title: string, hint: string, formatId?: string, onAdd?: (files: File[]) => void, role?: SplitRole | 'face' | 'none') => (
+  const list = (kind: Kind, title: string, hint: string, formatId?: string, onAdd?: (files: File[]) => void, role?: SplitRole | 'face' | DmRole | 'none') => (
     <div className="group">
       <div className="bank-head">
         <span className="group-title">
@@ -3966,5 +4034,17 @@ function HookLooks({
         {stepped || looks.some((l) => l.look === 'formula') ? ' Step names and Claude + X are always in Outline - Snapchat is only for the hook.' : ''}
       </p>
     </>
+  )
+}
+
+/** A DM format's call to action, saved when he leaves the box. */
+function DmCta({ value, onSave }: { value: string; onSave: (cta: string) => void }) {
+  const [cta, setCta] = useState(value)
+  return (
+    <label className="field">
+      <span className="label">Call to action at the end</span>
+      <input type="text" value={cta} maxLength={120} aria-label="Call to action" onChange={(e) => setCta(e.target.value)} onBlur={() => onSave(cta.trim())} />
+      <span className="hint">Over you at the end. Empty: none.</span>
+    </label>
   )
 }
