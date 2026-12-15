@@ -10,15 +10,18 @@
 // every cut on his 4K recordings (his reports, 2026-12-06).
 //
 // The clock is the audio's: the picture, the timeline, the captions and what
-// he put on all follow it. When a clip isn't decoded in time (a very short
-// clip on a slow phone) the clock is held - the picture waits on its frame,
-// never runs ahead of the sound. Anything this phone can't do (no decoder
-// for the file, a decoder that gives up) is said once, and the edit screen
-// goes back to the phone's own player.
+// he put on all follow it - the picture on the screen's own time locked to
+// it (playClock.FrameClock), so every frame stays up as long. When a clip
+// isn't decoded in time (a very short clip on a slow phone) the clock is
+// held - the picture waits on its frame, never runs ahead of the sound. A
+// clip whose decoder gives up is decoded once more; anything this phone still
+// can't do is said (onFail), and the edit screen opens Play again or goes
+// back to the phone's own player (CutsEditor).
 
 import { ALL_FORMATS, AudioBufferSink, BlobSource, Input, VideoSampleSink, type InputAudioTrack, type InputVideoTrack, type VideoSample } from 'mediabunny'
 
-import { momentAt, playLength, soundPieces, type PlaySegment, type SoundPiece } from './playClock'
+import { FrameClock, momentAt, playLength, soundPieces, type PlaySegment, type SoundPiece } from './playClock'
+import type { StretchReply, StretchRequest } from './stretch.worker'
 import { stretch } from './timeStretch'
 
 /** How far ahead of the clock clips are decoded and sound is laid. */
@@ -34,19 +37,181 @@ const FADE_SEC = 0.004
 const SILENCE_SEC = 0.03
 /** The clock waits when a piece's sound isn't read this long before it plays. */
 const LAY_BEFORE_SEC = 0.12
+/** How many frames' drawing times are kept for the report. */
+const MOST_TIMES = 3000
+/** A piece's stretch not back from the worker in this long is done on the
+ *  page, and so is every one after it: a worker that stopped answering never
+ *  holds Play. */
+const STRETCH_WAIT_MS = 2500
 
-/** How a Play went, for the one report a page sends (report.ts). */
+/** His voice at a clip's speed (timeStretch.stretch, as the finished video
+ *  has it), worked out in a worker of its own (stretch.worker.ts): on the
+ *  page each piece took 35-260 ms, a moment the picture stood still: at 1.5x
+ *  up to 0.7 s at once, and the clock held up to 1 s, in 7 s of Play
+ *  (2026-12-15). Where no worker starts, or it fails or stops answering, on
+ *  the page as before. */
+export class Stretcher {
+  private worker: Worker | null = null
+  private off = false
+  private closed = false
+  private count = 0
+  private readonly waiting = new Map<number, (planes: Float32Array[] | null) => void>()
+  private readonly make: () => Worker
+
+  constructor(make: () => Worker = () => new Worker(new URL('./stretch.worker.ts', import.meta.url), { type: 'module' })) {
+    this.make = make
+  }
+
+  /** `planes` played `speed` times as fast, their pitch kept. */
+  async stretch(planes: Float32Array[], rate: number, speed: number): Promise<Float32Array[]> {
+    const worker = this.ready()
+    if (worker) {
+      const id = ++this.count
+      const done = await new Promise<Float32Array[] | null>((resolve) => {
+        const late = setTimeout(() => this.giveUp(), STRETCH_WAIT_MS)
+        this.waiting.set(id, (out) => {
+          clearTimeout(late)
+          resolve(out)
+        })
+        try {
+          // Copied, not handed over: the page still has them if the worker fails.
+          worker.postMessage({ id, planes, rate, speed } satisfies StretchRequest)
+        } catch {
+          this.answer(id, null)
+        }
+      })
+      if (done) return done
+    }
+    // Let go of meanwhile (the screen closed): no longer heard.
+    if (this.closed) return planes
+    return stretch(planes, rate, speed)
+  }
+
+  /** Started ahead of the first piece that needs it (Play with a clip at
+   *  another speed), so loading it isn't waited for. */
+  warm(): void {
+    this.ready()
+  }
+
+  private ready(): Worker | null {
+    if (this.off) return null
+    if (this.worker) return this.worker
+    if (typeof Worker === 'undefined') {
+      this.off = true
+      return null
+    }
+    try {
+      const worker = this.make()
+      worker.onmessage = (event: MessageEvent<StretchReply>) => {
+        const reply = event.data
+        this.answer(reply.id, 'planes' in reply ? reply.planes : null)
+      }
+      worker.onerror = () => this.giveUp()
+      worker.onmessageerror = () => this.giveUp()
+      this.worker = worker
+      return worker
+    } catch {
+      this.off = true
+      return null
+    }
+  }
+
+  private answer(id: number, planes: Float32Array[] | null): void {
+    const done = this.waiting.get(id)
+    if (!done) return
+    this.waiting.delete(id)
+    done(planes)
+  }
+
+  /** No more worker: what it had is done on the page, and all after it. */
+  private giveUp(): void {
+    this.off = true
+    this.worker?.terminate()
+    this.worker = null
+    for (const id of this.waiting.keys()) this.answer(id, null)
+  }
+
+  close(): void {
+    this.closed = true
+    this.giveUp()
+  }
+}
+
+/** How a Play went, for the reports of a page's first Plays (report.ts) - so
+ *  his phone says what still stutters, and where. */
 export interface PlayNumbers {
   /** From the tap to the first frame drawn. */
   firstMs: number
   /** Times the clock was held for a clip not decoded yet, and how long in all. */
   holds: number
   heldMs: number
-  /** Frames drawn, and the longest time between two. */
+  /** Frames drawn, and the longest time between two - the start counted:
+   *  the clock moves only 20 ms and the sound's latency after the first. */
   drawn: number
   longestGapMs: number
   /** Pieces of his sound read too late to be heard (should stay 0). */
   soundLate: number
+  /** From the clock's first move to the stop, by the screen's clock (ms). */
+  movingMs: number
+  /** Once it moved: frames drawn, and frames of the clips let go unseen
+   *  (the clock past them before they were drawn). */
+  movingDrawn: number
+  skipped: number
+  /** Once it moved: times a frame stayed up over 50 ms and over 100 ms, and
+   *  the longest - by the screen's own timestamps, to the ms (a frame up 3
+   *  refreshes at 60 Hz, 50 ms, is not one). */
+  over50: number
+  over100: number
+  longestMovingMs: number
+  /** How long drawing each frame on the canvas took (ms). */
+  drawMs: number[]
+  /** How far the sound's clock moved between two refreshes, in whole ms, and
+   *  how often: the phone's own steps. */
+  clockSteps: Record<number, number>
+  /** The sound's latency the phone says (ms). */
+  outputLatencyMs: number
+  baseLatencyMs: number
+  /** Clips played, and how many at another speed than 1x. */
+  clips: number
+  clipsNot1x: number
+  /** Clips decoded again after their decoder gave up. */
+  retries: number
+  /** The recording's picture and the canvas it is drawn on (px). */
+  source: string
+  canvas: string
+}
+
+/** The middle of `xs`, or 0. */
+function middle(xs: readonly number[]): number {
+  if (xs.length === 0) return 0
+  const sorted = [...xs].sort((a, b) => a - b)
+  return sorted[Math.floor((sorted.length - 1) / 2)]
+}
+
+/** One Play's numbers as the report's line - `play` is which Play of the
+ *  page it was. Its start reads as the older reports did. */
+export function playLine(n: PlayNumbers, play: number): string {
+  const round = (x: number) => Math.round(x)
+  const tenth = (x: number) => Math.round(x * 10) / 10
+  const steps = Object.entries(n.clockSteps)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 6)
+    .map(([ms, count]) => `${ms}ms:${count}`)
+    .join(' ')
+  return [
+    `drawn ${play}`,
+    `first frame ${round(n.firstMs)}ms`,
+    `held ${n.holds}x ${round(n.heldMs)}ms`,
+    `${n.drawn} frames, longest gap ${round(n.longestGapMs)}ms`,
+    `sound late ${n.soundLate}`,
+    `moving ${round(n.movingMs)}ms: ${n.movingDrawn} of ${n.movingDrawn + n.skipped} frames, over 50ms ${n.over50}, over 100ms ${n.over100}, longest ${round(n.longestMovingMs)}ms`,
+    `draw ${tenth(middle(n.drawMs))}/${tenth(n.drawMs.length ? Math.max(...n.drawMs) : 0)}ms`,
+    `clock steps ${steps || 'none'}`,
+    `latency ${round(n.outputLatencyMs)}+${round(n.baseLatencyMs)}ms`,
+    `${n.clips} clips, ${n.clipsNot1x} not 1x`,
+    `${n.source || '?'} on ${n.canvas}`,
+    `retries ${n.retries}`,
+  ].join(' · ')
 }
 
 export interface PlayHandlers {
@@ -116,8 +281,41 @@ class Run {
   private lastRaw: number
   private holdSince: number | null = null
   private lastDrawn = 0
-  readonly numbers: PlayNumbers = { firstMs: 0, holds: 0, heldMs: 0, drawn: 0, longestGapMs: 0, soundLate: 0 }
+  readonly numbers: PlayNumbers = {
+    firstMs: 0,
+    holds: 0,
+    heldMs: 0,
+    drawn: 0,
+    longestGapMs: 0,
+    soundLate: 0,
+    movingMs: 0,
+    movingDrawn: 0,
+    skipped: 0,
+    over50: 0,
+    over100: 0,
+    longestMovingMs: 0,
+    drawMs: [],
+    clockSteps: {},
+    outputLatencyMs: 0,
+    baseLatencyMs: 0,
+    clips: 0,
+    clipsNot1x: 0,
+    retries: 0,
+    source: '',
+    canvas: '',
+  }
   private readonly tapped = performance.now()
+  /** The picture's clock: the screen's, locked to the sound's (playClock). */
+  private readonly pictureClock = new FrameClock()
+  /** This refresh's timestamp, and the first one the clock moved on. */
+  private frameTime = 0
+  private movingSince: number | null = null
+  /** When the last frame was drawn once moving, by the screen's clock. */
+  private lastShown: number | null = null
+  /** The sound's clock at the last refresh, for its steps. */
+  private lastSound: number | null = null
+  /** Clips whose decoder was started again (once each). */
+  private readonly retried = new Set<number>()
 
   private readonly player: PreviewPlayer
   private readonly segs: readonly PlaySegment[]
@@ -131,6 +329,10 @@ class Run {
     this.on = on
     this.pieces = withSound && player.audio ? soundPieces(segs) : []
     this.lastRaw = segs[0]?.start ?? 0
+    this.numbers.clips = segs.length
+    this.numbers.clipsNot1x = segs.filter((s) => s.speed !== 1).length
+    this.numbers.source = player.size
+    this.numbers.canvas = `${canvas.width}x${canvas.height}`
     this.frame = requestAnimationFrame(this.tick)
   }
 
@@ -146,6 +348,7 @@ class Run {
   private feedAhead(index: number, clock: number): void {
     for (const [i, feed] of this.feeds) {
       if (i < index) {
+        if (this.movingSince !== null) this.numbers.skipped += feed.queue.length
         feed.close()
         this.feeds.delete(i)
       }
@@ -233,17 +436,29 @@ class Run {
     const c = this.canvas
     const ctx = c.getContext('2d')
     if (!ctx) return
+    const before = performance.now()
     sample.draw(ctx, 0, 0, c.width, c.height)
     const now = performance.now()
-    if (this.numbers.drawn > 0) this.numbers.longestGapMs = Math.max(this.numbers.longestGapMs, now - this.lastDrawn)
+    const n = this.numbers
+    if (n.drawMs.length < MOST_TIMES) n.drawMs.push(now - before)
+    if (n.drawn > 0) n.longestGapMs = Math.max(n.longestGapMs, now - this.lastDrawn)
     this.lastDrawn = now
-    this.numbers.drawn++
+    n.drawn++
+    if (this.movingSince === null) return
+    if (this.lastShown !== null) {
+      const gap = Math.round(this.frameTime - this.lastShown)
+      if (gap > 50) n.over50++
+      if (gap > 100) n.over100++
+      n.longestMovingMs = Math.max(n.longestMovingMs, gap)
+    }
+    this.lastShown = this.frameTime
+    n.movingDrawn++
   }
 
-  private readonly tick = () => {
+  private readonly tick = (frameTime: number) => {
     if (this.stopped) return
     try {
-      this.step()
+      this.step(frameTime)
     } catch (error) {
       this.fail(error instanceof Error ? error.message : String(error))
       return
@@ -251,8 +466,47 @@ class Run {
     if (!this.stopped) this.frame = requestAnimationFrame(this.tick)
   }
 
-  private step(): void {
-    const clock = this.clock()
+  /** The sound's clock's steps, as the page sees them (the report). */
+  private countStep(): void {
+    const now = this.player.ctx.currentTime
+    if (this.lastSound !== null) {
+      const ms = Math.round((now - this.lastSound) * 1000)
+      this.numbers.clockSteps[ms] = (this.numbers.clockSteps[ms] ?? 0) + 1
+    }
+    this.lastSound = now
+  }
+
+  /** A clip whose decoder gave up is decoded once more from where it was,
+   *  with a decoder of its own (the clock waits for it); a second time, Play
+   *  stops. */
+  private retryFailed(): string | null {
+    for (const [i, feed] of this.feeds) {
+      if (!feed.failed) continue
+      if (this.retried.has(i)) return feed.failed
+      this.retried.add(i)
+      this.numbers.retries++
+      feed.close()
+      const seg = this.segs[i]
+      const from = i === this.shownIn ? Math.min(seg.end, Math.max(seg.start, this.lastRaw)) : seg.start
+      this.feeds.set(i, new Feed(this.player.video, { ...seg, start: from }))
+    }
+    return null
+  }
+
+  private step(frameTime: number): void {
+    this.frameTime = frameTime
+    const sound = this.clock()
+    // The picture on the screen's clock once the sound's moves (playClock
+    // FrameClock); held or not started, the sound's as it is.
+    const moving = this.t0 !== null && sound > 0 && this.holdSince === null
+    if (moving) {
+      if (this.movingSince === null) this.movingSince = frameTime
+      this.countStep()
+    } else {
+      this.pictureClock.reset()
+      this.lastSound = null
+    }
+    const clock = moving ? this.pictureClock.at(frameTime, sound) : sound
     const at = momentAt(this.segs, clock)
     if (!at) {
       this.lastRaw = this.segs[this.segs.length - 1]?.end ?? this.lastRaw
@@ -262,7 +516,8 @@ class Run {
     }
     this.feedAhead(at.index, clock)
     this.soundAhead(clock)
-    for (const feed of this.feeds.values()) if (feed.failed) return this.fail(feed.failed)
+    const failed = this.retryFailed()
+    if (failed) return this.fail(failed)
 
     if (this.t0 === null) {
       // Started once the first frame and the first sound are ready - the
@@ -292,7 +547,10 @@ class Run {
    *  stay queued, the ones gone by are let go. A clip's first frame shows as
    *  soon as the clip does. */
   private showFrom(feed: Feed, raw: number, index: number): void {
-    while (feed.queue.length >= 2 && feed.queue[1].timestamp <= raw + 1e-4) feed.queue.shift()!.close()
+    while (feed.queue.length >= 2 && feed.queue[1].timestamp <= raw + 1e-4) {
+      feed.queue.shift()!.close()
+      if (this.movingSince !== null) this.numbers.skipped++
+    }
     const next = feed.queue[0]
     if (!next || (index === this.shownIn && next.timestamp > raw + 1e-4)) return
     feed.queue.shift()
@@ -313,6 +571,10 @@ class Run {
     this.stopped = true
     cancelAnimationFrame(this.frame)
     if (this.holdSince !== null) this.numbers.heldMs += performance.now() - this.holdSince
+    if (this.movingSince !== null) this.numbers.movingMs = this.frameTime - this.movingSince
+    const latency = this.player.ctx as AudioContext & { outputLatency?: number }
+    this.numbers.outputLatencyMs = (latency.outputLatency || 0) * 1000
+    this.numbers.baseLatencyMs = (latency.baseLatency || 0) * 1000
     // Faded out, never cut dead mid-wave, and the sound left on: a sound
     // stopped mid-wave clicks, and switching the phone's sound off (suspend)
     // and on again pops its speaker - his report, 2026-12-15: "Why does it
@@ -339,19 +601,24 @@ class Run {
 /** One recording, ready to be played from any moment over any clips. */
 export class PreviewPlayer {
   private run: Run | null = null
+  /** His voice at a clip's speed, off the page. */
+  private readonly stretcher = new Stretcher()
 
   private readonly input: Input
   readonly video: VideoSampleSink
   readonly audio: AudioBufferSink | null
   readonly ctx: AudioContext
   readonly out: GainNode
+  /** The recording's picture, "2160x3840" (the report). */
+  readonly size: string
 
-  private constructor(input: Input, video: VideoSampleSink, audio: AudioBufferSink | null, ctx: AudioContext, out: GainNode) {
+  private constructor(input: Input, video: VideoSampleSink, audio: AudioBufferSink | null, ctx: AudioContext, out: GainNode, size = '') {
     this.input = input
     this.video = video
     this.audio = audio
     this.ctx = ctx
     this.out = out
+    this.size = size
   }
 
   /** The player for `file`, or null when this phone can't decode it. */
@@ -368,7 +635,7 @@ export class PreviewPlayer {
       const audio = audioTrack && typeof AudioDecoder !== 'undefined' && (await audioTrack.canDecode().catch(() => false)) ? new AudioBufferSink(audioTrack) : null
       const out = ctx.createGain()
       out.connect(ctx.destination)
-      return new PreviewPlayer(input, new VideoSampleSink(videoTrack), audio, ctx, out)
+      return new PreviewPlayer(input, new VideoSampleSink(videoTrack), audio, ctx, out, `${videoTrack.displayWidth}x${videoTrack.displayHeight}`)
     } catch {
       input.dispose()
       return null
@@ -397,7 +664,7 @@ export class PreviewPlayer {
         for (let j = first; j < last; j++) plane[offset + j] = from[j]
       }
     }
-    if (piece.speed !== 1) planes = stretch(planes, rate, piece.speed)
+    if (piece.speed !== 1) planes = await this.stretcher.stretch(planes, rate, piece.speed)
     const fade = Math.min(Math.round(FADE_SEC * rate), Math.floor(planes[0].length / 2))
     for (const plane of planes) {
       for (let j = 0; j < fade; j++) {
@@ -421,6 +688,7 @@ export class PreviewPlayer {
       on.onEnd()
       return
     }
+    if (withSound && this.audio && segs.some((s) => s.speed !== 1)) this.stretcher.warm()
     this.run = new Run(this, segs, canvas, withSound, on)
   }
 
@@ -449,6 +717,7 @@ export class PreviewPlayer {
   close(): void {
     this.stop()
     this.run = null
+    this.stretcher.close()
     this.out.disconnect()
     this.input.dispose()
   }

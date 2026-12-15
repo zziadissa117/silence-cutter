@@ -493,10 +493,15 @@ export function CaptionReview({
   typingRef.current = typing
   useEffect(() => {
     if (!embedded) return
+    // Each phrase's start, worked out again only when the phrases change -
+    // this runs on each of Play's frames.
+    let startsOf: { phrases: CaptionWord[][]; starts: number[] } | null = null
     return embedded.subscribe((t, isPlaying) => {
       setPlaying(isPlaying)
       if (typingRef.current) return
-      const starts = phrasesRef.current.map((p) => p.find((w) => w.text.trim())?.start ?? p[0]?.start ?? Infinity)
+      const phrases = phrasesRef.current
+      if (!startsOf || startsOf.phrases !== phrases) startsOf = { phrases, starts: phrases.map((p) => p.find((w) => w.text.trim())?.start ?? p[0]?.start ?? Infinity) }
+      const starts = startsOf.starts
       let k = -1
       for (let i = 0; i < starts.length; i++) if (starts[i] <= t + CAPTION_LEAD) k = i
       if (k < 0 || k === currentRef.current) return
