@@ -5,13 +5,13 @@
 // he says in it, in the style of his best past headlines; he crosses out the
 // ones he doesn't like once, and the copies take turns with the rest.
 //
-// Plain TypeScript with no imports, for Deno and the tests.
+// Plain TypeScript, for Deno and the tests.
 
+import { HEADLINE_LENGTH_RULE, fitsHeadline } from './headlineWords.ts'
 import type { PastHeadline } from './videoHeadline.ts'
 
 /** How many Claude writes: about a day's copies, each with its own. */
 export const TRIAL_HEADLINES = 20
-const MAX_WORDS = 12
 
 export const TRIAL_HEADLINES_SYSTEM = `You write the headlines for copies of one short vertical talking video (Instagram Reels, posted as Trial Reels to people who don't follow the creator). Every copy has the same words spoken and the same captions; only the headline - the hook on screen in the first second - changes from copy to copy, to find the one that makes people stop scrolling.
 
@@ -20,9 +20,10 @@ You are given what the creator says in the video, headlines he has used before (
 Write the number of headlines asked for:
 - Each about what the video really says - its main point, promise, surprise or claim - taken from the whole video.
 - Really different from each other: different angles (a question, a bold claim, a "POV", a number, a warning, a result, curiosity), not the same sentence reworded.
-- Written like a person, not like an AI: plain words, no "unlock", "game-changer", "secret weapon", "level up", no colons, no em dashes, no title case. In the style of his past headlines: their length, tone, casing. No emoji. Never copy one of them or one this video already has.
+- Written like a person, not like an AI: plain words, no "unlock", "game-changer", "secret weapon", "level up", no colons, no em dashes, no title case. In the style of his past headlines: their tone, casing. No emoji. Never copy one of them or one this video already has.
 - Only say what the video itself says. Never invent facts, numbers, prices or results.
-- At most ${MAX_WORDS} words each, one line, no hashtags, no quotation marks around it.
+- ${HEADLINE_LENGTH_RULE}
+- One line each, no hashtags, no quotation marks around it.
 - In the language the video is spoken in.
 
 Answer with JSON only: {"headlines": ["...", "..."]}`
@@ -70,7 +71,7 @@ export function cleanTrialHeadlines(value: unknown, have: readonly string[], cou
       .trim()
       .replace(/^["'“”‘’]+|["'“”‘’]+$/g, '')
       .trim()
-    if (!text || text.split(' ').length > MAX_WORDS + 3 || text.length > 140 || seen.has(key(text))) continue
+    if (!text || !fitsHeadline(text) || text.length > 140 || seen.has(key(text))) continue
     seen.add(key(text))
     out.push(text)
     if (out.length >= count) break

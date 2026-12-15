@@ -7,19 +7,21 @@
 // first (hookInsights.ts), and every headline the batch has now, so it
 // doesn't write one he already has.
 //
-// Plain TypeScript with no imports, for Deno and the tests.
+// Plain TypeScript, for Deno and the tests.
+
+import { HEADLINE_LENGTH_RULE, fitsHeadline } from './headlineWords.ts'
 
 export const IDEAS = 8
-const MAX_WORDS = 14
 
 export const IDEAS_SYSTEM = `You write the headline that sits over a short vertical video for a brand campaign (TikTok, Instagram Reels, YouTube Shorts). The headline is the hook: the few words on screen in the first second that make someone stop scrolling.
 
 You are given the campaign's name, its headlines with how many views a video each one gets (best first), and the headlines it already has.
 
 Write new headlines that would do as well as the best ones:
-- Take what the best ones have in common - their angle, promise, wording, length, tone, use of numbers or "POV", casing - and write fresh ones in that style. Do not copy them, and do not repeat any headline it already has, even reworded slightly.
+- Take what the best ones have in common - their angle, promise, wording, tone, use of numbers or "POV", casing - and write fresh ones in that style. Do not copy them, and do not repeat any headline it already has, even reworded slightly.
 - Steer away from what the weakest ones do.
-- Each one short: at most ${MAX_WORDS} words, one line, no hashtags, no quotation marks around it.
+- ${HEADLINE_LENGTH_RULE}
+- One line each, no hashtags, no quotation marks around it.
 - Only say what the existing headlines already claim about the product. Never invent new facts, numbers, prices, features or results the existing headlines don't support.
 - Write in the same language as the existing headlines.
 
@@ -71,7 +73,7 @@ export function cleanIdeas(value: unknown, have: readonly string[]): string[] {
       .trim()
       .replace(/^["'“”‘’]+|["'“”‘’]+$/g, '')
       .trim()
-    if (!text || text.length > 120 || text.split(' ').length > MAX_WORDS + 2) continue
+    if (!text || text.length > 120 || !fitsHeadline(text)) continue
     if (seen.has(key(text))) continue
     seen.add(key(text))
     out.push(text)

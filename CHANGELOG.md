@@ -3,6 +3,17 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Claude's headlines: six words at most
+- His ask (2026-12-15): "max six words, because sometimes he just writes way too much. The human brain can
+  only process things six elements at the same time."
+- Every headline Claude writes is now 6 words at most - a talking video's headline, "Write more like the
+  best" ideas, Trial reels headlines (it was 12 to 14). One rule for all three (`postiz/headlineWords.ts`):
+  Claude is told it (fewer is better; a number counts as a word; keep his past headlines' tone, never their
+  length), and a headline over 6 words is thrown out, never cut short. A talking video's headline that comes
+  back too long is asked for once more, so the video doesn't fall back to his first line. Motion graphics'
+  title was already 2 to 6 words. Headlines he types himself, and ones already made, are untouched.
+- Tests: `headlineWords.test.ts`; `noEmoji.test.ts` now uses a 6-word headline.
+- Needs deploying: run ./deploy-server.sh (deploy.sh does it by itself).
 ## DM format: him on top, the screen recording under him
 - His answer (2026-12-15): "Put me on top". The halves swapped in `dmRender.ts`: the takes of him watching
   fill the top half, his screen recording the bottom. Nothing else changed.

@@ -13,6 +13,6 @@ describe('headlines Claude writes have no emoji (his ask, 2026-12-05)', () => {
   })
 
   it('keeps numbers, letters and punctuation', () => {
-    expect(cleanVideoHeadline({ headline: '3 apps that pay you $100 a day!' })).toBe('3 apps that pay you $100 a day!')
+    expect(cleanVideoHeadline({ headline: '3 apps that pay $100 daily!' })).toBe('3 apps that pay $100 daily!')
   })
 })

@@ -114,6 +114,7 @@ import { LOOK_BACK_DAYS as HOOKS_LOOK_BACK_DAYS, hookInsights } from './hookInsi
 import { TELL_AGAIN_DAYS, USUAL_TO, deadAccounts, deadNote, userName, type DeadAccount } from './deadAccounts.ts'
 import { LOOK_BACK_DAYS as ALARM_LOOK_BACK_DAYS, alarmNote, changedFormat, nextAlarms, type AlarmState, type WatchedPost } from './lowViews.ts'
 import { IDEAS_SCHEMA, IDEAS_SYSTEM, cleanIdeas, ideasMessage } from './headlineIdeas.ts'
+import { HEADLINE_MAX_WORDS, headlineWords } from './headlineWords.ts'
 import { NOTE_SCHEMA, NOTE_SYSTEM, cleanNote, noteMessage } from './handNote.ts'
 import { MOTION_ANSWER, MOTION_SYSTEM, cleanReply, parseMotionAnswer, cleanStoryboard, fakeStoryboard, motionMessage, numberedWords, type ChatTurn, type FormatAsk, type Storyboard } from './motion.ts'
 import { VIDEO_HEADLINE_SCHEMA, VIDEO_HEADLINE_SYSTEM, cleanVideoHeadline, pastHeadlines, videoHeadlineMessage } from './videoHeadline.ts'
@@ -1392,25 +1393,39 @@ async function videoHeadline(profile: Profile, body: Record<string, unknown>): P
     output_config: { effort: 'low', format: { type: 'json_schema', schema: VIDEO_HEADLINE_SCHEMA } },
     messages: [{ role: 'user', content: videoHeadlineMessage(words, campaign, past) }],
   }
-  let response
-  try {
-    response = await client.beta.messages.create({ ...request, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } as never)
-  } catch (error) {
-    if (error instanceof Anthropic.BadRequestError && /fallback/i.test(error.message)) {
-      response = await client.beta.messages.create(request as never).catch(anthropicProblem)
-    } else anthropicProblem(error)
+  const ask = async (messages: { role: 'user' | 'assistant'; content: string }[]): Promise<{ said: string; parsed: unknown }> => {
+    const asked = { ...request, messages }
+    let response
+    try {
+      response = await client.beta.messages.create({ ...asked, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } as never)
+    } catch (error) {
+      if (error instanceof Anthropic.BadRequestError && /fallback/i.test(error.message)) {
+        response = await client.beta.messages.create(asked as never).catch(anthropicProblem)
+      } else anthropicProblem(error)
+    }
+    const said = (response as { content: { type: string; text?: string }[] }).content
+      .filter((b) => b.type === 'text')
+      .map((b) => b.text ?? '')
+      .join('')
+    try {
+      return { said, parsed: JSON.parse(said) }
+    } catch {
+      return { said, parsed: null }
+    }
   }
-  const said = (response as { content: { type: string; text?: string }[] }).content
-    .filter((b) => b.type === 'text')
-    .map((b) => b.text ?? '')
-    .join('')
-  let parsed: unknown = null
-  try {
-    parsed = JSON.parse(said)
-  } catch {
-    parsed = null
-  }
-  return reply({ headline: cleanVideoHeadline(parsed) })
+  const first = await ask(request.messages as { role: 'user'; content: string }[])
+  const headline = cleanVideoHeadline(first.parsed)
+  if (headline) return reply({ headline })
+  // Too long (more than six words, his rule 2026-12-15): asked once more,
+  // never cut short - the phone would fall back to his first line.
+  const wrote = first.parsed && typeof first.parsed === 'object' ? (first.parsed as { headline?: unknown }).headline : null
+  if (typeof wrote !== 'string' || !wrote.trim()) return reply({ headline: '' })
+  const again = await ask([
+    ...(request.messages as { role: 'user'; content: string }[]),
+    { role: 'assistant', content: first.said },
+    { role: 'user', content: `That is ${headlineWords(wrote)} words. Write it again in at most ${HEADLINE_MAX_WORDS} words, same JSON.` },
+  ]).catch(() => ({ said: '', parsed: null }))
+  return reply({ headline: cleanVideoHeadline(again.parsed) })
 }
 
 /** What works in each batch campaign's videos (hookInsights.ts). */

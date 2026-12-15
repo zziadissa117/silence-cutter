@@ -7,9 +7,9 @@
 // Claude is given the video's words, the campaign, and his own past
 // headlines (most viewed first, when views are known), and writes one.
 //
-// Plain TypeScript with no imports, for Deno and the tests.
+// Plain TypeScript, for Deno and the tests.
 
-const MAX_WORDS = 12
+import { HEADLINE_LENGTH_RULE, fitsHeadline } from './headlineWords.ts'
 
 export const VIDEO_HEADLINE_SYSTEM = `You write the headline that sits over a short vertical talking video for a brand campaign (TikTok, Instagram Reels, YouTube Shorts). It is the hook: the few words on screen in the first second that make someone stop scrolling.
 
@@ -17,10 +17,11 @@ You are given what the creator says in the video, the campaign's name, and headl
 
 Write ONE headline:
 - About what this video is really about - its main point or promise, taken from the whole video, not just its first sentence.
-- Written to grab attention, in the style of his past headlines: their length, tone, wording, casing, use of numbers, "POV". Do not copy one of them.
+- Written to grab attention, in the style of his past headlines: their tone, wording, casing, use of numbers, "POV". Do not copy one of them.
 - No emoji at all, whatever the past headlines have.
 - Only say what the video itself says. Never invent facts, numbers, prices or results that are not in it.
-- At most ${MAX_WORDS} words, one line, no hashtags, no quotation marks around it.
+- ${HEADLINE_LENGTH_RULE}
+- One line, no hashtags, no quotation marks around it.
 - In the language the video is spoken in.
 
 Answer with JSON only: {"headline": "..."}`
@@ -83,6 +84,6 @@ export function cleanVideoHeadline(value: unknown): string {
     .trim()
     .replace(/^["'“”‘’]+|["'“”‘’]+$/g, '')
     .trim()
-  if (!text || text.length > 120 || text.split(' ').length > MAX_WORDS + 3) return ''
+  if (!text || text.length > 120 || !fitsHeadline(text)) return ''
   return text
 }
