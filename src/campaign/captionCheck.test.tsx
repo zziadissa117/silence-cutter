@@ -214,18 +214,24 @@ describe('what the edit screen starts from', () => {
     expect(send).toHaveBeenCalledTimes(1)
   })
 
-  it('a fix he took back (Undo) is not put back by itself', async () => {
+  it("a fix he took back (Undo) is not put back by itself - nor is that phrase said to be Claude's", async () => {
     const { send, asked } = claude()
     const checks = new CaptionChecks(send)
     checks.start(input())
+    checks.start(input({ job: 'job2' }))
     asked[0].answer()
+    asked[1].answer({ unsure: [0] })
     await settle()
-    checks.seen('job1', 'it changed my mornings. Go try Moonbrew.')
-    // Undo: back to what was heard.
-    checks.seen('job1', 'it changed my mornings. Go try moon brew.')
-    const got = checks.asked(input(), texts)
-    expect(got && 'answered' in got && got.answered.texts).toEqual(texts)
-    expect(got && 'answered' in got && got.answered.changed).toEqual([])
+    for (const job of ['job1', 'job2']) {
+      checks.seen(job, 'it changed my mornings. Go try Moonbrew.')
+      // Undo: back to what was heard.
+      checks.seen(job, 'it changed my mornings. Go try moon brew.')
+    }
+    // Nothing else to point out: no "Claude found nothing to fix" either.
+    expect(checks.asked(input(), texts, true)).toBeUndefined()
+    // Something else Claude marked: still shown, the fix still not put back.
+    const got = checks.asked(input({ job: 'job2' }), texts, true)
+    expect(got).toEqual({ answered: { texts, changed: [], unsure: [0], before: texts, cents: 1 } })
   })
 
   it("the cuts changed while Claude read: its answer lands on the phrases still there", async () => {

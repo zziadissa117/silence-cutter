@@ -994,6 +994,16 @@ engine/                        the engine on Railway (Python): engine/ its code,
   (the cuts editor's), the captions drawn on it through `paintOver`, the phrases seeking and playing it through
   `CutsControl`. A cut change settles for 0.4 s, then the captions follow (`CampaignApp.followCuts`,
   `captions.withRestored`); leaving keeps cuts and captions in one write (`keepEdit`).
+- Its Back (`onFinish(false)`) goes where the screen came from (`editRoundTrip.backFromEdit`): from the questions
+  page (`answerQuestions` sets `fromQuestions`) back to it, for the round's videos still sorted, this one first,
+  the hook answer as the video has it; from anywhere else (a set-up row's Edit, the raw Timeline editor, Edit
+  again, Trybe's Edit - each clears `fromQuestions`, as does the questions page's own Back) to the list. On a
+  kept edit (`day.picturesByHand`) the questions page lists the pictures as they are on the timeline
+  (`questionPictures`/`questionSkipped`, from the `auto-p-`/`auto-b-` ids `autoOverlaysFor` gives): ticked off,
+  their items come off the timeline; ticked on, they go back where `autoOverlaysFor` puts them. A new Goes to
+  (`chooseFor`) takes what came up by itself for the old campaign off (`forNewPlace`), clears `picturesByHand`
+  so the new campaign's come up, keeps his own items, and keeps left out (skipPictures/skipPops) what he had
+  taken off.
 - The timeline editor is laid out like TikTok's (`.cuts.tiktok`, dark whatever the phone's setting via
   `html.editor-dark`): its timeline is in seconds of the finished video - the kept parts back to back
   (`cuts.clipsOf`), the cut bits hidden; `scrollTo` and `onScroll` go between that and the recording's own clock

@@ -3,6 +3,52 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Back from the edit screen goes back to the questions page
+- His ask (2026-12-15): "Back from the edit screen goes back to the questions page, not to the home screen."
+- Opened with Edit (or Edit 5, or a video you just recorded), the edit screen's back arrow now takes you back
+  to that video's questions page - with the rest of an Edit 5 round you haven't approved yet. Everything you did
+  on the edit screen stays: cuts, captions, pictures, texts, sounds. Claude is not asked again: tap Next and its
+  fixes and marks are there as before. Change where it goes, empty the headline or switch the hook, and Claude
+  reads it again.
+- "< Videos" on the questions page still takes you to the list. Any other way into the edit screen - Edit on a
+  video you set up in its row, the Timeline editor, Edit again from Posts, Edit on Trybe - Back still goes to
+  the list.
+- Back on the questions page, "Pictures in this video" shows the pictures as they are on the video's timeline,
+  each to take off or put back (it said "No pictures come up in this video"). Put back, a picture comes up where
+  it would by itself - not where you had moved it.
+- Sent somewhere else there (Goes to) after the edit screen: the old campaign's pictures and pop-up videos come
+  off the timeline and the new campaign's come up, as on a video never opened; your own pictures, texts and
+  sounds stay, and a picture you took off stays off. Before, the old campaign's stayed and the new one's never
+  came up. A picture that came up by itself and that you had moved comes up again where it would by itself.
+- The questions page opens at its top. It opened part way down after you had scrolled the list, its title and
+  "Goes to" above the screen.
+- Decided for you (your call to change): the edit screen opens again on the quick check, not on the timeline
+  editor if that is where you were.
+- Not tried on an iPhone.
+- Underneath: new `editRoundTrip.ts` - `backFromEdit` (the round's videos still sorted, this one first, or null
+  for the list), `autoPictureOf`/`autoVideoOf`/`picturesOn` (what came up by itself, from the `auto-p-`, `auto-b-`,
+  `auto-v-` ids `CampaignApp.autoOverlaysFor` gives), `forNewPlace`. `CampaignApp`: `fromQuestions`, set by
+  `answerQuestions`, cleared by the set-up row's Edit, the raw Timeline editor (`startCheck`), `editAgain`,
+  `editTribe` and the questions page's Back; the edit screen's `onFinish` with Back reopens the questions page
+  (`setAsking`) with the video's own hook answer; `questionPictures`/`questionSkipped` for the questions page
+  (`CheckQuestions` `skipped`); `setSkipPicture` on a kept edit takes the picture's items off the timeline (their
+  kept files let go) or puts them back as `autoOverlaysFor` places them (files kept); `chooseFor` runs
+  `forNewPlace` on a real change. `CheckQuestions` scrolls to its top as it opens. Claude: the questions page
+  finds the check already asked (`captionCheck.start`), the edit screen its answer (`asked`) - nothing is sent.
+  A fix of Claude's he took back (Undo) before going back is not put back, and that phrase no longer counts as
+  read by Claude (`captionCheck.marksFrom`), so the quick check doesn't say "Claude read them all and found
+  nothing to fix" after it. The row's pictures are unchanged (`picturesFor`).
+- The cut and how captions are made are untouched.
+- Tested: `editRoundTrip.test.tsx` (where Back goes; the real questions page and edit screen wired as CampaignApp
+  does: from Edit, Back to the questions page, again, and its own Back to the list; the set-up way in to the list,
+  a questions round before it not carried over; Goes to drops the old campaign's, keeps his own, keeps what he
+  took off left out), `checkQuestions.test.tsx` (ticked as on the timeline, opened at the top). In demo mode at
+  iPhone size (Chrome, a Moonbrew picture "coffee" added - a word said in the video): Edit, Next, a clip taken
+  out, Back - the questions page, "coffee" on; ticked off, Next - Claude's card again, no second request, the clip
+  still out (0:13.263 -> 0:09.736 kept), the picture off the timeline; Back, put back on, Goes to FitPocket - "No
+  pictures come up", one new check (FitPocket's phrases), FitPocket's timeline without it; "< Videos" - the list;
+  a video set up in its row, Edit, Back - the list.
+
 ## Claude starts checking the captions as soon as the questions page opens
 - His ask (2026-12-15): "Start Claude's caption check the moment the questions page opens."
 - Tap Edit: Claude starts reading the video's captions right away, while you set where it goes, the headline

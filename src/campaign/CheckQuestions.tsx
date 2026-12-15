@@ -15,7 +15,7 @@
 // his ask 2026-12-15): the hook answer is the page around's to hold, as it
 // changes what Claude reads.
 
-import { useState, type ReactNode } from 'react'
+import { useLayoutEffect, useState, type ReactNode } from 'react'
 
 import { lastHookChoice, rememberHookChoice } from './hookChoice'
 import { ChevronLeft } from './icons'
@@ -35,6 +35,7 @@ export function CheckQuestions({
   onHeadlineStyle,
   onMusic,
   pictures,
+  skipped = (job) => job.day?.skipPictures,
   onSkipPicture,
   clips,
   hookOn: hookAnswer,
@@ -61,6 +62,9 @@ export function CheckQuestions({
   onMusic: (id: string, choice: string) => void
   /** The pictures a video shows when their words are said. */
   pictures: (job: Job) => PictureChoice[]
+  /** Those of them left out of it - after Back from its edit screen, those
+   *  not on its timeline (editRoundTrip). */
+  skipped?: (job: Job) => readonly string[] | undefined
   onSkipPicture: (id: string, pictureId: string, skip: boolean) => void
   /** On to the edit screen - with the hook answer when it was asked. */
   onNext: (hookCaptions?: boolean) => void
@@ -80,6 +84,12 @@ export function CheckQuestions({
     if (hook) rememberHookChoice(hookOn)
     onNext(hook ? hookOn : undefined)
   }
+  // Opened at its top, whatever the screen before it was scrolled to (the
+  // list, or the edit screen it is back from): it opened part way down, its
+  // title and "Goes to" above the screen.
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0)
+  }, [])
   return (
     <section className="screen check-questions">
       <button type="button" className="back" onClick={onCancel}>
@@ -100,7 +110,7 @@ export function CheckQuestions({
           />
           <PictureToggles
             pictures={pictures(job)}
-            skipped={job.day?.skipPictures}
+            skipped={skipped(job)}
             onSkip={(pictureId, skip) => onSkipPicture(job.id, pictureId, skip)}
             sayNone
           />

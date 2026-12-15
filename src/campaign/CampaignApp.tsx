@@ -72,6 +72,7 @@ import { ChevronRight, UploadIcon } from './icons'
 import { HeadlineLook, JobRow } from './JobRow'
 import { wasChecked, type PictureReview } from './CaptionReview'
 import { CaptionChecks, START_AGAIN_MS, phraseText, phraseTexts, shownOf, type CheckInput, type CheckShape } from './captionCheck'
+import { autoPictureOf, backFromEdit, forNewPlace, picturesOn } from './editRoundTrip'
 import { CutsEditor } from './CutsEditor'
 import { EditScreen, type EditedCuts } from './EditScreen'
 import { VoiceSetup, voiceReminder } from './VoiceSetup'
@@ -1123,6 +1124,7 @@ export function CampaignApp() {
     setJobs((js) => [restored, ...js.filter((j) => j.id !== restored.id)])
     setTab('videos')
     setOpenFull((all) => new Set(all).add(restored.id))
+    setFromQuestions(false)
     setReviewing([restored.id])
   }
   /** A format's take, made: kept on the phone with what its post needs (the
@@ -1293,6 +1295,9 @@ export function CampaignApp() {
   /** Captions on the hook as set on the questions page: it changes what
    *  Claude reads, and Claude starts as the page opens. */
   const [askHook, setAskHook] = useState(lastHookChoice)
+  /** The edit screen open came from the questions page: its Back goes back
+   *  there, not to the list (his ask, 2026-12-15 - editRoundTrip.ts). */
+  const [fromQuestions, setFromQuestions] = useState(false)
   /** Claude's caption checks this session (captionCheck.ts): started on the
    *  questions page, taken by the edit screen, never asked twice. */
   const [captionChecks] = useState(() => new CaptionChecks((input) => recheckCaptions(input.phrases, input.vocabulary, input.campaign, input.context)))
@@ -2968,10 +2973,16 @@ export function CampaignApp() {
       : angle.headline.fromFirstLine && job.videoHeadline
         ? job.videoHeadline
         : headlineFor(angle, job.day.plan, angle.headline.text)
+    // Its edit kept (Back from the edit screen, then Goes to): the old
+    // campaign's pictures come off its timeline and the new one's come up -
+    // his own items stay (editRoundTrip.forNewPlace).
+    const moved = (campaignId !== job.campaignId || angleId !== job.angleId) && job.day.picturesByHand
+    const { day, dropped } = moved ? forNewPlace(job.day, autoOverlaysFor({ ...job, day: { ...job.day, picturesByHand: undefined } })) : { day: job.day, dropped: [] }
+    for (const old of dropped) if (ownFile(old)) void deleteOverlayFile(id, old.id).catch(() => {})
     setJobs((js) =>
-      js.map((j) => (j.id === id ? { ...j, campaignId, angleId, headlineText, label: labelOf(campaign, angle) } : j)),
+      js.map((j) => (j.id === id ? { ...j, campaignId, angleId, headlineText, label: labelOf(campaign, angle), day } : j)),
     )
-    void recordDay(id, job.day, { campaignId, angleId, headlineText })
+    void recordDay(id, day, { campaignId, angleId, headlineText })
     // A reaction put in a reaction campaign: the next one goes there by itself.
     if (job.day.noSpeech && isReaction(campaign)) keepLastReactionCampaign(campaign.id)
   }
@@ -3126,6 +3137,7 @@ export function CampaignApp() {
     void refreshEditable()
     setShowPosts(false)
     setTab('videos')
+    setFromQuestions(false)
     setReviewing([restored.id])
   }
 
@@ -4691,7 +4703,12 @@ export function CampaignApp() {
                 behind={job.status === 'queued' ? behindLine : null}
                 onCheck={
                   captionsOn || !talkingIn(job)
-                    ? () => (setUp.has(job.id) && job.day?.plan ? setReviewing([job.id]) : startCheck([job.id]))
+                    ? () => {
+                        if (!(setUp.has(job.id) && job.day?.plan)) return startCheck([job.id])
+                        // Set up in its row: no questions - its Back is the list.
+                        setFromQuestions(false)
+                        setReviewing([job.id])
+                      }
                     : undefined
                 }
                 onCuts={talkingIn(job) && !captionsOn ? () => setCutting({ id: job.id }) : undefined}
@@ -5140,9 +5157,50 @@ export function CampaignApp() {
     return plan && angle ? picturesHeard(angle, bankRef.current, plan, job.campaignId, popsFor(job).videos) : []
   }
 
+  /** The pictures the questions page lists: those that come up by
+   *  themselves - on a video whose edit was kept (Back from the edit screen),
+   *  as they are on its timeline, where they are now (editRoundTrip). It said
+   *  "No pictures come up" there. */
+  function questionPictures(job: Job): PictureChoice[] {
+    if (!job.day?.picturesByHand) return picturesFor(job)
+    const said = picturesFor({ ...job, day: { ...job.day, picturesByHand: undefined } })
+    const angle = campaignsRef.current.find((c) => c.id === job.campaignId)?.angles.find((a) => a.id === job.angleId)
+    const more = [...picturesOn(job.day.overlays)]
+      .filter((pictureId) => !said.some((p) => p.id === pictureId))
+      .flatMap((pictureId) => {
+        const picture = angle?.pictures.find((p) => p.id === pictureId) ?? bankRef.current.find((p) => p.id === pictureId)
+        return picture ? [{ id: picture.id, words: picture.words.join(', '), image: picture.image }] : []
+      })
+    return [...said, ...more]
+  }
+
+  /** The pictures left out, as the questions page ticks them: on a kept
+   *  edit, those not on its timeline. */
+  function questionSkipped(job: Job): string[] | undefined {
+    if (!job.day?.picturesByHand) return job.day?.skipPictures
+    const on = picturesOn(job.day.overlays)
+    return questionPictures(job)
+      .filter((p) => !on.has(p.id))
+      .map((p) => p.id)
+  }
+
   const setSkipPicture = (id: string, pictureId: string, skip: boolean) => {
     const job = jobs.find((j) => j.id === id)
     if (!job?.day) return
+    if (job.day.picturesByHand) {
+      // Its edit kept: the picture comes off its timeline, or goes back on
+      // where it comes up by itself (the questions page after Back).
+      const items = job.day.overlays ?? []
+      const gone = items.filter((o) => autoPictureOf(o) === pictureId)
+      for (const old of skip ? gone : []) if (ownFile(old)) void deleteOverlayFile(id, old.id).catch(() => {})
+      const back = skip ? [] : autoOverlaysFor({ ...job, day: { ...job.day, picturesByHand: undefined, skipPictures: undefined } }).filter((o) => autoPictureOf(o) === pictureId)
+      for (const [overlayId, blob] of withAutoFiles(id, back, new Map())) void saveOverlayFile(id, overlayId, blob).catch(() => {})
+      const overlays = [...items.filter((o) => autoPictureOf(o) !== pictureId), ...back]
+      const day = { ...job.day, overlays: overlays.length > 0 ? overlays : undefined }
+      setJobs((js) => js.map((j) => (j.id === id ? { ...j, day } : j)))
+      void recordDay(id, day, { campaignId: job.campaignId, angleId: job.angleId, headlineText: job.headlineText })
+      return
+    }
     const now = job.day.skipPictures ?? []
     const next = skip ? [...new Set([...now, pictureId])] : now.filter((p) => p !== pictureId)
     const day = { ...job.day, skipPictures: next.length > 0 ? next : undefined }
@@ -5418,6 +5476,7 @@ export function CampaignApp() {
     const raw = jobs.filter((j) => ids.includes(j.id) && j.raw)
     if (raw.length === ids.length && ids.length > 0) {
       setOpenFull((all) => new Set([...all, ...ids]))
+      setFromQuestions(false)
       setReviewing(ids)
       return
     }
@@ -5451,6 +5510,7 @@ export function CampaignApp() {
       setJobs((js) => js.map((j) => (ids.includes(j.id) && j.day ? { ...j, day: { ...j.day, hookCaptions } } : j)))
     }
     setAsking(null)
+    setFromQuestions(true)
     setReviewing(ids)
   }
 
@@ -5617,13 +5677,17 @@ export function CampaignApp() {
         onHeadlineDone={saveHeadline}
         onHeadlineStyle={setHeadlineStyle}
         onMusic={setMusic}
-        pictures={picturesFor}
+        pictures={questionPictures}
+        skipped={questionSkipped}
         onSkipPicture={setSkipPicture}
         clips={(job) => clipsField(job, true)}
         hookOn={askHook}
         onHookOn={setAskHook}
         onNext={(hookCaptions) => answerQuestions(asking, hookCaptions)}
-        onCancel={() => setAsking(null)}
+        onCancel={() => {
+          setAsking(null)
+          setFromQuestions(false)
+        }}
       />
     ) : reviewJob && reviewing && review ? (
       <EditScreen
@@ -5710,8 +5774,19 @@ export function CampaignApp() {
           }
           if (how === 'with') reportTypedBack(reviewJob, review.shown.map((i) => review.all[i]), words)
           keepEdit(reviewJob.id, cuts, captions, how)
-          if (how) nextReview()
-          else setReviewing(null)
+          if (how) {
+            nextReview()
+            return
+          }
+          // Back: to the questions page it came from - this video and the
+          // rest of its round, all he did kept (his ask, 2026-12-15) - or,
+          // any other way in, to the list (editRoundTrip.backFromEdit).
+          const questions = backFromEdit(reviewing, fromQuestions, (id) => jobs.some((j) => j.id === id && j.status === 'sorted'))
+          if (questions) {
+            setAskHook(reviewJob.day?.hookCaptions ?? lastHookChoice())
+            setAsking(questions)
+          }
+          setReviewing(null)
         }}
         review={{
           bare: bareCaptions,
