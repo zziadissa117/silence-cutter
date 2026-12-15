@@ -417,14 +417,24 @@ describe('captions on the hook (his ask, 2026-12-15)', () => {
     if (toCheck.key !== checked?.key || toCheck.visit !== checked.visit) setChecked(toCheck)
     const review = toCheck.words
     return (
-      <EditScreen
+      <>
+        {/* What the box typed on the video calls with every word taken out
+            (its taps are tested in editorOverlays.test.tsx). */}
+        <button type="button" hidden className="test-empty-headline" onClick={() => setHeadline('')} />
+        <EditScreen
         id="job1"
         name="take.mov"
         file={null}
-        cuts={{ duration: 10, initial: at, words: heard }}
+        cuts={{
+          duration: 10,
+          initial: at,
+          words: heard,
+          // The headline, typed right on the video (CutsEditor `headline.onText`).
+          headline: { look: { text: headline, position: 'top', style: 'outline', size: 'medium' }, seconds: hookSec, place: null, onPlace: () => {}, onText: setHeadline },
+        }}
         shown={review.shown.map((i) => review.all[i])}
         hook={hookSec > 0 && review.all.length > 0 ? { on, onChange: (next) => setDay(switchHookCaptions(day, next)) } : undefined}
-        review={{ approveLabel: 'Approve', headline, onHeadline: setHeadline, onRecheck, recheckKey: onRecheck ? 'job1' : undefined }}
+        review={{ approveLabel: 'Approve', onRecheck, recheckKey: onRecheck ? 'job1' : undefined }}
         onKeep={(next, before) => setDay((d) => ({ ...d, keep: next, ...(d.captions ? { captions: withRestored(d.captions, heard, before, next) } : {}) }))}
         onChange={(edited) => setDay((d) => ({ ...d, captions: review.merge(edited) }))}
         onFinish={(how, cuts, said) => {
@@ -434,6 +444,7 @@ describe('captions on the hook (his ask, 2026-12-15)', () => {
           setDay((d) => ({ ...d, keep: cuts.keep, captions }))
         }}
       />
+      </>
     )
   }
   /** The video's words as its day keeps them (CampaignApp captionWordsFor),
@@ -570,7 +581,8 @@ describe('captions on the hook (his ask, 2026-12-15)', () => {
     act(() => button('Timeline editor')!.click())
     act(() => (host.querySelector('.caption-sheet-open') as HTMLButtonElement).click())
     expect(hookSwitch()).not.toBeNull()
-    typeInto(host.querySelector<HTMLTextAreaElement>('.review-headline textarea')!, '')
+    // Emptied right on the video (tap it, Edit, every word taken out).
+    act(() => (host.querySelector('.test-empty-headline') as HTMLButtonElement).click())
     expect(hookSwitch()).toBeNull()
     typeInto(document.querySelector<HTMLTextAreaElement>('.caption-sheet .phrases textarea')!, 'Link in my bio.')
     act(() => button('Approve')!.click())
