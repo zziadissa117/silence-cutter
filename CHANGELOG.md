@@ -3,6 +3,19 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Edit screen: no noise on Play or Pause
+- His report (2026-12-15): "Why does it make a noise whenever I press play or pause when I'm in the timeline
+  editor?"
+- Found in the Cutter's own Play (`previewPlayer.ts`): Stop cut his sound dead mid-wave (a click) and then
+  switched the phone's sound off (`AudioContext.suspend`); Play switched it on again (`resume`). On an
+  iPhone, switching the sound off and on pops the speaker - so a noise on every tap.
+- Now Stop fades his sound out over 0.03 s and stops it after, and the sound stays on (silent) while the edit
+  screen is open - it is switched off only when the screen closes. Play fades it back in as his sound starts
+  (`PreviewPlayer.fade`). What plays, and when, is unchanged; the cut, the captions and the finished video
+  are untouched.
+- Tested: `previewPlayerSound.test.ts` (the fade; Stop never switches the sound off). **Not heard on an
+  iPhone** - nothing here plays his sound through an iPhone speaker.
+
 ## Claude's headlines: six words at most
 - His ask (2026-12-15): "max six words, because sometimes he just writes way too much. The human brain can
   only process things six elements at the same time."

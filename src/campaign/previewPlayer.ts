@@ -29,6 +29,9 @@ const MOST_FEEDS = 3
 const FRAMES_AHEAD = 3
 /** A cut's fade, so it never clicks. */
 const FADE_SEC = 0.004
+/** How long Stop takes to fade his sound out: short enough to feel instant,
+ *  long enough that the speaker never clicks. */
+const SILENCE_SEC = 0.03
 /** The clock waits when a piece's sound isn't read this long before it plays. */
 const LAY_BEFORE_SEC = 0.12
 
@@ -267,6 +270,8 @@ class Run {
       if (this.waiting(0, 0)) return
       const ctx = this.player.ctx
       this.t0 = ctx.currentTime + 0.02
+      // Up from silence as his sound starts (a Stop just before faded it out).
+      this.player.fade(1)
       this.soundAhead(0)
       this.showFrom(this.feeds.get(0)!, this.segs[0].start, 0)
       this.numbers.firstMs = performance.now() - this.tapped
@@ -308,17 +313,25 @@ class Run {
     this.stopped = true
     cancelAnimationFrame(this.frame)
     if (this.holdSince !== null) this.numbers.heldMs += performance.now() - this.holdSince
+    // Faded out, never cut dead mid-wave, and the sound left on: a sound
+    // stopped mid-wave clicks, and switching the phone's sound off (suspend)
+    // and on again pops its speaker - his report, 2026-12-15: "Why does it
+    // make a noise whenever I press play or pause".
+    const ctx = this.player.ctx
+    const end = ctx.currentTime + SILENCE_SEC
+    this.player.fade(0)
     for (const s of this.sources) {
       try {
-        s.stop()
+        s.stop(end)
       } catch {
         // Never started.
       }
-      s.disconnect()
+      s.onended = () => s.disconnect()
     }
     for (const feed of this.feeds.values()) feed.close()
     this.feeds.clear()
-    void this.player.ctx.suspend().catch(() => {})
+    // A hold had stopped the sound's clock: it runs again, silent.
+    if (ctx.state === 'suspended') void ctx.resume().catch(() => {})
     return this.lastRaw
   }
 }
@@ -421,6 +434,16 @@ export class PreviewPlayer {
     const run = this.run
     if (!run) return null
     return run.stop()
+  }
+
+  /** His sound brought to `to` (0 or 1) over SILENCE_SEC, from where it is -
+   *  a jump in loudness is a click. */
+  fade(to: number): void {
+    const now = this.ctx.currentTime
+    const gain = this.out.gain
+    gain.cancelScheduledValues(now)
+    gain.setValueAtTime(gain.value, now)
+    gain.linearRampToValueAtTime(to, now + SILENCE_SEC)
   }
 
   close(): void {
