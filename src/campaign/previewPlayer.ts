@@ -570,9 +570,12 @@ class Run {
     this.on.onFail(why)
   }
 
-  /** Stops it: where the recording was when it stopped. */
-  stop(): number {
-    if (this.stopped) return this.lastRaw
+  /** Stops it: where the recording was when it stopped - or null when it
+   *  had stopped already (a second stop - Edit on the headline or his words
+   *  stops Play first - sent the timer back to where that Play had stopped,
+   *  and reported it again: seen on a real iPhone, 2026-12-15). */
+  stop(): number | null {
+    if (this.stopped) return null
     this.stopped = true
     cancelAnimationFrame(this.frame)
     if (this.holdSince !== null) this.numbers.heldMs += performance.now() - this.holdSince
@@ -604,6 +607,9 @@ class Run {
 }
 
 /** One recording, ready to be played from any moment over any clips. */
+/** For tests: a run made without a recording (`Object.create`). */
+export { Run as PlayRunForTests }
+
 export class PreviewPlayer {
   private run: Run | null = null
   /** His voice at a clip's speed, off the page. */

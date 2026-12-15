@@ -3,6 +3,23 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Edit screen on the iPhone: the video shows the moment it opens; Edit on the headline keeps the time where it is
+- Found testing on a real iPhone (iPhone 17, iOS 26, Safari, through BrowserStack - the demo and his three raw
+  clips), 2026-12-15:
+  - The edit screen's video never loaded on the iPhone: black when it opened, an old frame after Play, and
+    scrubbing showed nothing (Play itself drew its own frames, so it looked fine while playing). It now loads at
+    once - the first frame shows when the screen opens, and scrubbing shows each moment.
+  - Tapping the headline (or your words) and Edit sent the timer back to where the last Play had stopped, and
+    counted that Play twice in the phone's reports. The time now stays where you scrolled.
+- Not changed: Play itself (smooth on the real iPhone: no holds, first frame 87-170 ms on the demo, 260-710 ms on
+  his 4K clips), and how anything is cut or made.
+- Underneath: `CutsEditor` asks its `<video>` to `load()` once its blob source is set (iOS Safari left it at
+  readyState 1 with a seek that never ended; on the real iPhone `load()` made it ready at once). `Run.stop()` in
+  `previewPlayer.ts` returns null once it has stopped (it returned the old moment again), and `CutsEditor.stop()`
+  leaves the drawn frame for the video's own 'seeked' when nothing was playing. Tests:
+  `editorVideoLoad.test.tsx`, `previewPlayerSound.test.ts` (each fails without its fix). Re-checked on the real
+  iPhone after this change: see the next entry.
+
 ## Warm-ups: drop videos in, each gets its niche's headline and song - save or post
 - His ask (2026-12-15): "keep it simple ... remove the 'accounts gone cold' section ... a bank of different
   headlines for the warmup posts, with a bank of different musics ... classified by category ... I just drop in

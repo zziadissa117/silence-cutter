@@ -1123,6 +1123,13 @@ export function CutsEditor({
     setUrl(next)
     return () => URL.revokeObjectURL(next)
   }, [file])
+  // Loaded once its source is set: iOS Safari left the video unloaded
+  // (readyState 1, a seek that never ends) - black until Play, an old frame
+  // after it, scrubbing showing nothing - until load() was asked for (seen
+  // on a real iPhone 17, iOS 26, 2026-12-15; load() made it ready at once).
+  useEffect(() => {
+    if (url) video.current?.load()
+  }, [url])
 
   useEffect(() => () => cancelAnimationFrame(frame.current), [])
 
@@ -1442,6 +1449,9 @@ export function CutsEditor({
         drawnReports += 1
         report({ kind: 'check', phase: 'play', message: playLine(numbers, drawnReports) })
       }
+    } else if (at === null && drawnUp.current) {
+      // Nothing was playing (its run had stopped already): what shows stays -
+      // the video's own 'seeked' takes the drawn frame away.
     } else hideDrawn()
     // The videos and sounds put on stop with it; how they went, once a page.
     clockOn.current = false
