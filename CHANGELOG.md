@@ -3,6 +3,18 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## No "Check again with Claude" button
+- His ask (2026-12-15): "The 'check again with Claude' about X cents of credits: we can completely remove that
+  because Claude already checks it at the start, so we don't need to check it again. It's too much. It's useless."
+- Gone from the captions sheet everywhere it showed: the edit screen, the Batch clip check, Motion graphics and
+  Trial reels. Every one of them already has Claude read the captions by itself as they open (in the edit screen,
+  since today, from the moment the questions page opens) - that stays.
+- What Claude did still shows once it has read them ("Claude fixed 2 phrases - they are highlighted below. Undo"
+  or "Claude found nothing to fix"), without the cost line.
+- Underneath: `CaptionReview` `extra` keeps only the result line (`rechecked`), the button and its cost estimate
+  are gone (`estimateRecheckCents`/`centsLabel` left in `captionFlags.ts`, unused here); `.recheck-btn` CSS gone.
+  The automatic check at open (`recheckKey`, `asked`, `captionCheck.ts`) is unchanged.
+
 ## Edit screen: one screen, nothing to scroll - Approve in the toolbar
 - His ask (2026-12-15): "The edit screen must never scroll. It shows the video, the timeline and the bottom
   toolbar, and that's it. Everything below the timeline goes: Remove 'video before / video after' completely.

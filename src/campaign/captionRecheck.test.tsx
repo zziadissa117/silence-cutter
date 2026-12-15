@@ -85,10 +85,10 @@ describe("Claude's check of the captions", () => {
     root = createRoot(host)
     await show(onRecheck)
     expect(onRecheck).toHaveBeenCalledTimes(1)
-    expect(document.body.textContent).toContain('Check again with Claude')
-    // Its cost said once: "about 1¢", never "about about 1¢".
-    expect(document.body.textContent).not.toContain('about about')
-    expect(document.body.textContent).toMatch(/· (about \d+¢|under 1¢) of credits/)
+    // No "Check again with Claude" and no cost (his ask, 2026-12-15: Claude
+    // already checked it as it opened).
+    expect(document.body.textContent).not.toContain('Check again with Claude')
+    expect(document.body.textContent).not.toContain('of credits')
   })
 
   it('leaves a phrase he typed into while it checked', async () => {
@@ -144,7 +144,7 @@ describe("Claude's check asked before the captions opened (the questions page, h
     // Kept with the rest of his captions straight away.
     const saved = onChange.mock.calls[onChange.mock.calls.length - 1][0] as CaptionWord[]
     expect(saved.map((w) => w.text).join(' ')).toBe('I use Vertus. Go by it.')
-    expect(document.body.textContent).toContain('Check again with Claude')
+    expect(document.body.textContent).not.toContain('Check again with Claude')
   })
 
   it("on its way: waited for, even on a video checked before - and never asked twice", async () => {

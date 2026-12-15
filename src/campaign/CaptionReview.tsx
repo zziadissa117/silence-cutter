@@ -35,7 +35,7 @@ import {
   type CaptionWord,
   PHRASE_HOLD_SEC,
 } from './captions'
-import { centsLabel, estimateRecheckCents, flaggedPhrases, type Span } from './captionFlags'
+import { flaggedPhrases, type Span } from './captionFlags'
 import type { AskedCheck } from './captionCheck'
 import { headlineFontReady } from './headlineFont'
 import type { RecheckResult } from './posting'
@@ -941,25 +941,18 @@ export function CaptionReview({
         extra={
           <>
           {hook ? <HookSwitch hook={hook} disabled={checking} /> : null}
-          {onRecheck ? (
+          {/* No "Check again with Claude" (his ask, 2026-12-15: "Claude already
+              checks it at the start, so we don't need to check it again. It's
+              too much"): every screen here has Claude check as it opens
+              (`recheckKey`); what it did, and its Undo, stay. */}
+          {onRecheck && rechecked ? (
             <div className="recheck">
-              <button type="button" className="btn wide recheck-btn" disabled={checking} onClick={() => void recheck()}>
-                {checking ? (
-                  'Claude is checking…'
-                ) : (
-                  <>
-                    {recheckKey && wasChecked(recheckKey) ? 'Check again with Claude' : 'Check captions with Claude'} <span style={{ whiteSpace: 'nowrap', fontWeight: 400 }}>· {centsLabel(estimateRecheckCents(texts, vocabulary))} of credits</span>
-                  </>
-                )}
-              </button>
-              {rechecked ? (
                 <p className={`hint${rechecked.error ? ' warn-text' : ''}`}>
                   {rechecked.error
                     ? rechecked.error
                     : rechecked.changed.size === 0
                       ? 'Claude found nothing to fix.'
                       : `Claude fixed ${rechecked.changed.size} phrase${rechecked.changed.size === 1 ? '' : 's'} - they are highlighted below.`}
-                  {rechecked.cents > 0 ? ` It cost ${centsLabel(rechecked.cents)}.` : ''}
                   {rechecked.changed.size > 0 ? (
                     <>
                       {' '}
@@ -976,7 +969,6 @@ export function CaptionReview({
                     </>
                   ) : null}
                 </p>
-              ) : null}
             </div>
           ) : null}
           {flagged.size > 0 && flagged.size < phrases.length ? (

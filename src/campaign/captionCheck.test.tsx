@@ -97,7 +97,7 @@ describe("Claude's caption check, one per thing asked", () => {
     expect((await again).changed).toEqual([1])
   })
 
-  it('"Check again with Claude" on an answered check asks again; one on its way is the same one', async () => {
+  it('asked again on an answered check: asked anew; one on its way is the same one', async () => {
     const { send, asked } = claude()
     const checks = new CaptionChecks(send)
     const first = checks.ask(input())

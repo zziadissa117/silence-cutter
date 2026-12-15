@@ -631,7 +631,6 @@ input.bank-name { background: transparent; border: 0; border-bottom: 1px solid c
 .cuts-noises .cuts-check { margin-top: 8px; }
 
 .recheck { display: flex; flex-direction: column; gap: 6px; }
-.recheck-btn { min-height: 48px; font-weight: 600; }
 .only-flagged { align-self: flex-start; }
 .phrase.fixed textarea { border-color: var(--ok); box-shadow: inset 3px 0 0 var(--ok); }
 .phrase.flag textarea { border-color: var(--warn); box-shadow: inset 3px 0 0 var(--warn); }
@@ -2149,7 +2148,6 @@ main.tabbed > .drop-check-screen, .drop-check-screen { position: fixed; inset: 0
   background: color-mix(in srgb, var(--text) 12%, transparent); color: var(--text); }
 .caption-sheet-close svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .caption-sheet-extra { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 0 16px 6px; }
-.caption-sheet-extra .recheck-btn { min-height: 38px; font-size: 15px; }
 .caption-sheet-extra .recheck .hint { margin: 0; font-size: 14px; }
 .caption-sheet-extra .only-flagged { min-height: 32px; align-self: flex-start; }
 .caption-sheet-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 0 12px 16px 6px; }

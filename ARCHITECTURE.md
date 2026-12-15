@@ -1079,8 +1079,8 @@ engine/                        the engine on Railway (Python): engine/ its code,
   screen (`captionCheck.ts`, his ask 2026-12-15). `CaptionChecks` (one per session, CampaignApp) keeps one check per
   video + campaign + angle + phrases: `start` (the questions page: as it opens, again `START_AGAIN_MS` after Goes to /
   the headline emptied or written / the hook change what Claude reads, and on Next; at most 3 waiting their turn go at
-  once, the one on screen first - `hurry`), `ask` (CaptionReview `onRecheck`: one on its way is the same request; "Check
-  again" asks anew), `asked` (what the edit screen's CaptionReview starts from - `asked.answered`: Claude's fixes put
+  once, the one on screen first - `hurry`), `ask` (CaptionReview `onRecheck`: one on its way is the same request; no "Check
+  again" button since 2026-12-15 - his ask: Claude checks as it opens), `asked` (what the edit screen's CaptionReview starts from - `asked.answered`: Claude's fixes put
   in and marked at mount, synchronously, since a settled promise awaited at mount batches `checking` off with the
   answer and QuickCheck's cards are never refreshed; `asked.waiting`: awaited instead of asked again, even on a video
   marked checked). Answers are put on the phrases there now by text (`marksFrom`, `answerOn`), so they survive a
