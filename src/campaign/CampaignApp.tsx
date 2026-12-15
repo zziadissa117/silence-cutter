@@ -12,7 +12,7 @@
 
 import { openPrompter } from './prompterLink'
 import { LinesInput } from './LinesInput'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { isValidElement, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { forgetCut } from '../media/outputSink'
 import { SilenceCutError, isSilenceCutSupported } from '../media/silenceCut'
@@ -77,7 +77,7 @@ import { VoiceSetup, voiceReminder } from './VoiceSetup'
 import { ActionTiles, CampaignRow, HomeHeader, TodayCard } from './HomeTop'
 import { WeekTracker } from './WeekTracker'
 import { CheckQuestions } from './CheckQuestions'
-import { switchHookCaptions, wordsToCheck } from './hookChoice'
+import { checkingFor, switchHookCaptions, wordsToCheck, type Checking } from './hookChoice'
 import { keptWords, talkWords } from './talkCaptions'
 import {
   captionWords,
@@ -1324,6 +1324,9 @@ export function CampaignApp() {
   // Caption fixes are written to disk a moment after each change - see the
   // caption check below.
   const captionSaveTimer = useRef(0)
+  // The words the edit screen's phrases were made from, kept while he fixes
+  // them (hookChoice.checkingFor).
+  const toCheck = useRef<Checking | null>(null)
   const [tab, setTab] = useState<Tab>(() => (window.location.hash.startsWith('#posts') ? 'posts' : window.location.hash === '#analytics' ? 'analytics' : 'videos'))
   const voiceAsk = useMemo(() => voiceReminder(), [voiceOpen, tab]) // eslint-disable-line react-hooks/exhaustive-deps
   // Posts is a tab of its own now (TabBar): opening it is going to it.
@@ -5324,11 +5327,17 @@ export function CampaignApp() {
 
   // Every word of the video is kept, fixed or not; only those captioned -
   // the ones said after the headline has gone, or all of them with captions
-  // on the hook - are put in front of him (hookChoice.wordsToCheck).
+  // on the hook - are put in front of him (hookChoice.wordsToCheck). Worked
+  // out as the phrases are put there and kept while he fixes them
+  // (hookChoice.checkingFor): his fixes never move a word between the two.
   const review = (() => {
     const plan = reviewJob ? planFor(reviewJob) : undefined
     if (!reviewJob || !plan) return null
-    return wordsToCheck(captionWordsFor(reviewJob, plan), plan.keep, hookFor(reviewJob), Boolean(reviewJob.day?.hookCaptions))
+    const on = Boolean(reviewJob.day?.hookCaptions)
+    toCheck.current = checkingFor(toCheck.current, reviewing, reviewJob.id, plan.keep, on, () =>
+      wordsToCheck(captionWordsFor(reviewJob, plan), plan.keep, hookFor(reviewJob), on),
+    )
+    return toCheck.current.words
   })()
 
   /** Captions on the hook switched on the edit screen (his ask, 2026-12-15):
@@ -5913,6 +5922,9 @@ export function CampaignApp() {
     ) : (
       videos
     )
+  // Another screen in its place, even for a moment: back, the edit screen
+  // starts its phrases again from the video's words as they are then.
+  if (!isValidElement(screen) || screen.type !== EditScreen) toCheck.current = null
 
   const inFlow =
     recordingOpen ||

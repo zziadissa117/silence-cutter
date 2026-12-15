@@ -564,12 +564,26 @@ export function CaptionReview({
     onChange(heard.flatMap((_, i) => phraseFor(i, next[i])))
   }
 
+  // Its phrases replaced while Claude read them - the edit screen starts the
+  // captions again when the cuts change or the hook is switched - Claude's
+  // answer is let go: given to the page through the old phrases, it put
+  // their words back over what he did after (on a hook switched on, Back
+  // then kept only the words said after the headline).
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+    }
+  }, [])
+
   const recheck = async () => {
     if (!onRecheck || checking) return
     setChecking(true)
     const before = texts
     try {
       const out = await onRecheck(texts)
+      if (!alive.current) return
       // A phrase he typed into meanwhile stays his.
       const now = textsRef.current
       const changed = new Set(out.changed.filter((k) => now[k] === before[k]))
@@ -577,6 +591,7 @@ export function CaptionReview({
       setRechecked({ changed, unsure: out.unsure ? new Set(out.unsure) : undefined, cents: out.costCents, before, error: out.error })
       if (changed.size > 0) setOnlyFlagged(true)
     } catch (e) {
+      if (!alive.current) return
       setRechecked({ changed: new Set(), cents: 0, before, error: e instanceof Error ? e.message : String(e) })
     } finally {
       setChecking(false)
@@ -637,7 +652,10 @@ export function CaptionReview({
             <video src={url} playsInline controls preload="auto" />
           </div>
         ) : null}
-        <p className="lede">No words were heard in this video, so there are no captions to check.</p>
+        <p className="lede">
+          {/* With the switch here, words were heard: all of them under the headline. */}
+          {hook ? 'Every word is said while the headline is up, so none of them get captions.' : 'No words were heard in this video, so there are no captions to check.'}
+        </p>
         {clips}
         {/* Every word said under the headline: switched on, they show. */}
         {hook ? <HookSwitch hook={hook} disabled={checking} /> : null}

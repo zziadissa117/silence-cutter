@@ -51,3 +51,28 @@ export function wordsToCheck(
   const merge = (edited: CaptionWord[]) => [...hidden, ...edited]
   return { all, shown, merge }
 }
+
+export type WordsToCheck = ReturnType<typeof wordsToCheck>
+
+/** wordsToCheck as worked out for the phrases in front of him now. */
+export interface Checking {
+  /** The open edit screen (CampaignApp `reviewing`): a video opened again
+   *  starts from its words as they are then. */
+  visit: unknown
+  /** The video, its cuts, the hook switch: a change to any of them puts new
+   *  phrases in front of him (EditScreen starts the captions again). */
+  key: string
+  words: WordsToCheck
+}
+
+/** wordsToCheck, worked out once for each set of phrases the edit screen puts
+ *  in front of him - a video opened, its cuts changed, the hook switched - and
+ *  kept while he fixes them. Worked out again on every change, a fix (his, or
+ *  Claude's) could regroup the phrase where the headline ends and move words
+ *  to the other side of `merge` under the phrases he was fixing: they came out
+ *  twice ("coffee app coffee app" burned in) or not at all, and an emptied
+ *  headline left out every word said under it. */
+export function checkingFor(last: Checking | null, visit: unknown, id: string, keep: Range[], hookOn: boolean, work: () => WordsToCheck): Checking {
+  const key = JSON.stringify([id, keep, hookOn])
+  return last && last.visit === visit && last.key === key ? last : { visit, key, words: work() }
+}

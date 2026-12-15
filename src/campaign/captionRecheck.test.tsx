@@ -57,6 +57,22 @@ async function show(onRecheck: (phrases: string[]) => Promise<RecheckResult>) {
 const boxes = () => [...document.querySelectorAll('.caption-sheet textarea')] as HTMLTextAreaElement[]
 
 describe("Claude's check of the captions", () => {
+  it('lets its answer go when the phrases were replaced while it read (the edit screen started them again)', async () => {
+    let answer: () => void = () => {}
+    const onRecheck = vi.fn((phrases: string[]) => new Promise<RecheckResult>((resolve) => (answer = () => resolve({ phrases: phrases.map((p) => p.toUpperCase()), changed: [0, 1], costCents: 1 }))))
+    const onChange = vi.fn()
+    await act(async () =>
+      root.render(
+        <CaptionReview name="take.mov" file={null} initial={words} approveLabel="Approve" onChange={onChange} onApprove={() => {}} onSkip={() => {}} onClose={() => {}} onRecheck={onRecheck} recheckKey="job-1" />,
+      ),
+    )
+    expect(onRecheck).toHaveBeenCalledTimes(1)
+    act(() => root.unmount())
+    await act(async () => answer())
+    expect(onChange).not.toHaveBeenCalled()
+    root = createRoot(host)
+  })
+
   it('runs by itself when they open, once a video', async () => {
     const onRecheck = vi.fn(async (phrases: string[]) => ({ phrases: phrases.map((p) => p.replace('virtues', 'Vertus').replace('by', 'buy')), changed: [0, 1], costCents: 1 }))
     await show(onRecheck)

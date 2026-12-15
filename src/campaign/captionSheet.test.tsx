@@ -42,6 +42,23 @@ const review = () =>
 const sheet = () => document.querySelector('.caption-sheet') as HTMLElement | null
 
 describe("the captions' sheet", () => {
+  it('has no "Captions on the hook" switch on the checks other than the edit screen (batch clips, Two of you, Motion graphics, Trial reels)', async () => {
+    await review()
+    expect(sheet()).not.toBeNull()
+    expect(document.querySelector('.hook-switch')).toBeNull()
+    act(() => root.unmount())
+    root = createRoot(host)
+    // The quick check on a page of its own video (Motion graphics, Trial reels).
+    const embedded = { seek: vi.fn(), playFrom: vi.fn(), subscribe: () => () => {}, onTyping: vi.fn() }
+    await act(async () =>
+      root.render(
+        <CaptionReview name="take.mov" file={null} initial={words} approveLabel="Approve" quick embedded={embedded} onChange={() => {}} onApprove={() => {}} onSkip={() => {}} onClose={() => {}} />,
+      ),
+    )
+    expect(host.querySelector('.quick-foot')).not.toBeNull()
+    expect(document.querySelector('.hook-switch')).toBeNull()
+  })
+
   it('opens on a caption check over the screen, closes, and stays as he left it', async () => {
     await review()
     // Over the whole screen (on the page's body), not in the page's flow.

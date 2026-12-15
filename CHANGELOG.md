@@ -3,6 +3,42 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Edit screen: no caption word doubled or lost around the headline
+- Found while testing the "Captions on the hook" switch on the edit screen (nothing he reported).
+- A fix to the first caption after the headline - yours, or Claude's - could put words in twice: "coffee app
+  called" fixed to "coffee app" was saved as "...this coffee app coffee app..." and burned into the video twice.
+  Other fixes there dropped a word said just before it. Now every word is kept once, whatever you type.
+- Emptying the headline on the edit screen, then Approve, dropped every word said under it from the captions -
+  and with no headline those are the video's first captions, so it started with none. Now they stay.
+- When the cuts changed while Claude was still reading the captions ("Cut the first", a part deleted), its
+  answer came back over the phrases as they were before; with "Captions on the hook" switched on meanwhile, Back
+  then kept only the words said after the headline. That late answer is now let go - its fixes are not used
+  ("Check again with Claude" in the captions' sheet reads them again).
+- A video whose every word is said under the headline said "No words were heard in this video" just above the
+  switch. It now says "Every word is said while the headline is up, so none of them get captions."
+- The report Approve sends when you had to type a first or last word back in (kind `check`, phase `captions`)
+  now goes out: it compared what you approved with your own typing, so it never went.
+- Still as it was (your call - it changes which words are captioned): which phrases a video captions is worked
+  out from the words as they end up. A fix that makes the first phrase after the headline count as said under
+  it (it was mostly there) leaves that phrase without captions with the hook off, though it was in the list.
+- Underneath: `hookChoice.checkingFor` - the words to check (`wordsToCheck`) worked out once for each set of
+  phrases the edit screen puts in front of him (a video opened, its cuts changed, the hook switched: the moments
+  `EditScreen` starts the captions again) and kept while he fixes them; `CampaignApp` `review` goes through it
+  (`toCheck`, the open `reviewing` list as the visit), and lets it go whenever another screen takes the edit
+  screen's place (a wide video dropped mid-edit asks "This video isn't 9:16" there) - back, it starts from the
+  video's words as they are. Worked out again on every change, a fix that regrouped the phrase where the
+  headline ends (`captions.phrasesOf`) moved words to the other side of `merge`.
+  `CaptionReview.recheck` lets an answer go once its phrases were replaced (`alive`). How captions are made is
+  untouched: `captions.ts`, `captionsFor` and what Claude is sent are the same.
+- Tested: `editScreen.test.tsx` (the edit screen wired as `CampaignApp` wires it: a fix where the headline ends,
+  typed and from Claude; the headline emptied; Claude's late answer after a cut with the hook switched on, then
+  Back; every word under the headline; a quick-check fix still there in the timeline editor),
+  `hookChoice.test.ts` (`checkingFor`), `captionRecheck.test.tsx` (an answer after its phrases were replaced),
+  `captionSheet.test.tsx` (no switch on the batch clip, Two of you, Motion graphics or Trial reels checks). In
+  demo mode (Chrome, 390x844 and 375x667) with the video's saved day read back: the doubled words, the lost
+  hook words and the late answer's loss all happened before this fix and not after it; a fix typed before a
+  wide video was dropped mid-edit is kept. **Not tried on an iPhone.**
+
 ## "Captions on the hook" on the edit screen too
 - His ask (2026-12-15): "Captions on the hook: this option should also be in the edit screen, not only on the
   questions page."
