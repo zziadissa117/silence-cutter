@@ -71,13 +71,14 @@ describe("Claude's caption check, one per thing asked", () => {
   it('the hook switched and back again: the first check is still the one', async () => {
     const { send, asked } = claude()
     const checks = new CaptionChecks(send, 10)
+    const withHook = { shown: 'all', phrases: ['Okay so I found this', 'it changed my mornings.', 'Go try moon brew.'] }
     checks.start(input())
-    checks.start(input({ shown: 'all' }))
+    checks.start(input(withHook))
     asked[0].answer()
     asked[1].answer()
     await settle()
     expect(checks.start(input())).toBe(false)
-    expect(checks.start(input({ shown: 'all' }))).toBe(false)
+    expect(checks.start(input(withHook))).toBe(false)
     expect(send).toHaveBeenCalledTimes(2)
   })
 
@@ -151,6 +152,68 @@ describe("Claude's caption check, one per thing asked", () => {
       ['a', 'moonbrew'],
       ['b', 'fitpocket'],
     ])
+  })
+
+  it('Edit N, the hook switched on and off again before their turn: the hook\'s checks still waiting are never sent', async () => {
+    const { send, asked } = claude()
+    const checks = new CaptionChecks(send, 2)
+    for (const job of ['a', 'b', 'c']) checks.start(input({ job }))
+    // On: the hook's checks wait behind the first two.
+    for (const job of ['a', 'b', 'c']) checks.start(input({ job, shown: 'all' }))
+    // Off again: as first asked - nothing waiting for the hook is sent.
+    for (const job of ['a', 'b', 'c']) checks.start(input({ job }))
+    for (let i = 0; i < 6 && asked.length > i; i++) {
+      asked[i].answer()
+      await settle()
+    }
+    expect(asked.map((a) => [a.input.job, a.input.shown])).toEqual([
+      ['a', 'after 3'],
+      ['b', 'after 3'],
+      ['c', 'after 3'],
+    ])
+  })
+
+  it('he left the questions page: the checks still waiting their turn are never sent', async () => {
+    const { send, asked } = claude()
+    const checks = new CaptionChecks(send, 2)
+    for (const job of ['a', 'b', 'c', 'd']) checks.start(input({ job }))
+    checks.drop()
+    asked[0].answer()
+    asked[1].answer()
+    await settle()
+    expect(asked.map((a) => a.input.job)).toEqual(['a', 'b'])
+    // Opened again later: asked then.
+    expect(checks.start(input({ job: 'c' }))).toBe(true)
+    expect(asked.map((a) => a.input.job)).toEqual(['a', 'b', 'c'])
+  })
+
+  it('the hook switched off after Claude was asked with it on: every phrase read already - not paid for twice', async () => {
+    const { send, asked } = claude()
+    const checks = new CaptionChecks(send)
+    const all = ['Okay so I found this', 'it changed my mornings.', 'Go try moon brew.']
+    const after = all.slice(1)
+    expect(checks.start(input({ shown: 'all', phrases: all }))).toBe(true)
+    expect(checks.start(input({ phrases: after }))).toBe(false)
+    // The edit screen, the hook off: waits on the one on its way.
+    const got = checks.asked(input(), after)
+    expect(got && 'waiting' in got).toBe(true)
+    asked[0].answer()
+    const answer = await (got as { waiting: Promise<RecheckResult> }).waiting
+    expect(answer).toEqual({ phrases: ['it changed my mornings.', 'Go try Moonbrew.'], changed: [1], unsure: [], costCents: 1 })
+    // Answered: its marks, and still one request.
+    expect(checks.asked(input(), after)).toEqual({ answered: { texts: ['it changed my mornings.', 'Go try Moonbrew.'], changed: [1], unsure: [], before: after, cents: 1 } })
+    expect(checks.start(input({ phrases: after }))).toBe(false)
+    expect(send).toHaveBeenCalledTimes(1)
+    // Its fix put in since (the edit screen), then the hook switched off
+    // there and Back: still read - Claude wrote it.
+    expect(checks.start(input({ phrases: ['it changed my mornings.', 'Go try Moonbrew.'] }))).toBe(false)
+    // His own words typed since: Claude never read those.
+    expect(checks.start(input({ phrases: ['it changed my mornings!', 'Go try Moonbrew.'] }))).toBe(true)
+    expect(send).toHaveBeenCalledTimes(2)
+    // The hook on again where Claude never read it: a new check.
+    expect(checks.start(input({ job: 'job2', phrases: after }))).toBe(true)
+    expect(checks.start(input({ job: 'job2', shown: 'all', phrases: all }))).toBe(true)
+    expect(send).toHaveBeenCalledTimes(4)
   })
 
   it('started from an effect under StrictMode (run twice): one request', async () => {
@@ -232,6 +295,24 @@ describe('what the edit screen starts from', () => {
     // Something else Claude marked: still shown, the fix still not put back.
     const got = checks.asked(input({ job: 'job2' }), texts, true)
     expect(got).toEqual({ answered: { texts, changed: [], unsure: [0], before: texts, cents: 1 } })
+  })
+
+  it("a fix he took back is not put back by a check still on its way either (asked again for another campaign, or the hook)", async () => {
+    const { send, asked } = claude()
+    const checks = new CaptionChecks(send)
+    checks.start(input())
+    asked[0].answer()
+    await settle()
+    checks.seen('job1', 'it changed my mornings. Go try Moonbrew.')
+    // Undo, then Goes to another campaign: Claude reads it again.
+    checks.seen('job1', 'it changed my mornings. Go try moon brew.')
+    checks.start(input({ angle: 'money' }))
+    const got = checks.asked(input({ angle: 'money' }), texts, true)
+    asked[1].answer()
+    const answer = await (got as { waiting: Promise<RecheckResult> }).waiting
+    expect(answer.phrases).toEqual(texts)
+    expect(answer.changed).toEqual([])
+    expect(send).toHaveBeenCalledTimes(2)
   })
 
   it("the cuts changed while Claude read: its answer lands on the phrases still there", async () => {

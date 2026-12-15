@@ -5470,6 +5470,9 @@ export function CampaignApp() {
       const job = jobsRef.current.find((j) => j.id === id && j.status === 'sorted')
       const input = job ? checkInputFor(job, hookOn(job)) : null
       if (input) captionChecks.start(input, wasChecked(input.job))
+      // Nothing to read as it is set now: one set another way and still
+      // waiting its turn is never sent.
+      else captionChecks.drop(id)
     }
   }
 
@@ -5507,6 +5510,13 @@ export function CampaignApp() {
   useEffect(() => {
     if (reviewJob) captionChecks.hurry(reviewJob.id)
   }, [reviewJob?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Back on the list (the questions page's Back, the round over): the
+  // checks of an Edit N still waiting their turn are never sent - they were
+  // sent after he had left, for videos on no page.
+  useEffect(() => {
+    if (!asking && !reviewing) captionChecks.drop()
+  }, [asking, reviewing, captionChecks])
 
   /** Checks these videos' captions - first asking where each goes, its
    *  headline and music, and whether the hook gets captions (CheckQuestions). */

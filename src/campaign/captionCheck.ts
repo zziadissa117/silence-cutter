@@ -84,6 +84,12 @@ interface Check {
 }
 
 const sameShape = (a: CheckShape, b: CheckShape) => a.job === b.job && a.campaign === b.campaign && a.angle === b.angle && a.shown === b.shown
+/** The same video going to the same place, whatever its words captioned. */
+const samePlace = (a: CheckShape, b: CheckShape) => a.job === b.job && a.campaign === b.campaign && a.angle === b.angle
+/** Every one of these phrases was read by Claude in this check: asked as it
+ *  is, or written so by Claude (its fix, put in since). */
+const readsAll = (check: Check, phrases: readonly string[]) =>
+  phrases.length > 0 && phrases.every((p) => check.input.phrases.includes(p) || Boolean(check.result?.phrases.includes(p)))
 const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
 
 /** Where `text` is in `list`: at `i` if it is there, else its first place. */
@@ -222,10 +228,15 @@ export class CaptionChecks {
    *  captioned changed since. Whether it is asked. */
   start(input: CheckInput, once = false): boolean {
     if (input.phrases.length === 0) return false
+    // Set another way before its turn came: that one is never sent - also
+    // when the way it is set now was asked before (Edit N, the hook switched
+    // on and off again: the hook's checks still waiting were all paid for).
+    for (const c of this.checks.filter((c) => c.drop && c.input.job === input.job && !sameShape(c.input, input))) c.drop?.()
     if (this.checks.some((c) => sameShape(c.input, input))) return false
+    // Every one of its phrases asked already, the other way (Captions on the
+    // hook on, then off): that answer serves - never paid for twice.
+    if (this.checks.some((c) => !c.drop && samePlace(c.input, input) && readsAll(c, input.phrases))) return false
     if (once && !this.touched.has(input.job)) return false
-    // Set another way before its turn came: that one is never sent.
-    for (const c of this.checks.filter((c) => c.drop && c.input.job === input.job)) c.drop?.()
     this.begin(input, false)
     return true
   }
@@ -235,6 +246,12 @@ export class CaptionChecks {
     for (const c of this.checks.filter((c) => c.go && c.input.job === job)) c.go?.()
   }
 
+  /** The checks still waiting their turn - this video's, or all of them (he
+   *  left the questions page): never sent. Asked for again, they start again. */
+  drop(job?: string): void {
+    for (const c of this.checks.filter((c) => c.drop && (job === undefined || c.input.job === job))) c.drop?.()
+  }
+
   /** What the edit screen's captions start from, for the phrases shown now:
    *  the check of this video as it is set, still on its way - or Claude's
    *  answers put on them. Undefined: nothing asked yet, or not every phrase
@@ -242,7 +259,7 @@ export class CaptionChecks {
    *  (wasChecked): they won't, so the marks are kept even though phrases
    *  switched on since were never read. */
   asked(shape: CheckShape, texts: string[], checkedBefore = false): AskedCheck | undefined {
-    const mine = this.checks.filter((c) => c.input.job === shape.job && c.input.campaign === shape.campaign && c.input.angle === shape.angle)
+    const mine = this.checks.filter((c) => samePlace(c.input, shape))
     const live = mine.filter((c) => !c.result && c.input.shown === shape.shown).pop()
     if (live) return { waiting: this.view(live, texts) }
     const answers = mine
@@ -250,6 +267,10 @@ export class CaptionChecks {
       .reverse()
       .map((c) => ({ asked: c.input.phrases, result: c.result! }))
     const marks = marksFrom(texts, answers, this.presented.get(shape.job))
+    // Asked the other way with every one of these phrases (the hook on, then
+    // off), still on its way: waited for, not asked again.
+    const covering = mine.filter((c) => !c.result && readsAll(c, texts)).pop()
+    if (covering && !(marks && marks.covered === texts.length)) return { waiting: this.view(covering, texts) }
     if (!marks) return undefined
     const { covered, ...answered } = marks
     const marked = answered.changed.length > 0 || (answered.unsure?.length ?? 0) > 0
@@ -316,6 +337,9 @@ export class CaptionChecks {
       check.drop = () => {
         check.go = check.drop = undefined
         this.line = this.line.filter((c) => c !== check)
+        // Gone at once, not a moment later: set back the way it was right
+        // after, it is asked again.
+        this.checks = this.checks.filter((c) => c !== check)
         settle.reject(new Error('Set another way before it was sent.'))
       }
       this.line.push(check)
@@ -324,12 +348,21 @@ export class CaptionChecks {
   }
 
   /** A check's answer as seen from these phrases - one promise per set of
-   *  phrases, so the edit screen drawn again waits on the same one. */
+   *  phrases, so the edit screen drawn again waits on the same one - without
+   *  the fixes he has had in front of him already: one he took back is not
+   *  put back by a check asked again since (another campaign, the hook) and
+   *  still on its way when the captions opened. */
   private view(check: Check, texts: string[]): Promise<RecheckResult> {
     const key = texts.join('\n')
     let seen = check.views.get(key)
     if (!seen) {
-      seen = check.promise.then((result) => answerOn(texts, check.input.phrases, result))
+      seen = check.promise.then((result) => {
+        const answer = answerOn(texts, check.input.phrases, result)
+        const presented = this.presented.get(check.input.job)
+        const back = answer.changed.filter((i) => presented?.has(fixKey(texts[i], answer.phrases[i])))
+        if (back.length === 0) return answer
+        return { ...answer, phrases: answer.phrases.map((p, i) => (back.includes(i) ? texts[i] : p)), changed: answer.changed.filter((i) => !back.includes(i)) }
+      })
       seen.catch(() => {})
       check.views.set(key, seen)
     }
