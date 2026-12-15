@@ -83,6 +83,7 @@ export function CaptionSheet({
   onClose,
   title,
   extra,
+  foot,
   children,
 }: {
   open: boolean
@@ -91,6 +92,9 @@ export function CaptionSheet({
   title: ReactNode
   /** Above the phrases, not scrolled with them: Claude's check, the filter. */
   extra?: ReactNode
+  /** Under the phrases, not scrolled with them: the edit screen's caption
+   *  look (style and size). Put away while he types. */
+  foot?: ReactNode
   children: ReactNode
 }) {
   const [tall, setTall] = useSheetPref('captions.sheetTall', false)
@@ -148,6 +152,7 @@ export function CaptionSheet({
       </div>
       {extra ? <div className="caption-sheet-extra">{extra}</div> : null}
       <div className="caption-sheet-body">{children}</div>
+      {foot ? <div className="caption-sheet-foot">{foot}</div> : null}
     </div>,
     document.body,
   )

@@ -103,6 +103,54 @@ describe("the captions' sheet", () => {
   })
 })
 
+describe("the caption look (style and size), his ask 2026-12-15", () => {
+  const look = (lookInSheet: boolean, onCaptionStyle = vi.fn(), onSize = vi.fn()) =>
+    act(async () =>
+      root.render(
+        <CaptionReview
+          name="take.mov"
+          file={null}
+          initial={words}
+          approveLabel="Approve"
+          captionStyle="word"
+          onCaptionStyle={onCaptionStyle}
+          size="normal"
+          onSize={onSize}
+          lookInSheet={lookInSheet}
+          onChange={() => {}}
+          onApprove={() => {}}
+          onSkip={() => {}}
+          onClose={() => {}}
+        />,
+      ),
+    )
+
+  it('is at the bottom of the sheet, under the phrases, where the page asks for it (the edit screen)', async () => {
+    const onCaptionStyle = vi.fn()
+    const onSize = vi.fn()
+    await look(true, onCaptionStyle, onSize)
+    const foot = sheet()!.querySelector('.caption-sheet-foot')!
+    expect(foot).not.toBeNull()
+    expect(foot.previousElementSibling?.classList.contains('caption-sheet-body')).toBe(true)
+    expect([...foot.querySelectorAll('.caption-style button')].map((b) => b.textContent)).toEqual(['Classic', 'One word', 'Highlight', 'Phrase'])
+    expect([...foot.querySelectorAll('.caption-size button')].map((b) => b.textContent)).toEqual(['Small', 'Normal', 'Large', 'Huge'])
+    await act(async () => ([...foot.querySelectorAll('button')].find((b) => b.textContent === 'Highlight') as HTMLButtonElement).click())
+    await act(async () => ([...foot.querySelectorAll('button')].find((b) => b.textContent === 'Large') as HTMLButtonElement).click())
+    expect(onCaptionStyle).toHaveBeenCalledWith('highlight')
+    expect(onSize).toHaveBeenCalledWith('large')
+    // Not twice: nothing of it left under the video.
+    expect(host.querySelector('.review-look .caption-style')).toBeNull()
+    expect(host.querySelector('.review-look .caption-size')).toBeNull()
+  })
+
+  it('stays under the video everywhere else (the Batch clip check, Two of you, Motion graphics)', async () => {
+    await look(false)
+    expect(sheet()!.querySelector('.caption-sheet-foot')).toBeNull()
+    expect(host.querySelector('.review-look .caption-style')).not.toBeNull()
+    expect(host.querySelector('.review-look .caption-size')).not.toBeNull()
+  })
+})
+
 describe('the sheet keeps clear of the video', () => {
   it('starts under the video, between 28% and 55% of the screen', async () => {
     const { sheetUnderVideo } = await import('./CaptionSheet')

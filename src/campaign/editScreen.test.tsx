@@ -100,6 +100,23 @@ describe('the edit screen', () => {
     expect(localStorage.getItem('captions.sheetEdit')).toBe('true')
   })
 
+  it("has the caption style and size at the bottom of the captions' sheet, not under the timeline (his ask, 2026-12-15)", () => {
+    const onCaptionStyle = vi.fn()
+    const onSize = vi.fn()
+    show({ review: { onCaptionStyle, onSize, captionStyle: 'word', size: 'normal' } })
+    // The quick check has neither.
+    expect(document.querySelector('.caption-style')).toBeNull()
+    act(() => button('Timeline editor')!.click())
+    expect(host.querySelector('.review-look .caption-style')).toBeNull()
+    expect(host.querySelector('.review-look .caption-size')).toBeNull()
+    act(() => (host.querySelector('.caption-sheet-open') as HTMLButtonElement).click())
+    const foot = document.querySelector('.caption-sheet .caption-sheet-foot')!
+    act(() => ([...foot.querySelectorAll('.caption-style button')].find((b) => b.textContent === 'Phrase') as HTMLButtonElement).click())
+    act(() => ([...foot.querySelectorAll('.caption-size button')].find((b) => b.textContent === 'Huge') as HTMLButtonElement).click())
+    expect(onCaptionStyle).toHaveBeenCalledWith('phrase')
+    expect(onSize).toHaveBeenCalledWith('huge')
+  })
+
   it('tells the captions to follow a change to the cuts once it settles', () => {
     const onKeep = vi.fn()
     show({ onKeep })

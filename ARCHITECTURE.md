@@ -1044,7 +1044,10 @@ engine/                        the engine on Railway (Python): engine/ its code,
   (`captions.sheetTall`), closed and opened (`captions.sheet` on caption checks, open to start; `captions.sheetEdit`
   in the edit screen, closed to start, opened by its up arrow over the toolbar), on the
   keyboard while typing (`visualViewport`). Claude's check and the "to check" filter ride at its top; the list
-  follows the playing phrase only while it is open.
+  follows the playing phrase only while it is open. In the edit screen its foot (`CaptionSheet` `foot`, hidden
+  while typing) holds the caption style and size (`CaptionReview` `lookInSheet`, passed by `EditScreen` only:
+  the Batch clip check, Two of you, Motion graphics and Trial reels keep them under the video); over the dark
+  editor the sheet takes the editor's purple and its segmented tokens (`html.editor-dark .caption-sheet`).
 - Claude's caption check of a talking video (postiz `recheck-captions`) starts on the questions page, not the edit
   screen (`captionCheck.ts`, his ask 2026-12-15). `CaptionChecks` (one per session, CampaignApp) keeps one check per
   video + campaign + angle + phrases: `start` (the questions page: as it opens, again `START_AGAIN_MS` after Goes to /

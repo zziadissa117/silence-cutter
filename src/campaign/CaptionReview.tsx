@@ -271,6 +271,7 @@ export function CaptionReview({
   sheet,
   skipLabel = 'Make it without captions',
   hook,
+  lookInSheet = false,
 }: {
   name: string
   /** The video itself, or null while it is being fetched from storage. */
@@ -350,6 +351,10 @@ export function CaptionReview({
    *  ask 2026-12-15): in the phrases' sheet, and above Approve on the quick
    *  check. The page around gives the new phrases when it is switched. */
   hook?: { on: boolean; onChange: (on: boolean) => void }
+  /** The caption style and size in the phrases' sheet, not under the video
+   *  (EditScreen only, his ask 2026-12-15: "inside the caption sheet that
+   *  opens with the up arrow"). */
+  lookInSheet?: boolean
 }) {
   // The phrases as heard: each keeps its moment however it is retyped.
   const [heard] = useState(() => phrasesOf(initial))
@@ -716,6 +721,40 @@ export function CaptionReview({
     />
   )
 
+  // The caption style and size, two short rows at the bottom of the phrases'
+  // sheet (the edit screen, his ask 2026-12-15) - under the video everywhere
+  // else.
+  const sheetLook =
+    lookInSheet && (onCaptionStyle || onSize) ? (
+      <div className="caption-look">
+        {onCaptionStyle ? (
+          <div className="seg full caption-style" role="radiogroup" aria-label="Caption style">
+            {CAPTION_STYLES.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                role="radio"
+                aria-checked={captionStyle === c.id}
+                className={captionStyle === c.id ? 'active' : ''}
+                onClick={() => onCaptionStyle(c.id)}
+              >
+                {c.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        {onSize ? (
+          <div className="seg full caption-size" role="radiogroup" aria-label="How big the captions are">
+            {CAPTION_SIZES.map((c) => (
+              <button key={c.id} type="button" role="radio" aria-checked={size === c.id} className={size === c.id ? 'active' : ''} onClick={() => onSize(c.id)}>
+                {c.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
+    ) : null
+
   if (embedded && quick) {
     return (
       <>
@@ -877,6 +916,10 @@ export function CaptionReview({
             </span>
           </>
         }
+        // The look at the sheet's bottom edge, under his thumb, the phrases
+        // kept right under Claude's check (tried at its top too, 2026-12-15:
+        // four rows of buttons over the first phrase).
+        foot={sheetLook}
         extra={
           <>
           {hook ? <HookSwitch hook={hook} disabled={checking} /> : null}
@@ -1001,7 +1044,7 @@ export function CaptionReview({
           </div>
           </>
         ) : null}
-        {onCaptionStyle ? (
+        {onCaptionStyle && !lookInSheet ? (
           <div className="seg full caption-style" role="radiogroup" aria-label="Caption style">
             {CAPTION_STYLES.map((c) => (
               <button
@@ -1067,7 +1110,7 @@ export function CaptionReview({
             <p className="hint tip">Muted. Each plays to its end over you when you say its words - shown on the frame above as it will sit.</p>
           </div>
         ) : null}
-        {onSize ? (
+        {onSize && !lookInSheet ? (
           <div className="seg full caption-size" role="radiogroup" aria-label="How big the captions are">
             {CAPTION_SIZES.map((s) => (
               <button
