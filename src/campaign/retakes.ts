@@ -18,7 +18,9 @@
 // straight through, both stay: "not for you, not for you" is how he talks.
 // A pause the sound itself found there counts too, though the cut kept it
 // (his answer, 2026-12-15: "Yes count it"): a word timed over it holds it in
-// the cut.
+// the cut. And one the sound found inside the earlier try (his answer,
+// 2026-12-15: "Yes, cut those too"): he stopped in the middle of it, then
+// started again.
 //
 // The words of the tries cut leave the words the captions are made from
 // (plan.spoken) - or the captions would pull the first of them back in - and
@@ -114,7 +116,14 @@ export function heardCut(r: Repeat, words: readonly CaptionWord[]): Range {
  *  cut (IMG_2935, "And you probably already tried to fix it." twice, one
  *  kept part over both, the second "And" timed 1.74 s long). Looked for up
  *  to the END of the next try's first word, as that word can be the one
- *  stretched over it. */
+ *  stretched over it.
+ *
+ *  Or one the sound found inside the earlier try - his answer, 2026-12-15,
+ *  "Yes, cut those too": IMG_2935's first try, "...tried [a second] to fix
+ *  it.", the next begun 0.3 s after. Any pause starting from the earlier
+ *  try's first word on: never one that began before the try, which a first
+ *  word heard early reaches into (the speech model hears a word a few tenths
+ *  of a second early; IMG_2935's first "And" 0.16 s). */
 export function pausedBetween(r: Repeat, words: readonly CaptionWord[], keep: readonly Range[], pauses: readonly Range[] = []): boolean {
   const i = words.findIndex((w) => w.start === r.cut.start)
   const j = words.findIndex((w, k) => k > i && w.start === r.cut.end)
@@ -122,13 +131,14 @@ export function pausedBetween(r: Repeat, words: readonly CaptionWord[], keep: re
   // The first try's words as findRepeats matched them.
   let n = 0
   while (i + n < j && j + n < words.length && sameWay(words[i + n].text) && sameWay(words[i + n].text) === sameWay(words[j + n].text)) n++
+  const first = heardTime(words[i])
   const last = heardTime(words[i + Math.max(0, n - 1)])
   const next = heardTime(words[j])
   const from = (last.start + last.end) / 2
   const to = (next.start + next.end) / 2
   const parts = [...keep].sort((a, b) => a.start - b.start)
   if (parts.some((part, k) => k > 0 && part.start > parts[k - 1].end && part.start > from && parts[k - 1].end < to)) return true
-  return pauses.some((p) => p.end > from && p.start < next.end)
+  return pauses.some((p) => (p.end > from || p.start >= first.start) && p.start < next.end)
 }
 
 /** `keep` with every earlier try of each phrase said again - and followed by

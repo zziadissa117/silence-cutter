@@ -3,6 +3,45 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## The Cutter's retakes: a pause inside the earlier try counts too (his answer)
+- His IMG_2935 on his iPhone, with a pause the sound found counting (the entries below): "And you probably already
+  tried to fix it." said twice in a row, and both tries still stayed. The sound found a pause of about a second,
+  38.46-39.42 s - inside the first try by the letter model's times ("...tried [pause] to fix it.") - and the next
+  try began 0.30 s after the first ended, under his pacing's shortest pause (0.35 s).
+- Asked "Retakes: in IMG_2935 you paused about 1 s in the middle of the first try ('...tried [pause] to fix it.')
+  and restarted 0.3 s later, so both tries stayed. Should the Cutter also cut an earlier try that had a long pause
+  inside it?", his answer (2026-12-15): "Yes, cut those too".
+- Now a pause the sound found inside the earlier try counts too (`retakes.pausedBetween`): at least as long as
+  the pause his pacing cuts (0.5 s Natural, 0.35 s Balanced, 0.2 s Tight - the same pauses and the same
+  shortest as the entry below), starting anywhere from the earlier try's first word on, whether the cut took it
+  out or kept it. So a pause from the earlier try's first word to the end of the next try's first word counts:
+  inside it, or between the tries as before.
+- What can now cut differently, exactly: a phrase said again (the same pairs `findRepeats` finds) whose earlier
+  try holds such a pause, with none between the tries - the earlier try now goes; before, both stayed.
+  - IMG_2935: the first try goes - "And you probably already tried to fix it." once.
+  - **The risk he took:** a line said again on purpose with a pause inside its first half now loses that half,
+    on every pacing from its shortest pause - "you can be good [pause] at making study type videos, you can be
+    good at making reaction videos" -> "you can be good at making reaction videos"; the same for "one with
+    [pause] the jeans, one with the sports betting", "not [pause] for you, not for you", "a little [pause] bit of
+    time or a little bit of money". A 0.3 s pause there: cut on Tight, kept on Balanced and Natural.
+  - Three tries said straight on: a pause inside the first - it goes, the last two stay; a pause inside the
+    middle one - it goes, and then the first too (paired with the last, the middle one's pause between them).
+- Unchanged: a line said straight through, no pause in the earlier try or between the tries - both stay; a
+  pause before the earlier try - never counted, though a first word heard early reaches into it (the speech
+  model hears a word a few tenths of a second early); a pause in the next try after its first word ends; a pause
+  shorter than his pacing cuts; a video with nothing said twice - exactly as before, to the byte; how repeats
+  are found (`findRepeats`), where each cut starts and ends (`heardCut`, `wholeParts`) and the words taken out
+  (`wordsLeft`).
+- Tested: `retakes.test.ts` (IMG_2935's real run - its pauses, the letter model's times and the speech model's:
+  the first try goes, its words once; his four lines said straight through with a pause before them, a first
+  word heard early into it, a pause after them and a breath inside under his pacing's shortest - both stay; a
+  pause inside the earlier try after its first word, in its middle, before its last word - it goes; one in the
+  next try after its first word - both stay; three tries) and `retakesPlan.test.ts` (`planCampaignCut` on every
+  pacing, the letter model or not: his four lines with a 0.3 s and a 0.65 s pause inside the first half; IMG_2935's
+  shape - the first try goes). The tests that said a pause inside the first try keeps both now say it goes. 70
+  setups with nothing said twice compared, to the byte, against the plan before this change.
+- Ships with ./deploy.sh; the Cutter server rebuilds itself from the push.
+
 ## Edit screen, the video before / after: tried hard - Play waits for it, Approve waits for it, the + never under a clip
 - His ask (2026-12-15): "A + button on a white square at the very start of the first clip on the timeline, and the
   same + button at the very end of the whole timeline ... The added video shows on the timeline as its own clip at
@@ -739,7 +778,8 @@ underneath. Kept up to date with each commit.
      stopped (and within 8 s) **after a pause** - his pacing already cut a pause (silence, or an "um") between the
      end of the first try and the start of the next (`retakes.pausedBetween`; his answer, 2026-12-15: "Only cut
      after a pause"), or the sound found one there at least as long as his pacing cuts that the cut kept, a word
-     timed over it (his answer, 2026-12-15: "Yes count it") - everything from when the first try's first word was heard to when the next try's first
+     timed over it (his answer, 2026-12-15: "Yes count it"), or one inside the earlier try (his answer,
+     2026-12-15: "Yes, cut those too") - everything from when the first try's first word was heard to when the next try's first
      word was heard is cut, however many tries (`retakes.heardCut` - by when each word was heard, never by where
      its caption is shown). Each try goes by the pause after it: three tries with a pause only after the first
      keep the last two; with a pause only before the last, both earlier ones go. A first try that ran on further

@@ -286,7 +286,7 @@ describe('his lines said again on purpose, a breath between the tries', () => {
 })
 
 describe('pauses in odd places', () => {
-  it('a pause inside the part both tries share stays a pause inside the first try: both stay', async () => {
+  it('a pause inside the part both tries share is a pause inside the first try: it goes (his answer, 2026-12-15: "Yes, cut those too")', async () => {
     for (const preset of PACINGS) {
       record([
         { say: 'okay so listen.' },
@@ -295,8 +295,8 @@ describe('pauses in odd places', () => {
         { say: 'you can be good at making reaction videos.', pauseBefore: 0.05 },
       ])
       const { before, after } = await both(letter, preset)
-      expect(JSON.stringify(after), preset).toBe(JSON.stringify(before))
-      expect(cutAny(after), preset).toBe(false)
+      expect(cutAny(before), preset).toBe(false)
+      expect(captions(after), preset).toBe('okay so listen. you can be good at making reaction videos.')
     }
   })
 

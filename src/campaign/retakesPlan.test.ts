@@ -456,11 +456,11 @@ describe('a pause the sound found counts too, though the cut kept it (his answer
     }
   })
 
-  it('a pause the sound found inside the first try is no pause between the tries: nothing cut, the plan as before - every pacing', async () => {
+  it('a pause the sound found inside the first try, the cut keeping it: the first try goes too (his answer: "Yes, cut those too") - every pacing', async () => {
     const parts = [
       { say: 'even conversations start to feel slow.' },
-      { say: 'and you probably already tried', pauseBefore: 0.9, runOn: 0.6 },
-      { say: 'to fix it.', pauseBefore: 0.59 },
+      { say: 'and you probably already tried', pauseBefore: 0.9, runOn: 0.6, tag: 'cut' },
+      { say: 'to fix it.', pauseBefore: 0.59, tag: 'cut' },
       { say: 'and you probably already tried to fix it.', pauseBefore: 0.05 },
     ]
     for (const preset of ['natural', 'balanced', 'tight'] as const) {
@@ -468,7 +468,54 @@ describe('a pause the sound found counts too, though the cut kept it (his answer
       const pause = pauseAfter(parts, said, 2)
       const { before, after } = await both({ ...talk, align: true }, preset)
       expect(inVideo(before.keep, pause), preset).toBeCloseTo(pause.end - pause.start, 5)
-      expect(JSON.stringify(after), preset).toBe(JSON.stringify(before))
+      expect(text(captionWords(after.spoken!, after.keep, { rough: !after.aligned })), preset).toBe(text(said.filter((w) => w.tag !== 'cut')))
+      for (const w of said) expect(inVideo(after.keep, w), `${preset}: "${w.text}"`).toBeCloseTo(w.tag === 'cut' ? 0 : inVideo(before.keep, w), 5)
+    }
+  })
+})
+
+describe('a pause the sound found inside the earlier try, through planCampaignCut (his answer, 2026-12-15: "Yes, cut those too")', () => {
+  // The risk he took: a line said again on purpose, with a pause inside its
+  // first half at least as long as his pacing cuts, now loses its first half.
+  const lines: [string, string, string, string][] = [
+    ['okay so listen.', 'you can be good', 'at making study type videos,', 'you can be good at making reaction videos.'],
+    ['she did two ads,', 'one with', 'the jeans,', 'one with the sports betting.'],
+    ['go away, this is', 'not', 'for you,', 'not for you.'],
+    ['take a risk and lose', 'a little', 'bit of time or', 'a little bit of money.'],
+  ]
+  const SHORTEST = { natural: 0.5, balanced: 0.35, tight: 0.2 } as const
+  for (const [before, start, rest, again] of lines) {
+    it(`"${start} [pause] ${rest} ${again}" - each pacing, by how long the pause inside is`, async () => {
+      for (const preset of ['natural', 'balanced', 'tight'] as const) {
+        for (const pause of [0.3, 0.65]) {
+          for (const align of [false, true]) {
+            const where = `${preset} ${pause} ${align ? 'letter model' : 'speech model only'}`
+            // The words' own 0.06 s gap and the rest, as the levels have it.
+            const said = record([{ say: before }, { say: start, pauseBefore: 0.05, tag: 'cut' }, { say: rest, pauseBefore: pause - 0.06, tag: 'cut' }, { say: again, pauseBefore: 0.05 }])
+            const { before: was, after } = await both({ ...talk, align }, preset)
+            const kept = pause >= SHORTEST[preset] ? said.filter((w) => w.tag !== 'cut') : said
+            expect(text(captionWords(after.spoken!, after.keep, { rough: !after.aligned })), where).toBe(text(kept))
+            if (pause < SHORTEST[preset]) expect(JSON.stringify(after), where).toBe(JSON.stringify(was))
+          }
+        }
+      }
+    }, 60_000)
+  }
+
+  it('IMG_2935\'s shape: "...tried [a second] to fix it." and again 0.3 s later - the first try goes, every pacing', async () => {
+    for (const preset of ['natural', 'balanced', 'tight'] as const) {
+      for (const align of [false, true]) {
+        const said = record([
+          { say: 'even conversations start to feel slow.' },
+          { say: 'and you probably already tried', pauseBefore: 0.9, tag: 'cut', ...(align ? { runOn: 0.9 } : {}) },
+          { say: 'to fix it.', pauseBefore: 0.9, tag: 'cut' },
+          { say: 'and you probably already tried to fix it.', pauseBefore: 0.24 },
+        ])
+        const { after } = await both({ ...talk, align }, preset)
+        const where = `${preset} ${align ? 'letter model' : 'speech model only'}`
+        expect(text(captionWords(after.spoken!, after.keep, { rough: !after.aligned })), where).toBe(text(said.filter((w) => w.tag !== 'cut')))
+        for (const w of said.filter((w) => w.tag === 'cut')) expect(inVideo(after.keep, w), `${where}: "${w.text}"`).toBeLessThan(0.01)
+      }
     }
   })
 })

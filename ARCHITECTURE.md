@@ -191,7 +191,9 @@ attempt before it starts (a video that kills the tab cannot loop).
   (`pausedBetween`; his answer, "Only cut after a pause": said straight through, both stay), or
   the sound found a pause there that the cut kept - a word timed over it: the plan's `silences`
   (findSilentRanges, before any word puts one back), at least his pacing's `minSilenceSec`,
-  looked for up to the end of the next try's first word (his answer, "Yes count it") -
+  looked for up to the end of the next try's first word (his answer, "Yes count it"), or one
+  the sound found inside the earlier try, starting from its first word on (his answer, "Yes,
+  cut those too") -
   from when its first word was heard (`heardCut`: never where its
   caption is shown, which can sit in the stretch before) or the start of its kept part, when
   only a breath is before it (`wholeParts`, a word counted by its caption or its heard sound),

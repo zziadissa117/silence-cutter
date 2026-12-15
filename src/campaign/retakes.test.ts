@@ -414,8 +414,8 @@ describe('a pause the sound found counts too, though the cut kept it (his answer
     expect(r.keep).toEqual([{ start: 41.01, end: 42.77 }, keep[1]])
     expect(captionsOf(timed, r, false)).toBe(`And you probably already tried to fix it. ${after}`)
     // A pause those times put inside the first try - before its "to fix it."
-    // - is no pause between the tries: both stay.
-    expect(cutRetakes(timed, keep, false, balanced([{ start: 39.3, end: 40.1 }])).cut).toEqual([])
+    // - goes too since his answer "Yes, cut those too".
+    expect(cutRetakes(timed, keep, false, balanced([{ start: 39.3, end: 40.1 }])).keep).toEqual([{ start: 41.01, end: 42.77 }, keep[1]])
   })
 
   it('a pause shorter than his pacing cuts is no pause', () => {
@@ -474,5 +474,92 @@ describe('a pause the sound found counts too, though the cut kept it (his answer
     expect(run(tries(0.7, 0.05))).toBe('so the best way so the best way to make money.')
     expect(run(tries(0.05, 0.7))).toBe('so the best way to make money.')
     expect(run(tries(0.05, 0.05))).toBe('so the best way to make so the best way so the best way to make money.')
+  })
+})
+
+describe('a pause the sound found inside the earlier try counts too (his answer, 2026-12-15: "Yes, cut those too")', () => {
+  // His IMG_2935 on his iPhone with 6a596ba: "...tried [a second] to fix it."
+  // then "And you probably already tried to fix it." 0.30 s later, one kept
+  // part over both - both tries stayed. The sound's own pauses on that run,
+  // his pacing's shortest 0.35 s.
+  const keep = [{ start: 36.84, end: 42.77 }]
+  const sound = { silences: [{ start: 28.66, end: 36.92 }, { start: 38.46, end: 39.42 }, { start: 42.64, end: 43.86 }], shortest: 0.35 }
+  const once = 'And you probably already tried to fix it.'
+  // The letter model's times (the captions'): "tried" over the pause.
+  const timed = [at('And', 36.92, 0.08), at('you', 37.04, 0.08), at('probably', 37.2, 0.26), at('already', 37.6, 0.32), at('tried', 37.94, 1.52), at('to', 39.52, 0.08), at('fix', 40.16, 0.17), at('it.', 40.49, 0.22), at('And', 41.01, 0.06), at('you', 41.11, 0.08), at('probably', 41.27, 0.22), at('already', 41.55, 0.26), at('tried', 41.89, 0.22), at('to', 42.15, 0.06), at('fix', 42.29, 0.12), at('it.', 42.51, 0.14)]
+  // The speech model's own times: its first "And" 0.16 s early, its second
+  // pulled back over the pause.
+  const heard = [at('And', 36.76, 0.18), at('you', 36.94, 0.3), at('probably', 37.26, 0.32), at('already', 37.58, 0.22), at('tried', 37.8, 0.12), at('to', 37.98, 0.14), at('fix', 38.02, 0.48), at('it.', 38.5, 0.68), at('And', 39.26, 1.74), at('you', 41.06, 0.1), at('probably', 41.06, 0.54), at('already', 41.6, 0.24), at('tried', 41.84, 0.16), at('to', 42.02, 0.14), at('fix', 42.16, 0.44), at('it.', 42.6, 0.98)]
+  const outside = { silences: [sound.silences[0], sound.silences[2]], shortest: 0.35 }
+
+  it('IMG_2935, his iPhone run: the first try now goes - "And you probably already tried to fix it." once', () => {
+    expect(cutRetakes(timed, keep, false, outside).cut).toEqual([])
+    const r = cutRetakes(timed, keep, false, sound)
+    expect(r.keep).toEqual([{ start: 41.01, end: 42.77 }])
+    expect(captionsOf(timed, r, false)).toBe(once)
+  })
+
+  it('IMG_2935 by the speech model\'s times: the same', () => {
+    expect(cutRetakes(heard, keep, true, outside).cut).toEqual([])
+    expect(captionsOf(heard, cutRetakes(heard, keep, true, sound))).toBe(once)
+  })
+
+  it('his lines said straight through stay: a pause before them - a first word heard early reaches into it - after them, or inside shorter than his pacing cuts', () => {
+    const lines = [
+      ['you can be good at making study type videos,', 'you can be good at making reaction videos.'],
+      ['one with the jeans,', 'one with the sports betting.'],
+      ['not for you,', 'not for you.'],
+      ['a little bit of time or', 'a little bit of money.'],
+    ]
+    for (const [say, again] of lines) {
+      for (const early of [0, 0.38]) {
+        const words = speak([{ say: 'okay.' }, { say, pauseBefore: 1.2 }, { say: again, pauseBefore: 0.05 }, { say: 'that is it.', pauseBefore: 0.9 }])
+        const first = words.findIndex((w, k) => k > 0 && w.start - words[k - 1].end > 1)
+        const last = words.length - 3
+        const silences = [
+          { start: words[first - 1].end + 0.05, end: words[first].start },
+          // A breath inside the first try, shorter than his pacing cuts.
+          { start: words[first + 1].end + 0.01, end: words[first + 1].end + 0.05 },
+          { start: words[last - 1].end + 0.05, end: words[last].start - 0.05 },
+        ]
+        // The speech model can hear his first word early, back into the pause.
+        const heardAs = words.map((w, k) => (k === first ? { ...w, start: +(w.start - early).toFixed(3) } : w))
+        const keep = keepOf(words)
+        expect(findRepeats(captionWords(heardAs, keep, { rough: true })), say).toHaveLength(1)
+        expect(cutRetakes(heardAs, keep, true, { silences, shortest: 0.35 }).keep, `${say} ${early}`).toEqual(keep)
+      }
+    }
+  })
+
+  it('a pause inside the earlier try, wherever it is - after its first word, in the middle, before its last: the first try goes', () => {
+    const words = speak([{ say: 'okay.' }, { say: 'so the best way to make', pauseBefore: 0.9 }, { say: 'so the best way to make money.', pauseBefore: 0.05 }])
+    const keep = [{ start: words[0].start - 0.12, end: words[0].end + 0.12 }, { start: words[1].start - 0.12, end: words[words.length - 1].end + 0.12 }]
+    for (const k of [1, 3, 5]) {
+      const silences = [{ start: words[k].end + 0.01, end: words[k].end + 0.4 }]
+      const r = cutRetakes(words, keep, true, { silences, shortest: 0.35 })
+      expect(text(captionWords(words.filter((w) => !r.gone.has(w.start)), r.keep, { rough: true })), `after word ${k}`).toBe('okay. so the best way to make money.')
+    }
+  })
+
+  it('a pause inside the next try, after its first word, is not one of the earlier try: both stay', () => {
+    const words = speak([{ say: 'so the best way to make' }, { say: 'so the best way to make money.', pauseBefore: 0.05 }])
+    const keep = [{ start: words[0].start - 0.12, end: words[words.length - 1].end + 0.12 }]
+    for (const k of [6, 8]) expect(cutRetakes(words, keep, true, { silences: [{ start: words[k].end + 0.01, end: words[k].end + 0.4 }], shortest: 0.35 }).cut, `after word ${k}`).toEqual([])
+  })
+
+  it('three tries said straight on, a pause inside one of them: the tries before the try kept that held a pause go', () => {
+    const tries = speak([{ say: 'so the best way to make' }, { say: 'so the best way', pauseBefore: 0.05 }, { say: 'so the best way to make money.', pauseBefore: 0.05 }])
+    const keep = [{ start: tries[0].start - 0.12, end: tries[tries.length - 1].end + 0.12 }]
+    const run = (k: number) => {
+      const r = cutRetakes(tries, keep, true, { silences: [{ start: tries[k].end + 0.01, end: tries[k].end + 0.4 }], shortest: 0.35 })
+      return text(captionWords(tries.filter((w) => !r.gone.has(w.start)), r.keep, { rough: true }))
+    }
+    // Inside the first: it goes; the last two, said straight through, stay.
+    expect(run(2)).toBe('so the best way so the best way to make money.')
+    // Inside the middle one: it goes, and then the first - paired with the
+    // last, the middle one's pause between them.
+    expect(run(6)).toBe('so the best way to make money.')
+    // Inside the last, past its first word: no try goes.
+    expect(run(11)).toBe(text(tries))
   })
 })
