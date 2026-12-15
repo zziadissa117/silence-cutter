@@ -3,6 +3,43 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Claude's caption check: nothing paid for twice, an Undo stays undone
+- Found by testing the two changes below (Claude starting on the questions page, Back to the questions page) in
+  demo mode, with Claude's answers slowed down and every request counted. Four ways it paid for nothing or put
+  back what you had taken back - fixed:
+- Edit 5, then "< Videos" right away: the videos still waiting their turn were sent to Claude after you had left
+  (paid for videos on no screen). Now they are never sent; the three already on their way finish and are kept for
+  when you open those videos.
+- Edit 5 (or 4), "Captions on the hook" switched on, then off again a moment later: the hook's checks waiting
+  their turn were all still sent afterwards - three checks paid for nothing. Switching back now cancels them.
+- "Captions on the hook" on from last time and switched off (on the questions page, or on the edit screen and
+  then Back): Claude was asked again for phrases it had just read with the hook on. Now its answer is used - one
+  check, not two. (Phrases you typed yourself in between, or grouped differently since, are still checked.)
+- A Claude fix you took back (Undo change) came back by itself when Claude was asked again (Goes to another
+  campaign or angle, or the hook switched on) and its answer was still on its way when you tapped Next. It now
+  stays taken back, whether the answer came before or after Next.
+- Held, as built (one request each): Next at once, Next while Claude reads, Next after the answer, Back and Next
+  twice with nothing changed, cuts changed then Back and Next, a failed check (no signal, server busy, server error)
+  asked again once on Next or Back; Edit 4 straight through - one check per video, each its own answer. Back from
+  Edit and Edit N goes to the questions page with the rest of the round in order; from a set-up row, the Timeline
+  editor, Edit again (Posts) and Trybe it goes to the list. Cuts, speed, words, pictures, a bank video, a sound, the
+  headline typed on the video, caption style and size, the hook and typed captions are all there after Back and
+  after Next. Pictures after Back match the timeline; Goes to swaps the old campaign's for the new one's and keeps
+  yours. Reactions, a video whose recording is gone, and one listened to on the Cutter server: nothing breaks.
+- Not tried on an iPhone.
+- Underneath: `captionCheck.ts` - `start` drops the video's checks still waiting their turn that are set another
+  way before it looks for one set this way (it did after, so switching back left the other way's waiting checks to
+  be sent), and starts none when a check of the same video and place has read every one of its phrases (`readsAll`:
+  asked as they are, or written so by Claude); `asked` waits on such a check still on its way; a dropped check leaves
+  the list at once, so switching straight back asks again; new `drop(job?)`; `view` (a check waited for) leaves out
+  fixes he has had in front of him (`presented`), as `marksFrom` already did for answered ones. `CampaignApp`: every
+  check still waiting is dropped when neither the questions page nor the edit screen is open, and a video's when it
+  has nothing to read as set now (`startChecks`). Server unchanged. The cut and how captions are made are untouched.
+- Tested: `captionCheck.test.tsx` (new: the hook on and off in an Edit N; leaving the questions page; the hook off
+  after Claude read it on - one request, waited on, its marks, typed words still checked; an Undo not put back by a
+  check still on its way). Demo-mode scripts and their logs in `/tmp/claude-0/s/041028874274/scratchpad/qcheck/`,
+  screenshots in `/tmp/claude-0/s/041028874274/scratchpad/shots/qcheck/`.
+
 ## Edit screen: Play is smooth - the picture, the timeline and the captions move evenly
 - His ask (2026-12-15): "Smooth Play. Read the git log of CutsEditor.tsx, previewPlayer.ts, playClock.ts,
   editPlay.ts; find what still stutters; fix it without starting over."
@@ -554,6 +591,7 @@ underneath. Kept up to date with each commit.
   page, once; Next after 5 s opened the quick check on Claude's card at once; Next after half a second showed
   "Claude is reading the captions..." and then the card, from that same request; the hook switched on, off, on on
   the questions page: one more check (8 phrases), a second after the last switch.
+
 ## Edit screen: no caption word doubled or lost around the headline
 - Found while testing the "Captions on the hook" switch on the edit screen (nothing he reported).
 - A fix to the first caption after the headline - yours, or Claude's - could put words in twice: "coffee app

@@ -1117,9 +1117,14 @@ engine/                        the engine on Railway (Python): engine/ its code,
   in and marked at mount, synchronously, since a settled promise awaited at mount batches `checking` off with the
   answer and QuickCheck's cards are never refreshed; `asked.waiting`: awaited instead of asked again, even on a video
   marked checked). Answers are put on the phrases there now by text (`marksFrom`, `answerOn`), so they survive a
-  remount (cuts changed, hook switched) and a fix he undid stays undone (`seen`). A failed check is forgotten and
-  asked again. CaptionReview drops an answer that lands after it unmounted (`alive`) - its onChange would write the
-  old cut's words.
+  remount (cuts changed, hook switched) and a fix he undid stays undone (`seen`) - an answer still on its way too
+  (`view`). A failed check is forgotten and asked again. CaptionReview drops an answer that lands after it unmounted
+  (`alive`) - its onChange would write the old cut's words. Never paid for nothing: `start` first drops the video's
+  checks still waiting their turn that are set another way (the hook on and off again in an Edit N), and starts none
+  when a check of the same video and place has read every phrase already (`readsAll`: asked as they are, or written
+  so by Claude - the hook switched off after it was read on; `asked` waits on that one); `drop` lets go of every check
+  still waiting when neither the questions page nor the edit screen is open (CampaignApp), so an Edit N left at once
+  sends no more.
 - A change to a render function must keep preview and real frames on the same code.
 - A finished video is copied to private storage the moment it is made; do not
   rely on the list for it. That copy is let go once Postiz has the video (`outbox.copyDone`: scheduled/error with
