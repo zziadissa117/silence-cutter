@@ -76,6 +76,9 @@ async function open({ overlays = [] as ManualPicture[], place = null as Headline
 
 const button = (label: string) =>
   [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === label || b.getAttribute('aria-label') === label) as HTMLButtonElement
+/** The toolbar's buttons along the bottom, by name. */
+const toolbar = () => [...host.querySelectorAll('nav.tl-tools button')].map((b) => b.getAttribute('aria-label'))
+const tool = (label: string) => host.querySelector(`nav.tl-tools button[aria-label="${label}"]`) as HTMLButtonElement
 const set = (input: HTMLInputElement | HTMLTextAreaElement, value: string) => {
   const proto = input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
   Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(input, value)
@@ -99,17 +102,32 @@ const pointer = (target: Element, type: string, x: number, y: number, id = 1) =>
 }
 
 describe('words of his own', () => {
-  it('go on at the playhead in the middle, in the headline look, as he types them', async () => {
+  it('go on at the playhead in the middle, in the headline look, typed right on the video', async () => {
     const { onDone } = await open()
     await addWords()
-    const box = host.querySelector('.pic-edit textarea[aria-label="Your words"]') as HTMLTextAreaElement
+    // Typed where they are, as the headline is - no box over the timeline
+    // (his report, 2026-12-15).
+    const box = host.querySelector('.review-frame textarea.headline-typing[aria-label="Your words"]') as HTMLTextAreaElement
     expect(box).not.toBeNull()
     expect(document.activeElement).toBe(box)
+    expect(box.placeholder).toBe('Type your words')
+    expect(host.querySelector('.tl-float')).toBeNull()
+    expect(toolbar()).toEqual(['Done'])
     await act(async () => set(box, 'link in bio'))
-    await act(async () => button('Snapchat').click())
-    // Drawn where they will be: a box over them to take hold of.
+    // The keyboard put away: their tools, and drawn where they will be - a
+    // box over them to take hold of.
+    await act(async () => box.blur())
+    expect(toolbar()).toEqual(['Done', 'Edit', 'Style', 'Whole video', 'Delete'])
     expect(host.querySelector('.cuts-text-hold[aria-label^="Your words"]')).not.toBeNull()
-    await act(async () => (host.querySelector('.pic-edit .linkbtn') as HTMLButtonElement).click())
+    // Their look: the toolbar's row turns into Back and the three looks.
+    await act(async () => tool('Style').click())
+    expect(toolbar()).toEqual(['Back', 'White box', 'Outline', 'Snapchat'])
+    expect(tool('Outline').classList.contains('on')).toBe(true)
+    await act(async () => tool('Snapchat').click())
+    expect(tool('Snapchat').classList.contains('on')).toBe(true)
+    await act(async () => tool('Back').click())
+    expect(toolbar()).toEqual(['Done', 'Edit', 'Style', 'Whole video', 'Delete'])
+    await act(async () => tool('Done').click())
     const [words] = done(onDone)
     expect(words.source).toEqual({ kind: 'text', text: 'link in bio', style: 'snap' })
     expect(words.center).toEqual({ x: 0.5, y: 0.42 })
@@ -119,7 +137,7 @@ describe('words of his own', () => {
   it('are dropped when nothing was typed in them', async () => {
     const { onDone } = await open()
     await addWords()
-    await act(async () => (host.querySelector('.pic-edit .linkbtn') as HTMLButtonElement).click())
+    await act(async () => tool('Done').click())
     expect(done(onDone)).toEqual([])
   })
 
@@ -204,6 +222,9 @@ describe('the headline on the video', () => {
     expect(host.querySelector('.tl-float')).toBeNull()
     const end = host.querySelector('.tl-bar.headline.on .tl-bar-end.end')!
     expect(end).not.toBeNull()
+    // A timeline 1000 px wide: the finger far from its edges, where it would slide by itself.
+    ;(host.querySelector('.cuts-strip') as HTMLElement).getBoundingClientRect = () =>
+      ({ left: 0, top: 0, width: 1000, height: 200, right: 1000, bottom: 200, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect
     await act(async () => pointer(end, 'pointerdown', 440, 10))
     await act(async () => pointer(end, 'pointermove', 480, 10))
     await act(async () => pointer(end, 'pointermove', 550, 10))
@@ -346,10 +367,13 @@ describe('an overlay', () => {
     const cell = [...host.querySelectorAll('.pic-cell')].find((c) => c.textContent?.includes('Screen recording')) as HTMLButtonElement
     await act(async () => cell.click())
     await act(async () => {})
-    expect(host.querySelector('.pic-edit')?.textContent).toContain('Video at')
-    expect(host.querySelector('.pic-edit')?.textContent).toContain('Plays muted')
+    // Its tools in the toolbar's row - nothing over the video or the timeline,
+    // no Starts / Ends; 7 s of a 10 s video: no Whole video.
+    expect(host.querySelector('.tl-float, .pic-edit')).toBeNull()
+    expect(toolbar()).toEqual(['Done', 'Muted', 'Delete'])
+    expect(host.textContent).not.toMatch(/Starts|Ends/)
     expect((host.querySelector('video.cuts-video-preview') as HTMLVideoElement).muted).toBe(true)
-    await act(async () => (host.querySelector('.pic-edit .linkbtn') as HTMLButtonElement).click())
+    await act(async () => tool('Done').click())
     const [video] = done(onDone)
     expect(video.source).toEqual({ kind: 'video', videoId: 'v1' })
     expect(video).toMatchObject({ seconds: 7, length: 7, position: 'middle', widthPct: 70 })
@@ -365,7 +389,7 @@ describe('an overlay', () => {
     await act(async () => (host.querySelector('[aria-label="Muted"]') as HTMLButtonElement).click())
     expect(host.querySelector('[aria-label="Sound on"]')).not.toBeNull()
     expect((host.querySelector('video.cuts-video-preview') as HTMLVideoElement).muted).toBe(false)
-    await act(async () => (host.querySelector('.pic-edit .linkbtn') as HTMLButtonElement).click())
+    await act(async () => tool('Done').click())
     const [video] = done(onDone)
     expect(video.withSound).toBe(true)
   })

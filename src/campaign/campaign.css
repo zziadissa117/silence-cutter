@@ -648,7 +648,6 @@ input.bank-name { background: transparent; border: 0; border-bottom: 1px solid c
 .pic-cell img { width: 100%; height: 64px; object-fit: contain; }
 .pic-row { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--edge); border-radius: 10px; background: var(--surface); }
 .pic-row.on { border-color: var(--now); }
-.pic-missing { display: inline-flex; width: 44px; height: 44px; align-items: center; justify-content: center; border: 1px dashed var(--warn); border-radius: 6px; color: var(--warn); }
 .pic-row-title { font-weight: 600; }
 
 /* Posts: picking posts to stop. */
@@ -859,11 +858,6 @@ input[type='color']::-webkit-color-swatch { border: 0.5px solid var(--edge); bor
 /* A picture on a video, edited in the cuts editor (CutsEditor) */
 .cuts-pic-preview { position: absolute; object-fit: fill; pointer-events: auto; cursor: pointer; }
 .cuts-pic-preview.editing { pointer-events: auto; z-index: 3; outline: 2px dashed var(--accent); outline-offset: 3px; touch-action: none; cursor: grab; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-.pic-edit { display: flex; flex-direction: column; gap: 10px; margin: 4px 0 12px; padding: 12px; border: 1px solid var(--accent); border-radius: 14px; background: var(--surface); }
-.pic-edit-head { display: flex; align-items: center; gap: 10px; }
-.pic-edit-head img { width: 40px; height: 40px; object-fit: contain; border-radius: 6px; background: color-mix(in srgb, var(--text) 6%, transparent); }
-.pic-edit-head .pic-row-title { flex: 1; }
-.pic-edit-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .pic-seconds { min-width: 4.2em; font-size: 18px; }
 .btn.danger { color: var(--warn); }
 /* The TikTok-style editor on top of the cuts (CutsEditor): the words and the
@@ -893,7 +887,6 @@ input[type='color']::-webkit-color-swatch { border: 0.5px solid var(--edge); bor
 .pic-glyph.words { max-width: 120px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
 .cuts-pic .pic-glyph { height: 100%; min-width: 0; padding: 0 4px; border-radius: 0; background: none; font-size: 11px; }
 .pic-grid .pic-glyph { width: 100%; height: 64px; border-radius: 6px; font-size: 22px; }
-.words-input { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--edge); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-size: 16px; box-sizing: border-box; }
 
 /* A batch clip played full screen (ClipViewer). */
 .clip-viewer { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; gap: 10px; background: #000; padding: calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 12px); }
@@ -1027,7 +1020,7 @@ input[type='color']::-webkit-color-swatch { border: 0.5px solid var(--edge); bor
    the video big, the timeline hidden, one card at a time. */
 .cuts.quick .review-frame { height: min(52svh, 620px); }
 .cuts.quick.typing .review-frame { height: min(26svh, 300px); }
-.cuts.quick .cuts-strip-wrap, .cuts.quick .pic-picker, .cuts.quick .pic-edit,
+.cuts.quick .cuts-strip-wrap, .cuts.quick .pic-picker,
 .cuts.quick .cuts-checks, .cuts.quick .cuts-hint { display: none !important; }
 .quick-check { border-top: 0; margin-top: 8px; padding-top: 0; }
 .quick-card { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: 14px; background: var(--surface); }
@@ -2637,12 +2630,10 @@ textarea.lines-input { resize: none; line-height: 1.35; overflow: hidden; }
 }
 .split-mark svg { width: 15px; height: 15px; fill: none; stroke: #000; stroke-width: 2.2; stroke-linecap: round; }
 .tl-tool.on[aria-label="Split"], .cuts.tiktok .tl-tool.on[aria-label="Split"] { background: #ffd60a; color: #000; }
-/* Exact timing of what he tapped. */
-.timing-row { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
-.timing-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.timing-label { flex: 1 1 110px; min-width: 0; font-variant-numeric: tabular-nums; font-weight: 600; }
-.timing-row .icon-btn { width: 40px; height: 40px; min-height: 0; font-size: 20px; padding: 0; }
-.timing-row > .btn { align-self: flex-start; }
+/* A sound's volume in the toolbar's own row, beside its Back. */
+.tl-volume { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 0 6px 0 10px; color: #e5e5ea; }
+.tl-volume input { flex: 1 1 auto; min-width: 0; accent-color: var(--accent); }
+.tl-volume output { flex: none; min-width: 56px; text-align: right; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .format-shared { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 8px 0; }
 .zoom-pick { margin-top: 10px; }
 .spin-dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--edge); border-top-color: var(--accent); flex: none; }
@@ -2746,9 +2737,16 @@ html.caption-sheet-up .cuts.tiktok.fits:not(.full):not(.typing) .review-frame { 
   animation: caption-sheet-in 0.16s ease-out;
 }
 .cuts.tiktok.fits .tl-float.over-keyboard { position: fixed; top: auto; z-index: 90; }
-.cuts.tiktok.fits .tl-float > .pic-edit { margin: 0; padding: 0; border: 0; background: none; }
 .cuts.tiktok.fits .tl-float > .tl-speeds { margin: 0; padding: 0; }
 .cuts.tiktok.fits .tl-float > .pic-name-card { margin: 0; }
+/* A new picture's or video's name asked in the toolbar's own row - over
+   nothing (his report, 2026-12-15); while he types it, just above the
+   keyboard. */
+.cuts.tiktok.fits .tl-float.in-row {
+  position: static; flex: 1 1 auto; min-width: 0; max-height: none; overflow: visible; padding: 0;
+  background: none; -webkit-backdrop-filter: none; backdrop-filter: none; border: 0; border-radius: 0; box-shadow: none; animation: none;
+}
+.cuts.tiktok.fits .tl-float.in-row.over-keyboard { position: fixed; left: 0; right: 0; top: auto; z-index: 90; padding: 8px 12px; background: rgb(16 16 18 / 0.97); }
 .cuts.tiktok.fits .tl-float > .warn-text { margin: 0; }
 /* Under the timeline nothing shows: the captions' own parts are in their
    sheet and its arrow. */

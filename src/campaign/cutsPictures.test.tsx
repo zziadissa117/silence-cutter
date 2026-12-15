@@ -52,6 +52,9 @@ async function open() {
 
 const button = (label: string) =>
   [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === label || b.getAttribute('aria-label') === label) as HTMLButtonElement
+/** The toolbar's buttons along the bottom, by name. */
+const tools = () => [...host.querySelectorAll('nav.tl-tools button')].map((b) => b.getAttribute('aria-label'))
+const tool = (label: string) => host.querySelector(`nav.tl-tools button[aria-label="${label}"]`) as HTMLButtonElement
 const done = (onDone: ReturnType<typeof vi.fn>) => {
   act(() => button('Done').click())
   return onDone.mock.calls.at(-1)![1] as ManualPicture[]
@@ -60,15 +63,28 @@ const done = (onDone: ReturnType<typeof vi.fn>) => {
 describe('a picture on a video, in the cuts editor', () => {
   it('is picked with a tap, and the playhead stays where he left it', async () => {
     await open()
-    expect(host.querySelector('.pic-edit')).toBeNull()
+    expect(tools()).not.toContain('Delete')
     const before = host.querySelector('.cuts-timer')!.textContent
     await act(async () => (host.querySelector('.tl-bar.picture') as HTMLElement).click())
-    expect(host.querySelector('.pic-edit')).not.toBeNull()
+    // Only what he needs, in the toolbar's row (his report, 2026-12-15: "just
+    // the whole video and the delete picture") - no box.
+    expect(tools()).toEqual(['Done', 'Whole video', 'Delete'])
+    expect(host.querySelector('.tl-bar.picture.on')).not.toBeNull()
     // Not sent to the picture's start (2 s): his place is kept.
     expect(host.querySelector('.cuts-timer')!.textContent).toBe(before)
-    // Nothing to set by hand: no seconds, no size, no "Start it here".
-    expect(host.querySelector('.pic-edit')!.textContent).not.toMatch(/On screen for|Size|Start it here|Put back/)
+    // Nothing to set by hand: no seconds, no size, no Starts / Ends.
+    expect(host.textContent).not.toMatch(/On screen for|Size|Start it here|Starts|Ends|Put back/)
     expect(button('Longer')).toBeUndefined()
+  })
+
+  it('is put up for the whole video with one tap, lit once it is', async () => {
+    const onDone = await open()
+    await act(async () => (host.querySelector('.tl-bar.picture') as HTMLElement).click())
+    expect(tool('Whole video').classList.contains('on')).toBe(false)
+    await act(async () => tool('Whole video').click())
+    expect(tool('Whole video').classList.contains('on')).toBe(true)
+    const [made] = done(onDone)
+    expect(made).toMatchObject({ at: 0, seconds: 10 })
   })
 
   /** A finger on the bar, moved `dx` px, then let go - no tap first. */
@@ -90,7 +106,7 @@ describe('a picture on a video, in the cuts editor', () => {
     const onDone = await open()
     await drag('end', 60)
     // Held, it is picked too.
-    expect(host.querySelector('.pic-edit')).not.toBeNull()
+    expect(host.querySelector('.tl-bar.picture.on')).not.toBeNull()
     const made = done(onDone)[0]
     expect(made.seconds).toBeGreaterThan(3)
     expect(made.at).toBe(2)
@@ -119,7 +135,7 @@ describe('a picture on a video, in the cuts editor', () => {
     await act(async () => pointer('pointerdown', 100, 100))
     await act(async () => pointer('pointermove', 60, 300))
     await act(async () => pointer('pointerup', 60, 300))
-    await act(async () => (host.querySelector('.pic-edit .linkbtn') as HTMLButtonElement).click())
+    await act(async () => tool('Done').click())
     const moved = done(onDone)[0]
     // 40 px left of a 200 px frame, 200 px down a 400 px one.
     expect(moved.center!.y - 0.5).toBeGreaterThan(0)
@@ -129,8 +145,8 @@ describe('a picture on a video, in the cuts editor', () => {
   it('is deleted', async () => {
     const onDone = await open()
     await act(async () => (host.querySelector('.tl-bar.picture') as HTMLElement).click())
-    await act(async () => button('Delete picture').click())
-    expect(host.querySelector('.pic-edit')).toBeNull()
+    await act(async () => tool('Delete').click())
+    expect(tools()).not.toContain('Delete')
     expect(host.querySelector('.tl-bar.picture')).toBeNull()
     expect(done(onDone)).toEqual([])
   })

@@ -597,7 +597,8 @@ within 0.35 s) and lays each group out with `sideBySide` (one row, same height, 
 width); the bank's pictures do the same with the newest mention. A picture put on by hand
 (`ManualPicture`) can carry `center` (dragged in the cuts editor) which `layoutLogo` uses in place
 of its spot. The cuts editor previews with `previewBoxes` - the render's own layout - and edits
-the selected picture in `.pic-edit` (delete, seconds, size, start here, drag/pinch on the video).
+the picked picture from the toolbar's row (Done, Whole video, Delete) and by hand: dragged and pinched on
+the video, its bar's ends on the timeline - nothing opens over either (his report 2026-12-15).
 
 ## The edit screen as TikTok's editor (headline, + Overlay: words, pictures, videos)
 
@@ -1056,7 +1057,14 @@ engine/                        the engine on Railway (Python): engine/ its code,
   lets go). Bars (`Bars`) under it for the headline and each thing put on: its middle moves it, its ends change
   when it comes up and how long it stays (`onGrip`). The toolbar along the bottom (`ToolButton`) changes with what
   is tapped: clip -> Back/Split/Delete/Speed; the headline -> Done/Edit/Put back (nothing opens over the timeline -
-  its bar's end stays free to drag; sized by pinching; his report 2026-12-15); a bar -> Done/Delete; nothing -> Overlay (its first choice Words:
+  its bar's end stays free to drag; sized by pinching; his report 2026-12-15); a picture -> Done/Whole video/Delete;
+  a video -> Done/Muted (Sound on)/Whole video (when its own length covers the video)/Delete; his words ->
+  Done/Edit/Style/Whole video/Delete (Edit: `editWords`, typed on the video in `HeadlineTyping` like the
+  headline's, a second tap too - `wordsTap`; Style: `panel` 'style', the row becomes Back + `HEADLINE_STYLES`);
+  a sound -> Done/Volume/Whole video/Delete (Volume: `panel` 'volume', the row becomes Back + `.tl-volume`) -
+  no box over the video or the timeline and no Starts/Ends (his report 2026-12-15); 'speed', 'style' and 'volume'
+  go with what is tapped (`goesWithTapped`); the picked bar is slid into sight inside the timeline (`scrollTop`
+  only); nothing -> Overlay (its first choice Words:
   his own words), Sound, Extra edits (the row becomes Back/Pop-in/Zooms), Check N. One panel at a time: one
   `panel` state ('overlay' | 'sound' | 'speed' | 'extra'), so opening one closes the other; a clip, a bar or a
   thing on the video tapped closes it (its own tools come up), sliding the timeline doesn't (his ask 2026-12-15).
@@ -1088,9 +1096,10 @@ engine/                        the engine on Railway (Python): engine/ its code,
   flex column: `.review-top` (head row, then the frame: `flex: 1`, its width from `aspect-ratio: var(--ar)`),
   the play row, the strip (`max-height: --strip-max`, three rows of bars, more scroll inside it), and
   `.tl-dock` (the toolbar, with Approve pinned at its right in the default mode). The panels (Overlay and Sound
-  pickers, `pic-edit`, speeds, the naming card, the note, Check N's list - built once as `speedsPanel`,
-  `picEdit`, ... before the return) render in their old places outside fits mode and inside `FloatPanel`
-  (`.tl-float`, `bottom: 100%` of the dock, its own scroll) in it; `FloatPanel` sits on the keyboard while
+  pickers, speeds, the note, Check N's list - built once as `speedsPanel`, `pickerPanel`, ... before the
+  return) render in their old places outside fits mode and inside `FloatPanel` (`.tl-float`, `bottom: 100%`
+  of the dock, its own scroll) in it; a new phone picture's name (the naming card) is the toolbar's own row
+  there (`FloatPanel` `inRow`, the nav "Name it") - nothing over the timeline; `FloatPanel` sits on the keyboard while
   it is up (`CaptionSheet.useKeyboard`). Check N toggles `panel` 'checks' there. Nothing under the toolbar:
   CaptionReview's part of the page sits in `.cuts-below` (no size; its up arrow is fixed, its sheet a portal),
   with no "Captions" title, no Top/Middle/Bottom row (`fitScreen`) and no Approve foot; the edit screen no longer

@@ -34,7 +34,6 @@ import { afterClip, clockLeft, playingAt } from './editPlay'
 import { momentsPassed, redrawMoments, segmentsFrom } from './playClock'
 import { PreviewPlayer, playLine } from './previewPlayer'
 import { DeadZone } from './DeadZone'
-import { LinesInput } from './LinesInput'
 import {
   memo,
   useCallback,
@@ -74,8 +73,7 @@ import {
 import { frameAt, THUMB, useFilmstrip, type Filmstrip } from './filmstrip'
 import { HEADLINE_FAMILY, headlineFontReady } from './headlineFont'
 import { ChevronLeft, FullIcon, PauseIcon, PlayIcon, RedoIcon, UndoIcon } from './icons'
-import { HeadlineLook } from './JobRow'
-import { HEADLINE_SCALE, LIMITS, parseWordList, type BankPicture, type Headline, type HeadlinePlace, type HeadlineStyle } from './look'
+import { HEADLINE_SCALE, HEADLINE_STYLES, LIMITS, parseWordList, type BankPicture, type Headline, type HeadlinePlace, type HeadlineStyle } from './look'
 import {
   PICTURE_SECONDS,
   PICTURE_WIDTH,
@@ -211,8 +209,14 @@ const HEADLINE = 'headline'
  *  other way round"): the Overlay picker (his words, a picture or a video),
  *  the Sound picker, a tapped clip's speeds, and Extra edits - Pop-in and
  *  Zooms in the toolbar's row, behind a Back - and, on the edit screen that
- *  never scrolls, Check N's list. */
-type Panel = 'overlay' | 'sound' | 'speed' | 'extra' | 'checks' | null
+ *  never scrolls, Check N's list. What he picked on the video has no panel
+ *  (his report, 2026-12-15: "it doesn't block the preview at all"): his
+ *  words' Style and a sound's Volume are the toolbar's own row, behind a
+ *  Back, like Extra edits - going with what is picked, as a clip's speeds go
+ *  with the clip. */
+type Panel = 'overlay' | 'sound' | 'speed' | 'extra' | 'checks' | 'style' | 'volume' | null
+/** The panels that go with what is tapped, closed when it is let go. */
+const goesWithTapped = (panel: Panel) => panel === 'speed' || panel === 'style' || panel === 'volume'
 /** How small and big words can be pinched: a headline's range. */
 const TEXT_WIDTH = { min: TEXT_BASE_PCT * HEADLINE_SCALE.min, max: TEXT_BASE_PCT * HEADLINE_SCALE.max } as const
 
@@ -247,12 +251,12 @@ function typeOf(layout: HeadlineLayout): Pick<HeadlineBox, 'weight' | 'family' |
 }
 
 /** The headline's words typed right on the video (his ask, 2026-12-15: "Tap
- *  the headline on the preview -> Edit -> type it right there"): a box over
- *  where it is, in its type, as tall as the words - or, when the iPhone's
- *  keyboard would cover it there, just above the keyboard, as the captions'
- *  sheet sits on it. Enter starts a new line; 80 characters at most, as
- *  wherever the headline is typed. Never under 16 px: the iPhone zooms the
- *  page into a smaller box. */
+ *  the headline on the preview -> Edit -> type it right there"), and his own
+ *  words the same way: a box over where they are, in their type, as tall as
+ *  the words - or, when the iPhone's keyboard would cover it there, just
+ *  above the keyboard, as the captions' sheet sits on it. Enter starts a new
+ *  line; 80 characters at most, as wherever the headline is typed. Never
+ *  under 16 px: the iPhone zooms the page into a smaller box. */
 function HeadlineTyping({
   inputRef,
   value,
@@ -260,6 +264,8 @@ function HeadlineTyping({
   frame,
   onChange,
   onDone,
+  placeholder = 'Your headline',
+  label = "The headline's words",
 }: {
   inputRef: MutableRefObject<HTMLTextAreaElement | null>
   value: string
@@ -267,6 +273,8 @@ function HeadlineTyping({
   frame: MutableRefObject<HTMLDivElement | null>
   onChange: (text: string) => void
   onDone: () => void
+  placeholder?: string
+  label?: string
 }) {
   /** How tall the keyboard is when it would cover the box over the video. */
   const [docked, setDocked] = useState<number | null>(null)
@@ -305,8 +313,8 @@ function HeadlineTyping({
       rows={1}
       value={value}
       maxLength={LIMITS.headlineChars}
-      placeholder="Your headline"
-      aria-label="The headline's words"
+      placeholder={placeholder}
+      aria-label={label}
       enterKeyHint="enter"
       onChange={(e) => onChange(e.target.value)}
       onBlur={onDone}
@@ -321,15 +329,20 @@ function HeadlineTyping({
 
 /** A panel over the timeline, just above the toolbar (the edit screen on one
  *  screen, his ask 2026-12-15: "The edit screen must never scroll"): the
- *  Overlay or Sound picker, what he tapped, a clip's speeds, Check N's list -
- *  with its own scroll, the page never moving. While the keyboard is up (his
- *  words, a picture's name), just above the keyboard, as the captions' sheet
- *  sits on it - low enough that the video shows above it. */
-function FloatPanel({ children }: { children: ReactNode }) {
+ *  Overlay or Sound picker, a clip's speeds, Check N's list - with its own
+ *  scroll, the page never moving. `inRow`: in the toolbar's own row instead,
+ *  over nothing - a new picture's name (his report, 2026-12-15: nothing over
+ *  the preview or the bars). While the keyboard is up (a picture's name),
+ *  just above the keyboard, as the captions' sheet sits on it - low enough
+ *  that the video shows above it. */
+function FloatPanel({ children, inRow = false }: { children: ReactNode; inRow?: boolean }) {
   const { inset, room } = useKeyboard()
   const typing = inset > 40
   return (
-    <div className={`tl-float${typing ? ' over-keyboard' : ''}`} style={typing ? { bottom: inset, maxHeight: Math.max(140, Math.min(room * 0.45, room - 72)) } : undefined}>
+    <div
+      className={`tl-float${inRow ? ' in-row' : ''}${typing ? ' over-keyboard' : ''}`}
+      style={typing ? { bottom: inset, maxHeight: Math.max(140, Math.min(room * 0.45, room - 72)) } : undefined}
+    >
       {children}
     </div>
   )
@@ -701,18 +714,25 @@ function CheckRow({
 /** What is kept of the things put on: words with nothing typed are not. */
 const withWords = (list: ManualPicture[]) => list.filter((o) => o.source.kind !== 'text' || o.source.text.trim())
 
-/** What a thing put on the video is, in a word. */
-function kindOf(o: ManualPicture): 'Words' | 'Video' | 'Picture' | 'Sound' {
-  return isText(o) ? 'Words' : isSound(o) ? 'Sound' : isVideo(o) ? 'Video' : 'Picture'
-}
+/** Edit's pencil: the headline's and his words'. */
+const PENCIL = <path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" />
 
-/** A small look at a thing put on the video: a picture's image, a sign for
- *  a video, the first of the words. */
-function Thumb({ o, url }: { o: ManualPicture; url?: string }) {
-  if (o.source.kind === 'text') return <span className="pic-glyph words">{o.source.text.trim().slice(0, 12) || 'Aa'}</span>
-  if (isVideo(o)) return <span className="pic-glyph">▶</span>
-  if (isSound(o)) return <span className="pic-glyph">♪</span>
-  return url ? <img alt="" src={url} /> : <span className="pic-missing">?</span>
+/** Each look of his words, drawn small in its button: a white box, letters
+ *  in an outline, Snapchat's band. */
+const STYLE_ICONS: Record<HeadlineStyle, ReactNode> = {
+  box: (
+    <>
+      <rect x="3" y="7" width="18" height="10" rx="2.5" fill="currentColor" />
+      <path d="M8 12h8" stroke="#16161a" />
+    </>
+  ),
+  outline: <path d="M6 19 12 5l6 14M8.6 14h6.8" />,
+  snap: (
+    <>
+      <rect x="2" y="9" width="20" height="6" rx="1" fill="currentColor" stroke="none" opacity="0.4" />
+      <path d="M7 12h10" />
+    </>
+  ),
 }
 
 /** A button of the toolbar along the bottom: an icon over its word, as in
@@ -922,6 +942,15 @@ export function CutsEditor({
   /** A finger came down on the headline when it was already picked: a tap
    *  (no drag) is its Edit, as a second tap on words is in TikTok. */
   const headlineTap = useRef(false)
+  /** His own words being typed right on the video, as the headline is (their
+   *  Edit, and words just put on), and where the box sits: where they were
+   *  when he began. */
+  const [typingWords, setTypingWords] = useState<string | null>(null)
+  const [wordsBox, setWordsBox] = useState<HeadlineBox | null>(null)
+  const wordsInput = useRef<HTMLTextAreaElement>(null)
+  /** A finger came down on his words when they were already picked: a tap
+   *  (no drag) is their Edit, as for the headline. */
+  const wordsTap = useRef(false)
   /** The one panel open - opening one closes the one before (Panel). */
   const [panel, setPanel] = useState<Panel>(null)
   /** Opens a panel, or closes it when it is the one open. */
@@ -934,9 +963,11 @@ export function CutsEditor({
   const [panelFor, setPanelFor] = useState(tapped)
   if (panelFor !== tapped) {
     setPanelFor(tapped)
-    if (panel !== null && (tapped !== null || panel === 'speed')) setPanel(null)
+    if (panel !== null && (tapped !== null || goesWithTapped(panel))) setPanel(null)
     // Something else tapped: the headline's words are done (kept below).
     if (editingHeadline && tapped !== `pic:${HEADLINE}`) setEditingHeadline(false)
+    // ...and his words being typed.
+    if (typingWords !== null && tapped !== `pic:${typingWords}`) setTypingWords(null)
   }
   /** How long the headline stays up here, as its bar's end is dragged. */
   const [headlineSecs, setHeadlineSecs] = useState<number>(headline?.seconds ?? 0)
@@ -974,8 +1005,6 @@ export function CutsEditor({
    *  sized from it, not measured again on every frame drawn. */
   const frameRect = useRef({ width: 0, height: 0 })
   const [fontReady, setFontReady] = useState(false)
-  /** Words just put on: their box takes the keyboard. */
-  const [newText, setNewText] = useState<string | null>(null)
   /** What the overlay canvas draws of its own, under the captions: his words
    *  and the headline, laid out at the frame's size. */
   const drawn = useRef<{ layouts: HeadlineLayout[]; width: number }>({ layouts: [], width: 0 })
@@ -1532,8 +1561,9 @@ export function CutsEditor({
     return id
   }
 
-  /** Words at the playhead, in the middle, in the headline's look: their box
-   *  opens to type in. Overlay's first choice, Words (his ask, 2026-12-15:
+  /** Words at the playhead, in the middle, in the headline's look, typed
+   *  right there on the video at once (as the headline is: nothing opens
+   *  over the timeline). Overlay's first choice, Words (his ask, 2026-12-15:
    *  "Overlay offers Words next to pictures and videos"). */
   const addText = () => {
     if (partAt(keepRef.current, tRef.current) < 0) {
@@ -1551,11 +1581,12 @@ export function CutsEditor({
       center: { ...TEXT_START },
     }
     record(now())
-    setOverlays((list) => [...list, words].sort((a, b) => a.at - b.at))
-    setSelectedPic(id)
-    setNewText(id)
-    setPanel(null)
-    setPicNote(null)
+    flushSync(() => {
+      setOverlays((list) => [...list, words].sort((a, b) => a.at - b.at))
+      setPanel(null)
+      setPicNote(null)
+    })
+    editWords(words)
   }
 
   /** A sound at the playhead: an effect for its own length, a song or a file
@@ -1599,6 +1630,20 @@ export function CutsEditor({
       return kept.length === list.length ? list : kept
     })
   }, [selectedPic])
+  // What he picks shows its bar in the timeline, its ends to drag (his report,
+  // 2026-12-15): on one screen the rows past the third slide up and down
+  // inside it, so a bar out of sight is slid up or down into it - never
+  // sideways (that would move the playhead).
+  useEffect(() => {
+    if (!fits || selectedPic === null) return
+    const s = strip.current
+    const bar = s?.querySelector<HTMLElement>('.tl-bar.on')
+    if (!s || !bar) return
+    const box = s.getBoundingClientRect()
+    const b = bar.getBoundingClientRect()
+    if (b.top < box.top) s.scrollTop -= box.top - b.top + 6
+    else if (b.bottom > box.bottom) s.scrollTop += b.bottom - box.bottom + 6
+  }, [selectedPic, fits])
   /** A tap on a bar: it is picked, and the playhead stays where he left it
    *  (his ask, 2026-11-12: jumping to its start lost his place). */
   const pickPicture = (o: ManualPicture) => {
@@ -1627,6 +1672,9 @@ export function CutsEditor({
   }
   for (const o of shown.filter(isVideo)) Object.assign(boxes, previewBoxes([{ ...o, aspect: picAspect[o.id] ?? 16 / 9 }], aspect))
   const selectedPicture = overlays.find((o) => o.id === selectedPic) ?? null
+  /** His words being typed on the video, and what they say so far. */
+  const beingTyped = overlays.find((o) => o.id === typingWords)
+  const typedWords = beingTyped?.source.kind === 'text' ? { id: beingTyped.id, text: beingTyped.source.text } : null
 
   // His words and the headline, laid out by the render's own code at the
   // frame's size - only again when they or the frame change.
@@ -1656,7 +1704,7 @@ export function CutsEditor({
   }, [textKey, frameSize, fontReady, measure])
   // While its words are typed, the box he types in shows them, not the canvas.
   const headlineOn = headlineLayout !== null && !editingHeadline && (outT < headlineSecs || selectedPic === HEADLINE)
-  const shownTexts = overlays.filter((o) => textLayouts.has(o.id) && (upAt(o) || o.id === selectedPic))
+  const shownTexts = overlays.filter((o) => o.id !== typingWords && textLayouts.has(o.id) && (upAt(o) || o.id === selectedPic))
   drawn.current = {
     layouts: [...shownTexts.map((o) => textLayouts.get(o.id)!), ...(headlineOn && headlineLayout ? [headlineLayout] : [])],
     width: frameSize.width,
@@ -1786,6 +1834,7 @@ export function CutsEditor({
   const onItemDown = (id: string, e: ReactPointerEvent) => {
     e.stopPropagation()
     headlineTap.current = id === HEADLINE && selectedPic === HEADLINE
+    wordsTap.current = id !== HEADLINE && id === selectedPic && overlaysRef.current.some((x) => x.id === id && isText(x))
     if (id !== selectedPic) setSelectedPic(id)
     ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
     const points = gesture.current?.id === id ? gesture.current.pointers : new Map<number, { x: number; y: number }>()
@@ -1819,6 +1868,7 @@ export function CutsEditor({
     if (!g.moved) setZoneShown(true)
     g.moved = true
     headlineTap.current = false
+    wordsTap.current = false
     const center = {
       x: Math.min(1, Math.max(0, g.from.center.x + (mid.x - g.from.mid.x) / rect.width)),
       y: Math.min(1, Math.max(0, g.from.center.y + (mid.y - g.from.mid.y) / rect.height)),
@@ -1878,6 +1928,43 @@ export function CutsEditor({
     lastGesture.current = performance.now()
     setEditingHeadline(false)
     if (!headline?.look.text.trim()) setSelectedPic((s) => (s === HEADLINE ? null : s))
+  }
+  /** Where the box to type his words in sits: over them, in their type - or,
+   *  nothing typed yet, where they will be. */
+  const wordsBoxOf = (o: ManualPicture): HeadlineBox => {
+    const look = o.source.kind === 'text' ? textHeadline({ ...o, source: { ...o.source, text: o.source.text.trim() ? o.source.text : 'Aa' } }) : null
+    const layout = look && measure && frameSize.width > 0 ? layoutHeadline(measure, frameSize.width, frameSize.height, look) : null
+    if (!layout) return { top: (o.center ?? TEXT_START).y - 0.04, weight: '700', family: HEADLINE_FAMILY, fontPx: 18 }
+    return { top: boxOfText(layout, frameSize.width, frameSize.height).top, ...typeOf(layout) }
+  }
+  /** His words' Edit, as the headline's (his report, 2026-12-15: nothing over
+   *  the preview or the timeline): a box to type them in right where they are
+   *  on the video, the keyboard up at once - made and focused within his tap,
+   *  the only time the iPhone opens it. */
+  const editWords = (o: ManualPicture) => {
+    if (o.source.kind !== 'text') return
+    stop()
+    flushSync(() => {
+      setSelected(null)
+      setSelectedPic(o.id)
+      setPanel(null)
+      setWordsBox(wordsBoxOf(o))
+      setTypingWords(o.id)
+    })
+    const el = wordsInput.current
+    if (!el) return
+    el.focus()
+    el.setSelectionRange(el.value.length, el.value.length)
+  }
+  /** Done typing his words (Done, a tap anywhere else, the keyboard put
+   *  away): kept as typed, and that tap doesn't play the video. Nothing
+   *  typed, they go, as words left empty always have. */
+  const endWordsEdit = () => {
+    lastGesture.current = performance.now()
+    const id = typingWords
+    setTypingWords(null)
+    const o = overlaysRef.current.find((x) => x.id === id)
+    if (o?.source.kind === 'text' && !o.source.text.trim()) setSelectedPic((s) => (s === id ? null : s))
   }
   // Each time he is done typing its words, they are kept (saveHeadline) -
   // after the last one has reached the page around.
@@ -2571,6 +2658,9 @@ export function CutsEditor({
   // can be put on.
   const clipTapped = selected !== null && selected < keep.length ? selected : null
   const extraOpen = panel === 'extra' && clipTapped === null && !selectedPic && Boolean(pops || zooms)
+  // His words' Style and a sound's Volume: the toolbar's row, behind a Back.
+  const styleOpen = panel === 'style' && clipTapped === null && selectedPicture !== null && isText(selectedPicture) && typingWords === null
+  const volumeOpen = panel === 'volume' && clipTapped === null && selectedPicture !== null && isSound(selectedPicture)
   const done = () => onDone(keep, withWords(overlays), newFiles.current)
   const checksRef = useRef<HTMLDivElement>(null)
   const toView = (el: HTMLElement | null) => el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -2629,81 +2719,23 @@ export function CutsEditor({
       </div>
     </form>
   ) : null
-  // The headline tapped opens nothing over the timeline (his report,
-  // 2026-12-15: "it opens the box on top of it" - its bar's end couldn't be
-  // dragged): Done, Edit and Put back are in the toolbar's row, and it is
+  // Nothing he picks on the video opens a box over it or over the timeline
+  // (his report, 2026-12-15: the headline's box sat on its bar's end; "we
+  // don't need the thing that says 'starts at certain second, ends at certain
+  // second,' just the whole video and the delete picture ... so I can
+  // actually see the whole preview"): its tools are the toolbar's row and
+  // its bar's ends stay free to drag. The headline: Done, Edit, Put back,
   // sized by pinching it on the video.
-  const picEdit = selectedPic === HEADLINE ? null : selectedPicture ? (
-    <div className="pic-edit" aria-label={`The ${kindOf(selectedPicture).toLowerCase()} you picked`}>
-      <div className="pic-edit-head">
-        {isText(selectedPicture) ? null : <Thumb o={selectedPicture} url={urls[selectedPicture.id]} />}
-        <span className="pic-row-title">
-          {kindOf(selectedPicture)} at {formatPrecise(outputTime(keep, selectedPicture.at))}
-        </span>
-        <button type="button" className="linkbtn" onClick={() => setSelectedPic(null)}>
-          Done
-        </button>
-      </div>
-      {selectedPicture.source.kind === 'text' ? (
-        <>
-          <LinesInput
-            className="words-input"
-            value={selectedPicture.source.text}
-            maxLength={LIMITS.headlineChars}
-            placeholder="Type your words"
-            aria-label="Your words"
-            autoFocus={newText === selectedPicture.id}
-            onFocus={() => setNewText(null)}
-            onChange={(text) => setWords(selectedPicture.id, { text })}
-          />
-          <HeadlineLook value={selectedPicture.source.style} onPick={(style) => setWords(selectedPicture.id, { style })} />
-        </>
-      ) : null}
-      {isSound(selectedPicture) ? (
-        <>
-          <label className="slider">
-            <span>Volume</span>
-            <input
-              type="range"
-              min={SOUND_DB.min}
-              max={SOUND_DB.max}
-              step={1}
-              value={selectedPicture.source.volumeDb}
-              aria-label="How loud the sound is"
-              onChange={(e) => {
-                const volumeDb = Number(e.target.value)
-                const source = selectedPicture.source
-                if (source.kind === 'sound') updatePicture(selectedPicture.id, { source: { ...source, volumeDb } })
-              }}
-            />
-            <output>{selectedPicture.source.volumeDb > 0 ? '+' : ''}{selectedPicture.source.volumeDb} dB</output>
-          </label>
-          <p className="hint">Plays over your voice from where its bar starts. Drag the bar to move it, its ends to make it shorter or longer.</p>
-        </>
-      ) : (
-        <p className="hint">
-          Drag its bar to move it, its arrows to make it longer or shorter. {isText(selectedPicture) ? 'Drag them' : 'Drag it'} on the
-          video to move {isText(selectedPicture) ? 'them' : 'it'}, pinch to make {isText(selectedPicture) ? 'them' : 'it'} bigger or smaller.
-          {isVideo(selectedPicture) ? (selectedPicture.withSound ? ' Plays with its own sound - Muted below turns it off.' : ' Plays muted - Muted below turns its sound on.') : ''}
-        </p>
-      )}
-      {/* Exact timing, without dragging (his ask, 2026-11-30: "I can't do
-          these micro adjustments"): from or to the playhead, the whole
-          video, and a frame at a time. */}
-      <TimingRow
-        o={selectedPicture}
-        keep={keep}
-        playhead={outT}
-        longest={longestFor(selectedPicture)}
-        onChange={(patch) => updatePicture(selectedPicture.id, patch)}
-      />
-      <div className="actions-row">
-        <button type="button" className="btn small danger" onClick={() => removePicture(selectedPicture.id)}>
-          Delete {kindOf(selectedPicture).toLowerCase()}
-        </button>
-      </div>
-    </div>
-  ) : null
+  /** Up from the video's start to its end, when its own length allows. */
+  const canWhole = (o: ManualPicture) => longestFor(o) >= total
+  const isWhole = (o: ManualPicture) => {
+    const from = outputTime(keep, o.at)
+    return from < 0.01 && from + o.seconds >= total - 0.01
+  }
+  const wholeVideo = (o: ManualPicture) => {
+    if (isWhole(o)) return
+    updatePicture(o.id, { at: Math.round(sourceAt(keep, 0) * 1000) / 1000, seconds: Math.round(Math.min(longestFor(o), total) * 1000) / 1000 })
+  }
   const soundPanel = panel === 'sound' ? <SoundPicker at={formatPrecise(outT)} onPick={addSound} onClose={() => setPanel(null)} /> : null
   const noteCard = picNote ? (
     <p className="hint warn-text" ref={notePanel}>
@@ -2871,9 +2903,9 @@ export function CutsEditor({
         return { y, top: y - tall / 2, height: tall }
       })()
     : null
-  const floating = fits
-    ? [namingCard, noteCard, speedsPanel, picEdit, soundPanel, pickerPanel, panel === 'checks' ? checksPanel : null].some((p) => p !== null)
-    : false
+  // A new picture's name is asked in the toolbar's place, not over the
+  // timeline (nothing covers the bars of what was just put on).
+  const floating = fits ? [noteCard, speedsPanel, soundPanel, pickerPanel, panel === 'checks' ? checksPanel : null].some((p) => p !== null) : false
 
   return (
     <section
@@ -2923,6 +2955,8 @@ export function CutsEditor({
           onClick={() => {
             // Typing the headline's words: a tap off them is Done, not Play.
             if (editingHeadline) return endHeadlineEdit()
+            // ...and his own words'.
+            if (typingWords !== null) return endWordsEdit()
             // The finger that let go of a pinch isn't a tap to play.
             if (performance.now() - lastGesture.current > 400) play()
           }}
@@ -3101,6 +3135,11 @@ export function CutsEditor({
                 if (id === HEADLINE && headlineTap.current) {
                   headlineTap.current = false
                   editHeadline()
+                } else if (id !== HEADLINE && wordsTap.current) {
+                  // His words the same.
+                  wordsTap.current = false
+                  const o = overlaysRef.current.find((x) => x.id === id)
+                  if (o) editWords(o)
                 }
               }}
               onPointerDown={(e) => onItemDown(id, e)}
@@ -3111,6 +3150,18 @@ export function CutsEditor({
           ))}
           {editingHeadline && editBox && headline?.onText ? (
             <HeadlineTyping inputRef={headlineInput} value={headline.look.text} box={editBox} frame={frameBox} onChange={headline.onText} onDone={endHeadlineEdit} />
+          ) : null}
+          {typedWords && wordsBox ? (
+            <HeadlineTyping
+              inputRef={wordsInput}
+              value={typedWords.text}
+              box={wordsBox}
+              frame={frameBox}
+              onChange={(text) => setWords(typedWords.id, { text })}
+              onDone={endWordsEdit}
+              placeholder="Type your words"
+              label="Your words"
+            />
           ) : null}
           {guides.x ? <span className="cuts-guide v" aria-hidden /> : null}
           {guides.y ? <span className="cuts-guide h" aria-hidden /> : null}
@@ -3258,10 +3309,8 @@ export function CutsEditor({
       <div className="tl-dock">
         {floating ? (
           <FloatPanel>
-            {namingCard}
             {noteCard}
             {speedsPanel}
-            {picEdit}
             {soundPanel}
             {pickerPanel}
             {panel === 'checks' ? (
@@ -3272,8 +3321,18 @@ export function CutsEditor({
             ) : null}
           </FloatPanel>
         ) : null}
-        <nav className="tl-tools" aria-label={clipTapped !== null ? 'This clip' : selectedPic ? 'What you tapped' : extraOpen ? 'Extra edits' : 'Add to the video'}>
-          {clipTapped !== null ? (
+        <nav
+          className="tl-tools"
+          aria-label={
+            fits && namingCard ? 'Name it' : clipTapped !== null ? 'This clip' : styleOpen ? 'Style' : volumeOpen ? 'Volume' : selectedPic ? 'What you tapped' : extraOpen ? 'Extra edits' : 'Add to the video'
+          }
+        >
+          {fits && namingCard ? (
+            // A new picture's or video's name, asked in this row - over
+            // nothing (his report, 2026-12-15); typing it, just above the
+            // keyboard. Save or Later brings the tools back.
+            <FloatPanel inRow>{namingCard}</FloatPanel>
+          ) : clipTapped !== null ? (
             <>
               <ToolButton label="Back" onClick={() => setSelected(null)} icon={<path d="M15 5l-7 7 7 7" />} />
               <ToolButton
@@ -3312,35 +3371,107 @@ export function CutsEditor({
                 }
               />
             </>
+          ) : styleOpen && selectedPicture?.source.kind === 'text' ? (
+            // His words' look: the toolbar's own row behind a Back, like Extra
+            // edits - nothing over the video or the timeline.
+            <>
+              <ToolButton label="Back" onClick={() => setPanel(null)} icon={<path d="M15 5l-7 7 7 7" />} />
+              {HEADLINE_STYLES.map((look) => (
+                <ToolButton
+                  key={look.value}
+                  label={look.label}
+                  active={selectedPicture.source.style === look.value}
+                  onClick={() => setWords(selectedPicture.id, { style: look.value })}
+                  icon={STYLE_ICONS[look.value]}
+                />
+              ))}
+            </>
+          ) : volumeOpen && selectedPicture?.source.kind === 'sound' ? (
+            // A sound's volume: a slider in the toolbar's own row, behind a Back.
+            <>
+              <ToolButton label="Back" onClick={() => setPanel(null)} icon={<path d="M15 5l-7 7 7 7" />} />
+              <label className="tl-volume">
+                <input
+                  type="range"
+                  min={SOUND_DB.min}
+                  max={SOUND_DB.max}
+                  step={1}
+                  value={selectedPicture.source.volumeDb}
+                  aria-label="How loud the sound is"
+                  onChange={(e) => {
+                    const volumeDb = Number(e.target.value)
+                    const source = selectedPicture.source
+                    if (source.kind === 'sound') updatePicture(selectedPicture.id, { source: { ...source, volumeDb } })
+                  }}
+                />
+                <output>
+                  {selectedPicture.source.volumeDb > 0 ? '+' : ''}
+                  {selectedPicture.source.volumeDb} dB
+                </output>
+              </label>
+            </>
           ) : selectedPic ? (
             <>
               <ToolButton label="Done" onClick={() => setSelectedPic(null)} icon={<path d="M5 12l5 5 9-10" />} />
-              {selectedPicture && isVideo(selectedPicture) ? (
-                // Its own sound on or off (his ask, 2026-12-05: muted unless he
-                // turns it on).
-                <ToolButton
-                  label={selectedPicture.withSound ? 'Sound on' : 'Muted'}
-                  active={selectedPicture.withSound === true}
-                  onClick={() => updatePicture(selectedPicture.id, { withSound: selectedPicture.withSound ? undefined : true })}
-                  icon={
-                    selectedPicture.withSound ? (
-                      <path d="M4 10v4h4l5 4V6L8 10H4zM16 9a4 4 0 010 6M18.5 6.5a7.5 7.5 0 010 11" />
-                    ) : (
-                      <path d="M4 10v4h4l5 4V6L8 10H4zM16 9l6 6M22 9l-6 6" />
-                    )
-                  }
-                />
-              ) : null}
-              {selectedPic !== HEADLINE ? (
-                <ToolButton label="Delete" onClick={() => removePicture(selectedPic)} icon={<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" />} />
-              ) : editingHeadline ? null : (
+              {selectedPic === HEADLINE ? (
+                editingHeadline ? null : (
+                  <>
+                    {/* Its words typed right on the video (his ask, 2026-12-15);
+                        while he types, Done is the way out. */}
+                    {headline?.onText ? <ToolButton label="Edit" onClick={editHeadline} icon={PENCIL} /> : null}
+                    {/* Moved or sized on the video: back in its angle's spot, its
+                        own size - here, so nothing opens over the timeline. */}
+                    {headlinePlace ? <ToolButton label="Put back" onClick={headlineBack} icon={<path d="M4 12a8 8 0 1 0 2.4-5.7M4 4.5V9h4.5" />} /> : null}
+                  </>
+                )
+              ) : typingWords !== null ? null : (
+                // What he put on: only what he needs, in this row (his report,
+                // 2026-12-15: "just the whole video and the delete picture").
                 <>
-                  {/* Its words typed right on the video (his ask, 2026-12-15);
-                      while he types, Done is the way out. */}
-                  {headline?.onText ? <ToolButton label="Edit" onClick={editHeadline} icon={<path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" />} /> : null}
-                  {/* Moved or sized on the video: back in its angle's spot, its
-                      own size - here, so nothing opens over the timeline. */}
-                  {headlinePlace ? <ToolButton label="Put back" onClick={headlineBack} icon={<path d="M4 12a8 8 0 1 0 2.4-5.7M4 4.5V9h4.5" />} /> : null}
+                  {selectedPicture?.source.kind === 'text' ? (
+                    <>
+                      <ToolButton label="Edit" onClick={() => editWords(selectedPicture)} icon={PENCIL} />
+                      <ToolButton
+                        label="Style"
+                        onClick={() => setPanel('style')}
+                        icon={
+                          <>
+                            <path d="M4 19 10 5l6 14M6.6 14h6.8" />
+                            <circle cx="19" cy="7" r="2" />
+                          </>
+                        }
+                      />
+                    </>
+                  ) : null}
+                  {selectedPicture && isVideo(selectedPicture) ? (
+                    // Its own sound on or off (his ask, 2026-12-05: muted unless
+                    // he turns it on).
+                    <ToolButton
+                      label={selectedPicture.withSound ? 'Sound on' : 'Muted'}
+                      active={selectedPicture.withSound === true}
+                      onClick={() => updatePicture(selectedPicture.id, { withSound: selectedPicture.withSound ? undefined : true })}
+                      icon={
+                        selectedPicture.withSound ? (
+                          <path d="M4 10v4h4l5 4V6L8 10H4zM16 9a4 4 0 010 6M18.5 6.5a7.5 7.5 0 010 11" />
+                        ) : (
+                          <path d="M4 10v4h4l5 4V6L8 10H4zM16 9l6 6M22 9l-6 6" />
+                        )
+                      }
+                    />
+                  ) : null}
+                  {selectedPicture?.source.kind === 'sound' ? (
+                    <ToolButton label="Volume" onClick={() => setPanel('volume')} icon={<path d="M4 10v4h4l5 4V6L8 10H4zM16 9a4 4 0 010 6M18.5 6.5a7.5 7.5 0 010 11" />} />
+                  ) : null}
+                  {selectedPicture && canWhole(selectedPicture) ? (
+                    // Up the whole video, start to end; lit when it already is.
+                    <ToolButton
+                      label="Whole video"
+                      active={isWhole(selectedPicture)}
+                      onClick={() => wholeVideo(selectedPicture)}
+                      icon={<path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4" />}
+                    />
+                  ) : null}
+                  <ToolButton label="Delete" onClick={() => removePicture(selectedPic)} icon={<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" />} />
                 </>
               )}
             </>
@@ -3444,7 +3575,6 @@ export function CutsEditor({
         </nav>
       </div>
 
-      {fits ? null : picEdit}
       {fits ? null : soundPanel}
       {overlays.filter(isSound).map((o) =>
         urls[o.id] ? (
@@ -3475,55 +3605,5 @@ export function CutsEditor({
         </>
       )}
     </section>
-  )
-}
-
-
-/** A frame of the video, for nudging an overlay's start or end. */
-const FRAME_SECONDS = 1 / 30
-
-/** An overlay's start and end set exactly: at the playhead, over the whole
- *  video, or a frame earlier or later (TikTok's precision without dragging). */
-function TimingRow({
-  o,
-  keep,
-  playhead,
-  longest,
-  onChange,
-}: {
-  o: ManualPicture
-  keep: Range[]
-  playhead: number
-  longest: number
-  onChange: (patch: Partial<ManualPicture>) => void
-}) {
-  const total = keptLength(keep)
-  const start = outputTime(keep, o.at)
-  const end = Math.min(total, start + o.seconds)
-  const put = (from: number, to: number) => {
-    const a = Math.min(Math.max(0, from), Math.max(0, total - PICTURE_SECONDS.min))
-    const b = Math.min(total, Math.max(a + PICTURE_SECONDS.min, to))
-    onChange({ at: Math.round(sourceAt(keep, a) * 1000) / 1000, seconds: Math.round(Math.min(longest, b - a) * 1000) / 1000 })
-  }
-  return (
-    <div className="timing-row">
-      <div className="timing-line">
-        <span className="timing-label">Starts {formatPrecise(start)}</span>
-        <button type="button" className="btn small icon-btn" aria-label="Start a frame earlier" onClick={() => put(start - FRAME_SECONDS, end)}>‹</button>
-        <button type="button" className="btn small icon-btn" aria-label="Start a frame later" onClick={() => put(start + FRAME_SECONDS, end)}>›</button>
-        <button type="button" className="btn small" disabled={playhead >= end} onClick={() => put(playhead, end)}>Start here</button>
-      </div>
-      <div className="timing-line">
-        <span className="timing-label">Ends {formatPrecise(end)}</span>
-        <button type="button" className="btn small icon-btn" aria-label="End a frame earlier" onClick={() => put(start, end - FRAME_SECONDS)}>‹</button>
-        <button type="button" className="btn small icon-btn" aria-label="End a frame later" onClick={() => put(start, end + FRAME_SECONDS)}>›</button>
-        <button type="button" className="btn small" disabled={playhead <= start} onClick={() => put(start, playhead)}>End here</button>
-      </div>
-      {longest >= total ? (
-        <button type="button" className="btn small" onClick={() => put(0, total)}>
-          Whole video
-        </button>
-      ) : null}
-    </div>
   )
 }

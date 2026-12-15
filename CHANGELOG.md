@@ -3,6 +3,55 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Edit screen: a picture, video, words or sound tapped opens no box either - the whole video stays in sight
+- His report (2026-12-15): "let's say I want to drag and drop an image like an overlay. The box at the bottom that
+  shows me the picture: we don't need the thing that says 'starts at certain second, ends at certain second,' just
+  the whole video and the delete picture. You don't have to make the box that big. You can make it smaller so I can
+  actually see the whole preview, and it doesn't block the preview at all."
+- Tap something you put on (on the video or its bar): no box comes up. Its buttons are the row at the bottom,
+  and the video and the timeline stay in full sight - drag its bar's ends to change when it shows, drag and pinch
+  it on the video, as before.
+  - A picture: Done, Whole video, Delete.
+  - A video: Done, Muted / Sound on, Whole video (only when the video is long enough to last the whole edit),
+    Delete.
+  - Your words: Done, Edit, Style, Whole video, Delete. Edit types them right on the video where they are, like
+    the headline (a second tap on them does it too). Style turns the row into Back, White box, Outline, Snapchat.
+  - A sound: Done, Volume, Whole video, Delete. Volume turns the row into Back and the volume slider.
+- Whole video: one tap and it shows from the start of the video to its end; the button lights up once it does.
+- Gone, as you said: Starts / Ends with the exact time, with the frame-by-frame arrows and Start here / End here
+  that were on those lines, and the tips that were in the box. The bar's ends set when it shows.
+- Words put on (Overlay -> Words) are typed right on the video at once, the keyboard up.
+- A picture or video from your phone: "Name it" is asked in the row at the bottom (Save / Later), not over the
+  timeline; Save or Later brings its buttons back. While you type the name it sits just above the keyboard.
+- What you tap brings its bar into sight in the timeline: with more than three rows, a bar in the rows below
+  stayed out of sight until you slid the timeline up.
+- Checked in Chrome (demo video, a 4 s test video, a phone picture, words, a song) at 390x844, 375x667, 393x852 and
+  440x956: in every state nothing covers the video or the picked bar's end, the page never scrolls and the row
+  never slides sideways; a real drag on the end of a picked picture and a picked video made each shorter by 60 px.
+  Screenshots: before `/tmp/claude-0/s/041028874274/scratchpad/shots/ovl/before/390x844/` (`12` to `22`), after
+  `/tmp/claude-0/s/041028874274/scratchpad/shots/ovl/after/390x844/` (`12` to `23`); the checker
+  `/tmp/claude-0/s/041028874274/scratchpad/ovl/shoot-ovl.cjs` (the 4b no-scroll states and these).
+- Not tried on an iPhone: the keyboard for your words and for a name, and the drags, were done in Chrome.
+- Underneath: `CutsEditor` - the picked item's `.pic-edit` box and `TimingRow` are gone (with `FRAME_SECONDS`,
+  `kindOf`, `Thumb` and the dead `.pic-edit`, `.timing-*`, `.words-input`, `.pic-missing` styles). The toolbar's
+  picked row: Done; his words' Edit (`editWords`: `HeadlineTyping`, now with `placeholder`/`label`, in
+  `typingWords`/`wordsBox`/`wordsInput`, made and focused within the tap with `flushSync`; `endWordsEdit`; a second
+  tap `wordsTap`) and Style (`panel` 'style': Back + `HEADLINE_STYLES` drawn by `STYLE_ICONS`); a video's
+  Muted / Sound on; a sound's Volume (`panel` 'volume': Back + `.tl-volume`); Whole video (`canWhole`, `isWhole`,
+  `wholeVideo` - the old button's numbers); Delete. 'style' and 'volume' close when what is tapped changes, as
+  'speed' does (`goesWithTapped`). `addText` puts the words on and starts typing them in the same tap. The naming
+  card is the nav's content on one screen (`FloatPanel` `inRow`, `.tl-float.in-row`, the nav "Name it"); the
+  editor without captions keeps it above the toolbar. A picked bar out of sight inside the timeline is slid into
+  it with `scrollTop` only (never sideways: that is the playhead). Nothing that cuts, captions or renders changed.
+- Tested: new `editPicked.test.tsx` (each kind's row, nothing over the video or the timeline, no Starts / Ends,
+  a picked picture's bar end dragged, Whole video, a video's sound and Whole video only when long enough, Volume's
+  row and slider, words typed on the video by Edit and by a second tap, a tap off them done and not Play, emptied
+  words gone, the name asked in the row, the same rows where the screen scrolls), `cutsPictures.test.tsx`,
+  `editorOverlays.test.tsx`, `editToolbar.test.tsx` (moved to the row). The headline change's bar-end test failed
+  under load (5.1 to 5.7 s for 5): jsdom gives every box a width of 0, so the finger counted as at the timeline's
+  edge and its slide-by-itself (`edgeScroll`) added a frame or more - now the test gives the timeline a 1000 px box
+  (six runs at once: all pass). Only the test changed; a real finger is unaffected.
+
 ## Edit screen: Play is smooth - the picture, the timeline and the captions move evenly
 - His ask (2026-12-15): "Smooth Play. Read the git log of CutsEditor.tsx, previewPlayer.ts, playClock.ts,
   editPlay.ts; find what still stutters; fix it without starting over."

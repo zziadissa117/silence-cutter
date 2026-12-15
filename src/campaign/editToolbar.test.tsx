@@ -171,12 +171,13 @@ describe('Overlay', () => {
     const first = overlayPicker()!.querySelector('.pic-cell')!
     expect(first.textContent).toContain('Words')
     await tap(first)
-    // His words on at the playhead, their box ready to type in; the picker shut.
+    // His words on at the playhead, typed right there on the video (nothing
+    // over the timeline); the picker shut.
     expect(overlayPicker()).toBeNull()
-    const box = host.querySelector('.pic-edit textarea[aria-label="Your words"]')
+    const box = host.querySelector('.review-frame textarea.headline-typing[aria-label="Your words"]')
     expect(box).not.toBeNull()
     expect(document.activeElement).toBe(box)
-    expect(tools()).toEqual(['Done', 'Delete'])
+    expect(tools()).toEqual(['Done'])
   })
 })
 
