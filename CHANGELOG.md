@@ -672,6 +672,7 @@ underneath. Kept up to date with each commit.
   page, once; Next after 5 s opened the quick check on Claude's card at once; Next after half a second showed
   "Claude is reading the captions..." and then the card, from that same request; the hook switched on, off, on on
   the questions page: one more check (8 phrases), a second after the last switch.
+
 ## Edit screen: no caption word doubled or lost around the headline
 - Found while testing the "Captions on the hook" switch on the edit screen (nothing he reported).
 - A fix to the first caption after the headline - yours, or Claude's - could put words in twice: "coffee app
