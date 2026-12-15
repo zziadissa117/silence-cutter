@@ -3,6 +3,60 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## The Cutter's retakes, a pause inside the earlier try: tried hard (found by testing, before it shipped)
+- The entry below (his answer "Yes, cut those too") was tried hard before it shipped. Three things broke; each is
+  fixed, and the entry below now says exactly what the Cutter does (`retakes.pausedBetween`, `retakes.cutRetakes`):
+  1. **A line said straight through lost its first half when a pause came before it** - by the speech model's
+     own word times (French, captions off, the letter model stopping on the phone). The speech model times a
+     try's first word starting over the pause before it (IMG_2935's second "And": 1.75 s early), so the sound's
+     pause - or its second half, after a click or a breath - began after that start and counted as a pause
+     inside the try: "okay so listen. [pause] you can be good at making study type videos, you can be good at
+     making reaction videos" lost "you can be good at making study type videos,". Tested with the speech model
+     timing that word over the pause, as it does: about 2 in 5 of his lines said on purpose lost it. Now, by
+     the speech model's own times, a pause counts inside the earlier try only once its first word has ended;
+     by the letter model's exact times, from its start, as before. None lost now, French or English.
+  2. **The try kept could lose its first words** - his line said four times, pauses inside two tries ("one with
+     the jeans, one with the sports betting"), came out "one with the sports betting.": on a later look
+     `findRepeats` paired a "try" made of pieces on both sides of tries already cut (the first try's "with the
+     jeans" and the try kept's "one"), and the pauses of the tries cut between them counted as inside it. Now
+     no pause counts inside an earlier try with a word of a try already cut between its words. 17 of 4,000
+     random chains of 3-5 tries lost words of the try kept; now none.
+  3. **A try cut before could be left in** - cutting a try for the pause inside it on the same look as the others
+     could take away the try an earlier one was paired with next, leaving that one more than 8 s from the next
+     try left (`findRepeats` pairs no further): never found again, it stayed. Four tries of "the best way to
+     make money online is to start a small page", the third with a pause inside it, kept the first try. Now
+     every try is first cut exactly as before (by a pause between it and the next), then, on what is left, those
+     with a pause inside. 50 of 4,000 random chains kept something cut before (14 a whole try), 146 of 20,000
+     random takes full of repeats; now none - what was cut before is cut, in the same place.
+- What that costs against the entry as first written: by the speech model's own times, a pause right after the
+  earlier try's first word counts only when its time for that word ends before the pause (about a third of the
+  time in these tests - its ends run late); from the second word on, always. With the letter model, nothing.
+  And in about 4 in 100 random chains of 3-5 tries, a try with a pause inside it stays where the tries cut first
+  leave it more than 8 s from the next try - it stayed before this change too.
+- Tried and held:
+  - nothing said twice - 3,000 random takes of his own sentences (every pacing, "um"s, noise cutting, the letter
+    model on, off or stopping, French, pauses of room, breath or noise, a click splitting one, the speech
+    model's times stretched either way): the plan to the byte as before. Every take whose cut came out the same
+    as before: the same plan, to the byte. None cut less than before;
+  - the "what is this guy" loops, word for word, with pauses inside them: `heardLoops` drops the copies first -
+    nothing cut, as before; two groups of repeats in one video: each by its own pauses;
+  - where the cuts go: with the letter model no word outside the tries loses any sound and nothing of a cut try
+    is left; by the speech model's own times a cut's ends are as rough as its times (up to about 0.15 s either
+    way here) - the same as for a try cut by a pause between, before this change;
+  - the plan the Cutter server sends back (JSON): the same cut, captions, a try brought back the same; IMG_2935's
+    real run: the first try goes, by either model's times.
+- Found and left as it is: the words said between the two tries (up to 3) go with the earlier one, as they did with
+  a pause between - "you need to [pause] post daily. trust me. you need to post daily and you will grow" -> "you
+  need to post daily and you will grow".
+- Tests: `retakes.test.ts` (his four lines said straight through with a pause before them, the speech model's
+  first word pulled back over it, the pause in one piece or split by a breath - both stay, every pacing; a
+  pause after the first try's second word - it goes; one right after its first word by the speech model's time
+  and the letter model's; his line said four times - the try kept whole; four tries with a pause inside the
+  third - only the last stays) and `retakesSound.test.ts` (`planCampaignCut`: his lines with a pause before them
+  in French, the letter model stopping or off, a click in the pause or not - the plan exactly as without the
+  retakes; a pause after the second word - the first half goes; random takes full of repeats - never less cut
+  than the rule before his answer).
+
 ## The Cutter's retakes: a pause inside the earlier try counts too (his answer)
 - His IMG_2935 on his iPhone, with a pause the sound found counting (the entries below): "And you probably already
   tried to fix it." said twice in a row, and both tries still stayed. The sound found a pause of about a second,
@@ -13,25 +67,37 @@ underneath. Kept up to date with each commit.
   inside it?", his answer (2026-12-15): "Yes, cut those too".
 - Now a pause the sound found inside the earlier try counts too (`retakes.pausedBetween`): at least as long as
   the pause his pacing cuts (0.5 s Natural, 0.35 s Balanced, 0.2 s Tight - the same pauses and the same
-  shortest as the entry below), starting anywhere from the earlier try's first word on, whether the cut took it
-  out or kept it. So a pause from the earlier try's first word to the end of the next try's first word counts:
-  inside it, or between the tries as before.
-- What can now cut differently, exactly: a phrase said again (the same pairs `findRepeats` finds) whose earlier
-  try holds such a pause, with none between the tries - the earlier try now goes; before, both stayed.
+  shortest as the entry below), whether the cut took it out or kept it, starting once he has started the try -
+  from its first word's start by the letter model's exact times; by the speech model's own times (French,
+  captions off, the letter model stopping) only once that first word has ended, as it times a first word
+  starting over the pause before it - up to the end of the next try's first word. It is looked for after every
+  try is cut exactly as before (a pause between it and the next), on what is left (`retakes.cutRetakes`), and
+  never in a "try" `findRepeats` only finds once a try said between its words is cut (the entry above).
+- What can now cut differently, exactly: every try cut before is still cut, in the same place. Then, found again
+  on what is left (up to 4 looks), a phrase said again whose earlier try holds such a pause, with none between
+  the tries - the earlier try now goes, with the words said between the tries (up to 3), as with a pause
+  between; before, both stayed. Then a try before it goes too, found again with the next try left, when the
+  pause inside the try just cut lies between them.
   - IMG_2935: the first try goes - "And you probably already tried to fix it." once.
   - **The risk he took:** a line said again on purpose with a pause inside its first half now loses that half,
     on every pacing from its shortest pause - "you can be good [pause] at making study type videos, you can be
     good at making reaction videos" -> "you can be good at making reaction videos"; the same for "one with
     [pause] the jeans, one with the sports betting", "not [pause] for you, not for you", "a little [pause] bit of
-    time or a little bit of money". A 0.3 s pause there: cut on Tight, kept on Balanced and Natural.
+    time or a little bit of money". A 0.3 s pause there: cut on Tight, kept on Balanced and Natural. By the
+    speech model's own times a pause right after the first word ("not [pause] for you") counts only when its
+    time for that word ends before the pause - its ends run late, so mostly not; from the second word on, always.
   - Three tries said straight on: a pause inside the first - it goes, the last two stay; a pause inside the
     middle one - it goes, and then the first too (paired with the last, the middle one's pause between them).
+  - Words said between the tries go with the earlier one: "you need to [pause] post daily. trust me. you need to
+    post daily and you will grow" -> "you need to post daily and you will grow".
+  - In a chain of tries, an earlier try with a pause inside it stays where the tries cut first, as before, leave
+    it more than 8 s from the next try left (`findRepeats` pairs no further) - as it stayed before.
 - Unchanged: a line said straight through, no pause in the earlier try or between the tries - both stay; a
-  pause before the earlier try - never counted, though a first word heard early reaches into it (the speech
-  model hears a word a few tenths of a second early); a pause in the next try after its first word ends; a pause
-  shorter than his pacing cuts; a video with nothing said twice - exactly as before, to the byte; how repeats
-  are found (`findRepeats`), where each cut starts and ends (`heardCut`, `wholeParts`) and the words taken out
-  (`wordsLeft`).
+  pause before the earlier try - never counted, though the speech model times its first word starting over it
+  (IMG_2935's second "And", 1.75 s early) or a breath splits it in two; a pause in the next try after its first
+  word ends; a pause shorter than his pacing cuts; a video with nothing said twice - exactly as before, to the
+  byte; every try cut before - cut the same, in the same place; how repeats are found (`findRepeats`), where
+  each cut starts and ends (`heardCut`, `wholeParts`) and the words taken out (`wordsLeft`).
 - Tested: `retakes.test.ts` (IMG_2935's real run - its pauses, the letter model's times and the speech model's:
   the first try goes, its words once; his four lines said straight through with a pause before them, a first
   word heard early into it, a pause after them and a breath inside under his pacing's shortest - both stay; a

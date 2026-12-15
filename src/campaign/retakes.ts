@@ -118,13 +118,25 @@ export function heardCut(r: Repeat, words: readonly CaptionWord[]): Range {
  *  to the END of the next try's first word, as that word can be the one
  *  stretched over it.
  *
- *  Or one the sound found inside the earlier try - his answer, 2026-12-15,
- *  "Yes, cut those too": IMG_2935's first try, "...tried [a second] to fix
- *  it.", the next begun 0.3 s after. Any pause starting from the earlier
- *  try's first word on: never one that began before the try, which a first
- *  word heard early reaches into (the speech model hears a word a few tenths
- *  of a second early; IMG_2935's first "And" 0.16 s). */
-export function pausedBetween(r: Repeat, words: readonly CaptionWord[], keep: readonly Range[], pauses: readonly Range[] = []): boolean {
+ *  With `inside`, also one the sound found inside the earlier try - his
+ *  answer, 2026-12-15, "Yes, cut those too": IMG_2935's first try, "...tried
+ *  [a second] to fix it.", the next begun 0.3 s after. A pause starting once
+ *  he has started the try: from its first word's start by the letter
+ *  model's exact times; by the speech model's own (`rough`) only once that
+ *  word has ended - it times a word starting far too early, pulled back over
+ *  the pause before it (IMG_2935's second "And", 1.75 s), and a pause before
+ *  the try, or its second half after a breath, then began after that start:
+ *  a line said straight through lost its first half. Never in a try made of
+ *  pieces put back together across a try already cut (`gone`, a word cut
+ *  between its words): the pauses of the try cut between them counted as
+ *  its own, and the try kept lost its first words. */
+export function pausedBetween(
+  r: Repeat,
+  words: readonly CaptionWord[],
+  keep: readonly Range[],
+  pauses: readonly Range[] = [],
+  inside?: { rough: boolean; gone: ReadonlySet<number> },
+): boolean {
   const i = words.findIndex((w) => w.start === r.cut.start)
   const j = words.findIndex((w, k) => k > i && w.start === r.cut.end)
   if (i < 0 || j < 0) return false
@@ -138,35 +150,46 @@ export function pausedBetween(r: Repeat, words: readonly CaptionWord[], keep: re
   const to = (next.start + next.end) / 2
   const parts = [...keep].sort((a, b) => a.start - b.start)
   if (parts.some((part, k) => k > 0 && part.start > parts[k - 1].end && part.start > from && parts[k - 1].end < to)) return true
-  return pauses.some((p) => (p.end > from || p.start >= first.start) && p.start < next.end)
+  if (pauses.some((p) => p.end > from && p.start < next.end)) return true
+  if (!inside || [...inside.gone].some((t) => t > first.start && t < last.start)) return false
+  const started = inside.rough ? first.end : first.start
+  return pauses.some((p) => p.start >= started && p.start < next.end)
 }
 
 /** `keep` with every earlier try of each phrase said again - and followed by
  *  a pause, `pausedBetween` - cut out. `heard` are the words as the captions
  *  are made from them (plan.spoken ?? words); `sound`, the pauses the sound
- *  found, for one the cut kept. */
+ *  found, for one the cut kept.
+ *
+ *  First every try exactly as before his answer "Yes, cut those too" - by a
+ *  pause between it and the next - then, on what is left, those with a pause
+ *  inside them too. Both at once, a try cut for the pause inside it could
+ *  take away the try an earlier one paired with, and that one, now more than
+ *  8 s from the next try left, stayed: a try cut before was left in. */
 export function cutRetakes(heard: readonly WordChunk[], keep: readonly Range[], rough: boolean, sound?: SoundPauses): Retakes {
   const pauses = (sound?.silences ?? []).filter((p) => p.end - p.start >= (sound?.shortest ?? 0) - SLACK_SEC)
   let kept: Range[] = keep.map((k) => ({ ...k }))
   const cut: Repeat[] = []
   const removed: Range[] = []
   const gone = new Set<number>()
-  for (let round = 0; round < ROUNDS; round++) {
-    const words = captionWords(
-      heard.filter((w) => !gone.has(w.start)),
-      kept,
-      { rough },
-    )
-    const found = findRepeats(words)
-    if (found.length === 0) break
-    for (const r of found) {
-      if (!pausedBetween(r, words, keep, pauses)) continue
-      const range = wholeParts(heardCut(r, words), kept, words)
-      if (range.end <= range.start) continue
-      kept = cutOut(kept, range)
-      cut.push(r)
-      removed.push(range)
-      for (const w of words) if (w.start >= r.cut.start && w.start < r.cut.end) gone.add(heardTime(w).start)
+  for (const inside of [undefined, { rough, gone }]) {
+    for (let round = 0; round < ROUNDS; round++) {
+      const words = captionWords(
+        heard.filter((w) => !gone.has(w.start)),
+        kept,
+        { rough },
+      )
+      const found = findRepeats(words)
+      if (found.length === 0) break
+      for (const r of found) {
+        if (!pausedBetween(r, words, keep, pauses, inside)) continue
+        const range = wholeParts(heardCut(r, words), kept, words)
+        if (range.end <= range.start) continue
+        kept = cutOut(kept, range)
+        cut.push(r)
+        removed.push(range)
+        for (const w of words) if (w.start >= r.cut.start && w.start < r.cut.end) gone.add(heardTime(w).start)
+      }
     }
   }
   return { keep: kept, cut, removed, gone }

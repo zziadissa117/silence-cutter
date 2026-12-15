@@ -60,9 +60,11 @@ vi.mock('./retakes', async (real) => {
 
 import type { WordChunk } from '../media/fillerWords'
 import { PRESETS, type Range } from '../media/silenceMath'
-import { ALIGNED_LATE_SEC, HEARD_LATE_SEC, captionWords } from './captions'
+import { ALIGNED_LATE_SEC, HEARD_LATE_SEC, captionWords, heardTime } from './captions'
+import { cutOut } from './noiseCuts'
 import { planCampaignCut } from './plan'
-import { cutRetakes, heardIn } from './retakes'
+import { findRepeats } from './repeats'
+import { cutRetakes, heardCut, heardIn, pausedBetween, wholeParts } from './retakes'
 import { firstLineHeadline } from './sort'
 
 type Preset = keyof typeof PRESETS
@@ -82,6 +84,8 @@ interface Part {
   tag?: string
   /** The letter model times the part's last word this much longer - over the pause after it. */
   runOn?: number
+  /** A click (or a breath over the line) 0.1 s long this far into the pause before the part: two pauses. */
+  click?: number
 }
 const FILL_DB: Record<Fill, number> = { room: -62, breath: -46, noise: -30 }
 const talk: Options = { cleanSpeech: false, listen: true, prompt: '' }
@@ -105,6 +109,7 @@ function record(parts: Part[], { scatter = 0, seed = 1, whisper = 'none' as Whis
       const from = said.length ? said[said.length - 1].end : 0
       t += p.pauseBefore
       if (p.fill && p.fill !== 'room') fills.push({ start: from, end: t, db: FILL_DB[p.fill] })
+      if (p.click !== undefined) fills.unshift({ start: from + (t - from) * p.click, end: from + (t - from) * p.click + 0.1, db: FILL_DB.noise })
     }
     for (const word of p.say.split(' ')) {
       said.push({ text: ` ${word}`, start: +t.toFixed(3), end: +(t + length).toFixed(3), tag: p.tag ?? '' })
@@ -358,6 +363,54 @@ describe('pauses in odd places', () => {
   })
 })
 
+describe('a pause before the earlier try is never one inside it - the speech model\'s own times', () => {
+  // No letter model (French, captions off, the letter model stopping): the
+  // speech model times the try's first word starting over the pause before
+  // it (IMG_2935's second "And", 1.75 s early), so the sound's pause - or its
+  // second half, after a click or a breath - began after that start.
+  // 1375233 took it for a pause inside the try: his lines said straight
+  // through lost their first half.
+  const lines = [
+    ['okay so listen.', 'you can be good at making study type videos,', 'you can be good at making reaction videos.'],
+    ['she did two ads,', 'one with the jeans,', 'one with the sports betting.'],
+    ['go away, this is', 'not for you,', 'not for you.'],
+    ['take a risk and lose', 'a little bit of time or', 'a little bit of money.'],
+  ]
+  it('his lines said straight through, a pause before them: the plan exactly as without the retakes - every pacing, French, the letter model stopping or off', async () => {
+    for (const way of ['french', 'stopped', 'off'] as const) {
+      take.lang = way === 'french' ? 'fr' : 'en'
+      take.letterFails = way === 'stopped'
+      const options = way === 'french' ? french : way === 'stopped' ? letter : talk
+      for (const [before, say, again] of lines) {
+        for (const preset of PACINGS) {
+          for (const click of [undefined, 0.4]) {
+            for (const seed of [1, 2, 3]) {
+              record([{ say: before }, { say, pauseBefore: 1.2, ...(click === undefined ? {} : { click }) }, { say: again, pauseBefore: 0.05 }, { say: 'that is it.', pauseBefore: 0.9 }], { whisper: 'startStretch', scatter: 0.15, seed })
+              take.retakes = 'none'
+              const without = await plan(options, preset)
+              take.retakes = 'now'
+              expect(JSON.stringify(await plan(options, preset)), `${way} "${say}" ${preset} click ${click} seed ${seed}`).toBe(JSON.stringify(without))
+            }
+          }
+        }
+      }
+    }
+    take.lang = 'en'
+    take.letterFails = false
+  }, 120_000)
+
+  it('the same lines with a pause inside the first half, after its second word: the first half goes, the speech model\'s times or the letter model\'s', async () => {
+    for (const [before, say, again] of lines) {
+      const words = say.split(' ')
+      if (words.length < 3) continue
+      for (const options of [talk, letter]) {
+        const said = record([{ say: before }, { say: words.slice(0, 2).join(' '), pauseBefore: 1.2, tag: 'cut' }, { say: words.slice(2).join(' '), pauseBefore: 0.7, tag: 'cut' }, { say: again, pauseBefore: 0.05 }], { whisper: 'startStretch', scatter: 0.15, seed: 2 })
+        expect(captions(await plan(options, 'balanced')), say).toBe(text(said.filter((w) => w.tag !== 'cut')))
+      }
+    }
+  }, 60_000)
+})
+
 describe('the speech model\'s own words (plan.words) - the headline, the names - keep the try kept whole', () => {
   // The speech model times the try kept's first word starting right after the
   // first try, over the pause - as it timed IMG_2935's second "And", 1.75 s
@@ -404,7 +457,26 @@ describe('the plan the Cutter server sends back (as JSON)', () => {
 describe('random talk full of repeats, random pauses the sound found', () => {
   const at = (said: string, start: number, length: number): WordChunk => ({ text: ` ${said}`, start, end: +(start + length).toFixed(3) })
   const between = (keep: Range[], a: number, b: number) => keep.reduce((n, r) => n + Math.max(0, Math.min(r.end, b) - Math.max(r.start, a)), 0)
-  it('never throws, only takes away, never a word outside a try it cut', () => {
+  /** The cut as before his answer "Yes, cut those too": a pause between the tries only. */
+  function cutBefore(heard: WordChunk[], keep: Range[], rough: boolean, silences: Range[], shortest: number): Range[] {
+    const pauses = silences.filter((p) => p.end - p.start >= shortest - 1e-6)
+    let kept = keep.map((k) => ({ ...k }))
+    const gone = new Set<number>()
+    for (let round = 0; round < 4; round++) {
+      const words = captionWords(heard.filter((w) => !gone.has(w.start)), kept, { rough })
+      const found = findRepeats(words)
+      if (found.length === 0) break
+      for (const r of found) {
+        if (!pausedBetween(r, words, keep, pauses)) continue
+        const range = wholeParts(heardCut(r, words), kept, words)
+        if (range.end <= range.start) continue
+        kept = cutOut(kept, range)
+        for (const w of words) if (w.start >= r.cut.start && w.start < r.cut.end) gone.add(heardTime(w).start)
+      }
+    }
+    return kept
+  }
+  it('never throws, only takes away, never a word outside a try it cut, never less than before', () => {
     const vocab = ['so', 'the', 'best', 'way', 'to', 'post', 'is', 'daily', 'and', 'you', 'win', 'it', 'works']
     for (let seed = 1; seed <= 1500; seed++) {
       const random = rng(seed)
@@ -434,8 +506,13 @@ describe('random talk full of repeats, random pauses the sound found', () => {
         const start = +(random() * t).toFixed(3)
         return { start, end: +(start + random() * 1.5).toFixed(3) }
       }).sort((a, b) => a.start - b.start)
-      const r = cutRetakes(words, keep, random() < 0.5, { silences, shortest: [0.2, 0.35, 0.5][Math.floor(random() * 3)] })
+      const rough = random() < 0.5
+      const shortest = [0.2, 0.35, 0.5][Math.floor(random() * 3)]
+      const r = cutRetakes(words, keep, rough, { silences, shortest })
       for (const k of r.keep) expect(keep.some((o) => k.start >= o.start && k.end <= o.end), `seed ${seed}`).toBe(true)
+      // Every try cut before his answer "Yes, cut those too" is still cut.
+      const was = cutBefore(words, keep, rough, silences, shortest)
+      for (const k of r.keep) expect(was.some((o) => k.start >= o.start - 1e-9 && k.end <= o.end + 1e-9), `seed ${seed}`).toBe(true)
       for (const w of words) {
         if (r.gone.has(w.start)) expect(between(r.keep, w.start, w.end), `seed ${seed}: "${w.text}" ${w.start}`).toBeLessThan(0.01)
         else expect(between(r.keep, w.start, w.end), `seed ${seed}: "${w.text}" ${w.start}`).toBeCloseTo(between(keep, w.start, w.end), 5)

@@ -563,3 +563,97 @@ describe('a pause the sound found inside the earlier try counts too (his answer,
     expect(run(11)).toBe(text(tries))
   })
 })
+
+describe('a pause inside the earlier try, tried hard: never one before it, never one in pieces across a try cut, never a try cut before left in', () => {
+  /** The sound's pauses: every gap between words of more than 0.3 s, a little in from each word. */
+  const pausesOf = (words: WordChunk[]) => words.slice(1).flatMap((w, k) => (w.start - words[k].end > 0.3 ? [{ start: +(words[k].end + 0.02).toFixed(3), end: +(w.start - 0.02).toFixed(3) }] : []))
+  const lines = [
+    ['okay so listen.', 'you can be good at making study type videos,', 'you can be good at making reaction videos.'],
+    ['she did two ads,', 'one with the jeans,', 'one with the sports betting.'],
+    ['go away, this is', 'not for you,', 'not for you.'],
+    ['take a risk and lose', 'a little bit of time or', 'a little bit of money.'],
+  ]
+
+  it('his lines said straight through, a pause before them: the speech model\'s own times pull the first word back over it - both stay', () => {
+    // The speech model (no letter model: French, captions off, the letter
+    // model stopping) times a word starting right after the word before,
+    // over the pause between them - IMG_2935's second "And", 1.75 s early.
+    // 1375233 counted the pause as one inside the try - the sound's pause
+    // starting after that start (the word before's sound running on past its
+    // time), or its second half after a breath - and cut the first half.
+    for (const [before, say, again] of lines) {
+      const words = speak([{ say: before }, { say, pauseBefore: 1.2 }, { say: again, pauseBefore: 0.05 }, { say: 'that is it.', pauseBefore: 0.9 }])
+      const first = words.findIndex((w, k) => k > 0 && w.start - words[k - 1].end > 1)
+      const heard = words.map((w, k) => (k === first ? { ...w, start: +(words[k - 1].end + 0.04).toFixed(3) } : w))
+      const keep = keepOf(words)
+      const gap = { start: words[first - 1].end, end: words[first].start }
+      const runOn = [{ start: +(gap.start + 0.08).toFixed(3), end: gap.end }, ...pausesOf(words).filter((p) => p.start > gap.end)]
+      const breath = [{ start: gap.start + 0.02, end: +(gap.start + 0.5).toFixed(3) }, { start: +(gap.start + 0.62).toFixed(3), end: gap.end }, ...pausesOf(words).filter((p) => p.start > gap.end)]
+      expect(findRepeats(captionWords(heard, keep, { rough: true })), say).toHaveLength(1)
+      for (const silences of [runOn, breath]) {
+        for (const shortest of [0.2, 0.35, 0.5]) expect(cutRetakes(heard, keep, true, { silences, shortest }).keep, say).toEqual(keep)
+      }
+      // A pause inside the first try after its first word has ended: it goes.
+      const second = [...breath, { start: words[first + 1].end + 0.01, end: words[first + 1].end + 0.6 }]
+      expect(captionsOf(heard, cutRetakes(heard, keep, true, { silences: second, shortest: 0.35 }))).toBe(`${before} ${again} that is it.`)
+    }
+  })
+
+  it('by the speech model\'s own times, a pause right after the first word counts once that word has ended - its time often runs into the pause', () => {
+    const words = speak([{ say: 'okay.' }, { say: 'so the best way to make', pauseBefore: 0.9 }, { say: 'so the best way to make money.', pauseBefore: 0.05 }])
+    const keep = keepOf(words)
+    const silences = [{ start: words[1].end + 0.01, end: words[1].end + 0.6 }]
+    expect(captionsOf(words, cutRetakes(words, keep, true, { silences, shortest: 0.35 }))).toBe('okay. so the best way to make money.')
+    // "so" timed ending 0.1 s into the pause: by the speech model, no pause
+    // after it; by the letter model's exact start, the pause counts.
+    const late = words.map((w, k) => (k === 1 ? { ...w, end: +(w.end + 0.1).toFixed(3) } : w))
+    expect(cutRetakes(late, keep, true, { silences, shortest: 0.35 }).cut).toEqual([])
+    expect(captionsOf(late, cutRetakes(late, keep, false, { silences, shortest: 0.35 }), false)).toBe('okay. so the best way to make money.')
+  })
+
+  it('his line said four times, two pauses inside tries: the try kept keeps every word', () => {
+    // 1375233: "one with the sports betting." - on the second look a "try"
+    // made of the first try's "with the jeans" and the try kept's "one" held
+    // the pauses of the tries cut between them.
+    const words = speak([
+      { say: 'okay listen.' },
+      { say: 'one with the jeans, one with the sports', pauseBefore: 0.9 },
+      { say: 'betting.', pauseBefore: 0.7 },
+      { say: 'one with', pauseBefore: 0.05 },
+      { say: 'the jeans, one', pauseBefore: 0.7 },
+      { say: 'one with', pauseBefore: 0.7 },
+      { say: 'the jeans, one with the', pauseBefore: 0.7 },
+      { say: 'one with the jeans, one with the sports betting.', pauseBefore: 0.05 },
+      { say: 'that is it.', pauseBefore: 0.9 },
+    ])
+    const keep = keepOf(words)
+    for (const rough of [false, true]) {
+      const r = cutRetakes(words, keep, rough, { silences: pausesOf(words), shortest: 0.35 })
+      expect(captionsOf(words, r, rough), `rough ${rough}`).toBe('okay listen. one with the jeans, one with the sports betting. that is it.')
+      for (const w of words.slice(-12)) expect(inVideo(r.keep, w.start, w.end), `rough ${rough}: "${w.text}"`).toBeCloseTo(inVideo(keep, w.start, w.end), 5)
+    }
+  })
+
+  it('a try cut before is still cut: four tries, one with a pause inside it between two cut for a pause after them', () => {
+    // 1375233 cut the third try (the pause inside it) on the same look as the
+    // second, and the first - cut before, paired with the third on the next
+    // look - was then more than 8 s from the try kept: never paired, it
+    // stayed. Now every try is first cut exactly as before, then those with
+    // a pause inside.
+    for (const [p1, p2] of [[1, 1], [1.4, 1.8], [2.2, 1]]) {
+      const words = speak([
+        { say: 'okay.' },
+        { say: 'the best way to make money online is to start', pauseBefore: 0.9 },
+        { say: 'the best way to', pauseBefore: 0.05 },
+        { say: 'the best way', pauseBefore: p1 },
+        { say: 'to make money online is to start a small', pauseBefore: p2 },
+        { say: 'the best way to make money online is to start a small page.', pauseBefore: 0.05 },
+        { say: 'that is it.', pauseBefore: 0.9 },
+      ])
+      const keep = keepOf(words)
+      expect(captionsOf(words, cutRetakes(words, keep, false, { silences: pausesOf(words), shortest: 0.35 }), false), `${p1} ${p2}`).toBe(
+        'okay. the best way to make money online is to start a small page. that is it.',
+      )
+    }
+  })
+})

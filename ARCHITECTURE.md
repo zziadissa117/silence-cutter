@@ -191,13 +191,17 @@ attempt before it starts (a video that kills the tab cannot loop).
   (`pausedBetween`; his answer, "Only cut after a pause": said straight through, both stay), or
   the sound found a pause there that the cut kept - a word timed over it: the plan's `silences`
   (findSilentRanges, before any word puts one back), at least his pacing's `minSilenceSec`,
-  looked for up to the end of the next try's first word (his answer, "Yes count it"), or one
-  the sound found inside the earlier try, starting from its first word on (his answer, "Yes,
-  cut those too") -
+  looked for up to the end of the next try's first word (his answer, "Yes count it"), or -
+  in a second pass, once every try is cut that way, on what is left - one the sound found
+  inside the earlier try, once he has started it: from its first word's start by the letter
+  model's times, once that word has ended by the speech model's own (`rough`: it times a first
+  word starting over the pause before it), never in a "try" with a word of one already cut
+  between its words (`pausedBetween` `inside`; his answer, "Yes, cut those too") -
   from when its first word was heard (`heardCut`: never where its
   caption is shown, which can sit in the stretch before) or the start of its kept part, when
   only a breath is before it (`wholeParts`, a word counted by its caption or its heard sound),
-  to when the next try's was heard - then looks again on what is left, up to 4 rounds. Two
+  to when the next try's was heard - then looks again on what is left, up to 4 rounds a pass:
+  what was cut before is cut the same, the second pass only cuts more. Two
   words heard at the same moment where a cut would go leave that try in. The tries' words
   leave `plan.spoken` (else the captions' late-word rescue pulls them back in) and
   `plan.words` - each of its words with the `spoken` word it is (said the same way, starting
@@ -209,7 +213,8 @@ attempt before it starts (a video that kills the tab cannot loop).
   filmed (`keepWhole` returns first).
   `retakes.test.ts`, `retakesPlan.test.ts` (planCampaignCut on a made-up take),
   `retakesSound.test.ts` (with and without the sound's pauses: nothing said twice to the byte,
-  his lines said on purpose with a breath between, odd places, random takes).
+  his lines said on purpose with a breath between, odd places, a pause before the try by the
+  speech model's own times, random takes never cut less than the rule before).
 - "Um"s and stumbles (Settings, `cleanSpeech`): whisper leaves fillers out unless told they were just said, so the
   listening prompt gets `keywords.FILLER_PROMPT` after the names (`listeningPrompt(names, { fillers })`); a window
   the model loops on - a phrase (`timedWords.stuckOn`) or a piece inside one word, "chagitititi..." for ChatGPT
