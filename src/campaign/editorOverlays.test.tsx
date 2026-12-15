@@ -2,7 +2,7 @@
 // size, words of his own (Overlay -> Words), and a picture or video over him
 // (Overlay) - each kept on the video when he is done.
 
-import { act } from 'react'
+import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -168,6 +168,131 @@ describe('the headline on the video', () => {
     await act(async () => button('Put back').click())
     expect(onPlace).toHaveBeenLastCalledWith(null)
     expect(button('Put back')).toBeUndefined()
+  })
+})
+
+describe('the headline typed right on the video (his ask, 2026-12-15)', () => {
+  /** The page around it: the headline's words kept as he types them. */
+  function Page({ onText, onTextDone, start = 'wait for it' }: { onText: (text: string) => void; onTextDone: () => void; start?: string }) {
+    const [text, setText] = useState(start)
+    return (
+      <CutsEditor
+        name="take.mov"
+        file={null}
+        duration={10}
+        initial={[{ start: 0, end: 10 }]}
+        words={[]}
+        headline={{
+          look: { ...headlineLook, text },
+          seconds: 4,
+          place: null,
+          onPlace: () => {},
+          onText: (next) => {
+            onText(next)
+            setText(next)
+          },
+          onTextDone,
+        }}
+        onDone={() => {}}
+        onCancel={() => {}}
+      />
+    )
+  }
+  const mount = async (start?: string) => {
+    const onText = vi.fn()
+    const onTextDone = vi.fn()
+    await act(async () => root.render(<Page onText={onText} onTextDone={onTextDone} start={start} />))
+    await act(async () => {})
+    return { onText, onTextDone }
+  }
+  const hold = () => host.querySelector('.cuts-text-hold[aria-label^="The headline"]') as HTMLElement | null
+  const typing = () => host.querySelector('textarea.headline-typing') as HTMLTextAreaElement | null
+  const tools = () => [...host.querySelectorAll('nav.tl-tools button')].map((b) => b.getAttribute('aria-label'))
+
+  it('tapped: Done and Edit; Edit opens a box over it with its words, the keyboard up', async () => {
+    const { onText, onTextDone } = await mount()
+    await act(async () => pointer(hold()!, 'pointerdown', 100, 80))
+    await act(async () => pointer(hold()!, 'pointerup', 100, 80))
+    expect(tools()).toEqual(['Done', 'Edit'])
+    await act(async () => button('Edit').click())
+    const box = typing()!
+    expect(box).not.toBeNull()
+    expect(box.closest('.review-frame')).not.toBeNull()
+    expect(box.value).toBe('wait for it')
+    expect(box.maxLength).toBe(80)
+    expect(document.activeElement).toBe(box)
+    // While he types, the box shows the words - no hold box over the drawn ones.
+    expect(hold()).toBeNull()
+    expect(tools()).toEqual(['Done'])
+    await act(async () => set(box, 'wait for it\nreally'))
+    expect(onText).toHaveBeenLastCalledWith('wait for it\nreally')
+    expect(typing()!.value).toBe('wait for it\nreally')
+    expect(onTextDone).not.toHaveBeenCalled()
+    // The toolbar's Done: kept once, drawn on the video again.
+    await act(async () => (host.querySelector('nav.tl-tools button[aria-label="Done"]') as HTMLButtonElement).click())
+    expect(typing()).toBeNull()
+    expect(onTextDone).toHaveBeenCalledTimes(1)
+  })
+
+  it('a tap off the box (on the video) is done typing - kept, and not a tap to play', async () => {
+    const { onTextDone } = await mount()
+    await act(async () => (host.querySelector('.tl-bar.headline') as HTMLElement).click())
+    await act(async () => button('Edit').click())
+    await act(async () => (host.querySelector('.review-frame') as HTMLElement).click())
+    expect(typing()).toBeNull()
+    expect(onTextDone).toHaveBeenCalledTimes(1)
+    expect(button('Pause')).toBeUndefined()
+    // Still picked, its words drawn again.
+    expect(tools()).toEqual(['Done', 'Edit'])
+    expect(hold()).not.toBeNull()
+  })
+
+  it('a second tap on the picked headline, without dragging it, is its Edit', async () => {
+    await mount()
+    await act(async () => pointer(hold()!, 'pointerdown', 100, 80))
+    await act(async () => pointer(hold()!, 'pointerup', 100, 80))
+    await act(async () => hold()!.click())
+    expect(typing()).toBeNull()
+    await act(async () => pointer(hold()!, 'pointerdown', 100, 80))
+    await act(async () => pointer(hold()!, 'pointerup', 100, 80))
+    await act(async () => hold()!.click())
+    expect(typing()).not.toBeNull()
+  })
+
+  it('keeps its box while he empties it, and an empty headline is left unpicked', async () => {
+    const { onText, onTextDone } = await mount()
+    await act(async () => (host.querySelector('.tl-bar.headline') as HTMLElement).click())
+    await act(async () => button('Edit').click())
+    await act(async () => set(typing()!, ''))
+    expect(onText).toHaveBeenLastCalledWith('')
+    expect(typing()).not.toBeNull()
+    await act(async () => set(typing()!, 'new'))
+    expect(typing()!.value).toBe('new')
+    await act(async () => set(typing()!, ''))
+    // The keyboard put away.
+    await act(async () => typing()!.blur())
+    expect(onTextDone).toHaveBeenCalledTimes(1)
+    expect(host.querySelector('.tl-bar.headline')).toBeNull()
+    expect(tools()).not.toContain('Edit')
+  })
+
+  it('its bar, tapped with the playhead past its seconds, takes the playhead to its start and picks it', async () => {
+    await mount()
+    const strip = host.querySelector('.cuts-strip') as HTMLElement
+    strip.scrollLeft = 6 * 110
+    await act(async () => strip.dispatchEvent(new Event('scroll')))
+    await act(async () => new Promise((r) => setTimeout(r, 200)))
+    expect(host.querySelector('.cuts-timer')!.textContent).toMatch(/^0:06/)
+    await act(async () => (host.querySelector('.tl-bar.headline') as HTMLElement).click())
+    await act(async () => new Promise((r) => setTimeout(r, 50)))
+    expect(host.querySelector('.cuts-timer')!.textContent).toMatch(/^0:00\.000/)
+    expect(tools()).toEqual(['Done', 'Edit'])
+  })
+
+  it('can not be typed where the page gives no way to keep it', async () => {
+    await open()
+    await act(async () => (host.querySelector('.tl-bar.headline') as HTMLElement).click())
+    expect(tools()).toEqual(['Done'])
   })
 })
 
