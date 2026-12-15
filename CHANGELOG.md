@@ -3,6 +3,44 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Edit screen: what broke when we tried hard to break the one-screen editor, fixed
+- Dragging the bar of your words, a picture, a video or a sound on the timeline no longer brings its panel up
+  over the timeline: you see the bar while you drag it (it was dragged blind, under the panel). It stays picked,
+  its tools in the toolbar (Done, Muted, Delete); tap the bar without dragging for its panel, as before.
+- One panel at a time, the captions too: with the captions open, tapping your words or a picture on the video picks
+  it without opening a second panel under the captions; Extra edits hides the captions' arrow like every other
+  panel.
+- A video where every word is said while the headline is up: switching "Captions on the hook" off in the timeline
+  editor made the captions and their switch vanish until you went back. The switch now stays in the captions'
+  sheet, with a line saying why there are no captions.
+- Check N also shows when the only sounds to check are short noises the cutter cut, and opens them unfolded: their
+  list (Listen / Put it back - a short word heard as a noise comes back from there) was under the timeline before,
+  and had nowhere to be on the one-screen editor.
+- Back (or Approve) while the headline's box was still open on the video could, on the iPhone, write the video's
+  older edits over the new ones on the phone: words or pictures put on in that visit were gone once the app was
+  closed. What is saved is now always the latest.
+- Unchanged: the quick check, the editor without captions, the clip timelines of a batch, and what a tapped video
+  shows (Done / Muted / Delete and its panel - the panel waits only after a drag of its bar).
+- Checked in Chrome (demo mode) at 390x844, 375x667 and 440x956, before the headline's box went (bec03fd): the
+  page never scrolls in any state; every pair of panels opened one after the other leaves one open and a way to
+  close it; the headline typed with 80 characters, a new line, emoji and French accents is the one saved; caption
+  style and size from the sheet are drawn and saved; a tap on the video plays and pauses, a caption dragged does
+  not play. Not tried on an iPhone.
+- Seen, not changed: on a 375x667 screen the captions' sheet at half height shows no phrase (the style and size
+  rows take the room) - its grip makes it taller, and it stays so; at 390x844 it shows two.
+- Underneath: `CutsEditor` `held` (the picked thing whose `picEdit` waits: set by `onGrip` on one screen and
+  cleared by a tap without a drag, set by `onItemDown` while `html.caption-sheet-up`, cleared when anything else
+  is picked) - `pickedPanel` in `FloatPanel`; `panel-open` also with Extra edits; `listed` (Check N's count and
+  header, the noises' fold open); `CaptionReview`'s no-words branch on one screen (not the quick check) is the
+  arrow and the sheet with `HookSwitch` (`sheetArrow`, `sheetApprove` shared with the usual return).
+  `CampaignApp.saveHeadline` reads `jobsRef`: it runs as the edit screen closes with the box open, after
+  `keepEdit`, and its render's `jobs` was older. Nothing that cuts or captions changed.
+- Tested: `editToolbar.test.tsx` (a bar dragged: no panel, still picked, a tap opens it; picked under the sheet;
+  Extra edits hides the arrow; only noises), `editScreen.test.tsx` (the hook switched off in the timeline editor
+  stays in the sheet) - each fails on the code before. The Playwright checks are kept in
+  `/tmp/claude-0/s/041028874274/scratchpad/lcheck/` (`noscroll.cjs`, `panels.cjs`, `headline.cjs`, `race1.cjs`,
+  `edge2.cjs`, `look-taps.cjs`), screenshots in `/tmp/claude-0/s/041028874274/scratchpad/shots/lcheck/`.
+
 ## Edit screen: Play is smooth - the picture, the timeline and the captions move evenly
 - His ask (2026-12-15): "Smooth Play. Read the git log of CutsEditor.tsx, previewPlayer.ts, playClock.ts,
   editPlay.ts; find what still stutters; fix it without starting over."

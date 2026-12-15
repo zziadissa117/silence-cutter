@@ -927,6 +927,12 @@ export function CutsEditor({
   /** Opens a panel, or closes it when it is the one open. */
   const togglePanel = (which: Exclude<Panel, null>) => setPanel((open) => (open === which ? null : which))
   const picking = panel === 'overlay'
+  /** On one screen (fits), the thing picked whose panel waits for a tap on
+   *  its bar - its tools in the toolbar meanwhile: picked by a finger on its
+   *  bar (floating over the timeline, its panel hid the bar being dragged),
+   *  or on the video while the captions' sheet is up (a second panel, under
+   *  the sheet). */
+  const [held, setHeld] = useState<string | null>(null)
   // A clip or a thing on the video tapped brings up its own tools, and the
   // panel open closes - as in TikTok's editor: no picker is left open under
   // tools that aren't its own. A clip's speeds go with the clip.
@@ -937,6 +943,8 @@ export function CutsEditor({
     if (panel !== null && (tapped !== null || panel === 'speed')) setPanel(null)
     // Something else tapped: the headline's words are done (kept below).
     if (editingHeadline && tapped !== `pic:${HEADLINE}`) setEditingHeadline(false)
+    // Something else picked, or nothing: a panel shows as it always did.
+    if (held !== null && tapped !== `pic:${held}`) setHeld(null)
   }
   /** How long the headline stays up here, as its bar's end is dragged. */
   const [headlineSecs, setHeadlineSecs] = useState<number>(headline?.seconds ?? 0)
@@ -1787,6 +1795,9 @@ export function CutsEditor({
     e.stopPropagation()
     headlineTap.current = id === HEADLINE && selectedPic === HEADLINE
     if (id !== selectedPic) setSelectedPic(id)
+    // Picked on the video: its panel - unless the captions' sheet is up over
+    // the timeline, where it would be a second panel, under the sheet.
+    setHeld(fits && document.documentElement.classList.contains('caption-sheet-up') ? id : null)
     ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
     const points = gesture.current?.id === id ? gesture.current.pointers : new Map<number, { x: number; y: number }>()
     points.set(e.pointerId, { x: e.clientX, y: e.clientY })
@@ -2408,6 +2419,8 @@ export function CutsEditor({
     takeOver()
     setSelected(null)
     setSelectedPic(id)
+    // Its panel waits: floating over the timeline it hid the bar being dragged.
+    if (fits) setHeld(id)
     const el = down.currentTarget
     el.setPointerCapture?.(down.pointerId)
     const k = keepRef.current
@@ -2451,6 +2464,8 @@ export function CutsEditor({
         record(before)
         gripped.current = performance.now()
       }
+      // A tap, not a drag: its panel, as a tap on its bar always brought.
+      else setHeld(null)
     }
     el.addEventListener('pointermove', move)
     el.addEventListener('pointerup', up)
@@ -2575,6 +2590,10 @@ export function CutsEditor({
   const checksRef = useRef<HTMLDivElement>(null)
   const toView = (el: HTMLElement | null) => el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   const asking = checks.filter((c) => c.kind !== 'noise').length
+  /** What Check N counts: what is worth a look - and on one screen, where its
+   *  list is nowhere else, the short noises cut when they are all there is
+   *  (a short word heard as a noise is put back from there). */
+  const listed = asking > 0 || !fits ? asking : checks.length
 
   // The panels: under the toolbar on a screen that scrolls; floating over the
   // timeline, above the toolbar, on the edit screen that never scrolls (his
@@ -2819,7 +2838,7 @@ export function CutsEditor({
   const checksPanel = checks.length > 0 ? (
     <div className="cuts-checks" ref={checksRef}>
       <div className="group-title">
-        Check these <span className="bank-count">{checks.filter((c) => c.kind !== 'noise').length}</span>
+        Check these <span className="bank-count">{listed}</span>
       </div>
       <p className="hint tip">
         Sounds with no words in them that the cutter took out, or left in. Tap one to go there, listen, and put it back if it was you talking.
@@ -2839,7 +2858,7 @@ export function CutsEditor({
           />
         ))}
       {checks.some((c) => c.kind === 'noise') ? (
-        <details className="cuts-noises">
+        <details className="cuts-noises" open={fits && asking === 0}>
           <summary className="linkbtn">Short noises cut ({checks.filter((c) => c.kind === 'noise').length})</summary>
           {checks.map((c, i) => ({ c, i }))
             .filter(({ c }) => c.kind === 'noise')
@@ -2871,13 +2890,15 @@ export function CutsEditor({
         return { y, top: y - tall / 2, height: tall }
       })()
     : null
+  // Held (on one screen): its panel waits for a tap on its bar.
+  const pickedPanel = fits && held !== null && held === selectedPic ? null : picEdit
   const floating = fits
-    ? [namingCard, noteCard, speedsPanel, picEdit, soundPanel, pickerPanel, panel === 'checks' ? checksPanel : null].some((p) => p !== null)
+    ? [namingCard, noteCard, speedsPanel, pickedPanel, soundPanel, pickerPanel, panel === 'checks' ? checksPanel : null].some((p) => p !== null)
     : false
 
   return (
     <section
-      className={`screen cuts tiktok${typing ? ' typing' : ''}${quick ? ' quick' : ''}${full ? ' full' : ''}${fits ? ' fits' : ''}${floating ? ' panel-open' : ''}${fits && selectedPic !== null ? ' picked' : ''}`}
+      className={`screen cuts tiktok${typing ? ' typing' : ''}${quick ? ' quick' : ''}${full ? ' full' : ''}${fits ? ' fits' : ''}${floating || (fits && extraOpen) ? ' panel-open' : ''}${fits && selectedPic !== null ? ' picked' : ''}`}
       // On one screen, three rows of things put on show; more slide up and
       // down inside the timeline.
       style={fits ? ({ '--strip-max': `${ROWS_TOP + 3 * ROW_H + 8}px` } as CSSProperties) : undefined}
@@ -3261,7 +3282,7 @@ export function CutsEditor({
             {namingCard}
             {noteCard}
             {speedsPanel}
-            {picEdit}
+            {pickedPanel}
             {soundPanel}
             {pickerPanel}
             {panel === 'checks' ? (
@@ -3419,9 +3440,9 @@ export function CutsEditor({
                   }
                 />
               ) : null}
-              {asking > 0 ? (
+              {listed > 0 ? (
                 <ToolButton
-                  label={`Check ${asking}`}
+                  label={`Check ${listed}`}
                   // On one screen its list floats over the timeline.
                   active={fits && panel === 'checks'}
                   onClick={fits ? () => togglePanel('checks') : () => toView(checksRef.current)}
