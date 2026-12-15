@@ -3,6 +3,42 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Edit screen, opening at the very start, tried hard: a video before picked just before Next shows, sliding back lands on 0:00
+- His answer (2026-12-15): "Open at the very start". Tried hard on top of it, in demo mode at 390x844 and in
+  tests: his own video before and the angle's, a 0.4 s one and a 25 s one, added, deleted, Undo and Redo, Play
+  and full screen the moment it opens, a finger sliding the timeline at once, Back and Next, an "Edit 2" round,
+  the questions page's Add..., and a video with no video before next to the deploy branch (the same). All held
+  but two, now fixed:
+- A video before picked on the questions page with Add... (a big one takes a few seconds to keep) and Next
+  tapped while it still said "Adding...": the edit screen never showed it, so it didn't open on it - and the +,
+  Delete or Muted at either end there took it off the video. Now it shows as soon as it is kept, and the
+  timeline editor opens on it.
+- Sliding the timeline right back to the start sometimes left the playhead a pixel in: the timer said 0:00.009
+  and Play started there. Now it is 0:00.000, on the video before's first frame.
+- Still as it was (his call): at the very start, Overlay and Sound say "Move the playhead onto your own video" -
+  slide to your first word first.
+- **Not tried on an iPhone.** One test: on the questions page, Add... -> Video before -> a long video from the
+  phone, tap Next straight away, then Timeline editor - the video before is there and the timer says 0:00.
+- Underneath:
+  - `CutsEditor`: `endsChanged` (set by `applyEnds` - the +, Delete, Muted, Undo, Redo) and an effect on
+    `startKey` (`ends.start` as text): until the ends are changed on this screen, the video's own clips
+    (`job.day.clips`) are taken in as they change. A pick landing after the screen opened (`CampaignApp`
+    `clipsField` `onNew`: `setClip` once `newClip` has kept it) comes as one put back by Undo does (`laidEnds`
+    `start`); Undo's snapshots holding the ends it replaced get it too (an Undo of a cut changed before it came
+    took it off again). Seen in demo mode with the CPU slowed 30x: on the deploy branch the timeline editor opened
+    without it and the + after left the video `{"after":...}` only; now `{"before":...,"after":...}`.
+  - `onScroll`: the "still where it was put" guard (a scroll to a spot lands on whole pixels, 1.5 px) is skipped
+    at `scrollLeft` 0.
+  - Tests: `endClipsEditor.test.tsx` "the very start, tried hard" (0.4 s and 30 s clips, slid back a pixel at a
+    time, Play tapped while the clips are still being opened, the angle's clip known late, `cutsOnly`, full
+    screen at once, from the quick check while the clip is still read, one screen after another, its sound /
+    the clip after's Delete / the + after at the start, a phrase's seek and playFrom, the headline's bar) and
+    the late pick (on the quick check, in the timeline editor while playing, Undo of a cut changed before it
+    came, an old copy not taken back after a change here); its harness keeps one recording per screen (a new one
+    each draw opened Play again) and draws the screen again with the clips changed (`rerender`).
+    `clipOpenStart.test.tsx`: the questions page's Add... still being kept when Next is tapped. Five of them fail
+    on the code before.
+
 ## Edit screen: a video with a video before it opens at the very start (his answer)
 - Asked "When a video already has a video before it, the edit screen opens at your first word, so Play starts
   after that clip (you slide back to see it). Open at the very start instead, so Play shows the clip first?",

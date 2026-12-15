@@ -139,6 +139,7 @@ const HOOK = clip('hook', 3)
 const SHOWCASE = clip('showcase', 4)
 const NEW = clip('new', 2.5)
 const TINY = clip('tiny', 0.4)
+const LONG = clip('long', 30)
 
 /** The edit screen's timeline editor over a 10 s take kept whole, with the
  *  videos joined on given. */
@@ -175,12 +176,19 @@ async function open({
   const ends: EndClips = {
     start,
     angle,
-    all: [HOOK, SHOWCASE, TINY],
+    all: [HOOK, SHOWCASE, TINY, LONG],
     load,
     add,
     onChange,
   }
   const key = ++opened
+  // What the screen is drawn with now: the clips' lists and picks can change
+  // under it (rerender), the quick check give way to the timeline (toTimeline).
+  let shownEnds = ends
+  let shownQuick = quick
+  // One recording for the screen, as the edit screen has it: a new one each
+  // time it is drawn opened the Cutter's Play again under it.
+  const recording = new Blob(['mp4'], { type: 'video/mp4' })
   const screen = (asQuick: boolean) => (
     <CutsEditor
       key={key}
@@ -188,7 +196,7 @@ async function open({
       quick={asQuick}
       cutsOnly={cutsOnly}
       name="take.mov"
-      file={new Blob(['mp4'], { type: 'video/mp4' })}
+      file={recording}
       duration={10}
       initial={initial}
       words={[]}
@@ -199,7 +207,7 @@ async function open({
       control={control}
       onDone={() => {}}
       onCancel={() => {}}
-      ends={withEnds ? ends : undefined}
+      ends={withEnds ? shownEnds : undefined}
       approve={approve}
     />
   )
@@ -209,11 +217,20 @@ async function open({
   await act(async () => {})
   /** The quick check's "Timeline editor": the same screen, its timeline shown. */
   const toTimeline = async () => {
+    shownQuick = false
     await act(async () => root.render(screen(false)))
     await act(async () => {})
     await act(async () => {})
   }
-  return { onChange, add, toTimeline }
+  /** The same screen drawn again with the video's clips changed under it -
+   *  its angle's, or its own picks, read or kept after it opened. */
+  const rerender = async (over: Partial<EndClips>) => {
+    shownEnds = { ...shownEnds, ...over }
+    await act(async () => root.render(screen(shownQuick)))
+    await act(async () => {})
+    await act(async () => {})
+  }
+  return { onChange, add, toTimeline, rerender }
 }
 
 const plus = (place: 'before' | 'after') => host.querySelector(`input[aria-label="Add a video ${place}"]`) as HTMLInputElement | null
@@ -790,5 +807,226 @@ describe('the very start: the timeline editor opens on the video before (his ans
     expect(timer()).toBe('0:00.000 / 0:17.000')
     expect(atEnd()).toBe(true)
     expect(scrolled()).toBe(0)
+  })
+})
+
+describe('the very start, tried hard (2026-12-15)', () => {
+  const BOTH: EndState = { picks: { before: 'hook', after: 'showcase' }, mute: {} }
+  const atEnd = () => host.querySelector('section.cuts')!.classList.contains('at-end')
+  const scrolled = () => (host.querySelector('.cuts-strip') as HTMLElement).scrollLeft
+  const views = () => [...host.querySelectorAll('video.end-view')].map((v) => v.classList.contains('on'))
+  async function playsFrom() {
+    await tap(host.querySelector('button.tl-play'))
+    const segs = runs[runs.length - 1].segs
+    await tap(host.querySelector('button.tl-play'))
+    return segs.map((s) => `${s.clip?.place ?? 'him'}@${s.start}`)
+  }
+  /** The timeline slid by his finger, the next frame drawn (the timer follows it there). */
+  async function slideNow(x: number) {
+    const strip = host.querySelector('.cuts-strip') as HTMLElement
+    strip.scrollLeft = x
+    await act(async () => strip.dispatchEvent(new Event('scroll')))
+    await act(async () => new Promise((r) => requestAnimationFrame(() => r(undefined))))
+  }
+
+  it('a 0.4 s clip before: at its first frame; a finger right away - in it, past it onto him, back', async () => {
+    await open({ start: { picks: { before: 'tiny' }, mute: {} } })
+    expect(timer()).toBe('0:00.000 / 0:10.400')
+    expect(atEnd()).toBe(true)
+    expect(scrolled()).toBe(0)
+    await slideNow(20)
+    expect(timer()).toBe('0:00.182 / 0:10.400')
+    expect(atEnd()).toBe(true)
+    await slideNow(50)
+    expect(timer()).toBe('0:00.455 / 0:10.400')
+    expect(atEnd()).toBe(false)
+    await slideNow(0)
+    expect(timer()).toBe('0:00.000 / 0:10.400')
+    expect(atEnd()).toBe(true)
+    expect(await playsFrom()).toEqual(['before@0', 'him@0'])
+  })
+
+  it('slid back to the very start, a pixel at a time: on its first frame again, not a pixel in', async () => {
+    await open({ start: BOTH })
+    await slideNow(30)
+    await slideNow(1)
+    expect(timer()).toBe('0:00.009 / 0:17.000')
+    await slideNow(0)
+    expect(timer()).toBe('0:00.000 / 0:17.000')
+    expect(await playsFrom()).toEqual(['before@0', 'him@0', 'after@0'])
+  })
+
+  it('a 30 s clip before: at its first frame, Play from it', async () => {
+    await open({ start: { picks: { before: 'long' }, mute: {} } })
+    expect(timer()).toBe('0:00.000 / 0:40.000')
+    expect(scrolled()).toBe(0)
+    expect(atEnd()).toBe(true)
+    expect(await playsFrom()).toEqual(['before@0', 'him@0'])
+  })
+
+  it('Play tapped the moment it opens, the clips still being opened: waits, then plays from the very start', async () => {
+    held.on = true
+    await open({ start: BOTH })
+    await tap(host.querySelector('button.tl-play'))
+    expect(runs).toHaveLength(0)
+    expect(timer()).toBe('0:00.000 / 0:17.000')
+    await act(async () => {
+      for (const go of held.release.splice(0)) go()
+    })
+    await act(async () => new Promise((r) => setTimeout(r, 120)))
+    expect(runs).toHaveLength(1)
+    expect(runs[0].segs.map((s) => `${s.clip?.place ?? 'him'}@${s.start}`)).toEqual(['before@0', 'him@0', 'after@0'])
+  })
+
+  it("the angle's clip known only after it opened (read off the phone late): on its first frame", async () => {
+    const screen = await open({ initial: [{ start: 2, end: 10 }] })
+    expect(atEnd()).toBe(false)
+    expect(timer()).toBe('0:00.000 / 0:08.000')
+    await screen.rerender({ angle: { before: 'hook' } })
+    expect(atEnd()).toBe(true)
+    expect(timer()).toBe('0:00.000 / 0:11.000')
+    expect(views()).toEqual([true])
+    expect(await playsFrom()).toEqual(['before@0', 'him@2'])
+  })
+
+  it("a clip's own timeline (cutsOnly) with clips given: as before, on his first moment", async () => {
+    await open({ start: BOTH, cutsOnly: true, initial: [{ start: 2, end: 10 }] })
+    expect(atEnd()).toBe(false)
+    expect(host.querySelector('.tl-end')).toBeNull()
+    expect(timer()).toBe('0:00.000 / 0:08.000')
+    expect(await playsFrom()).toEqual(['him@2'])
+  })
+
+  it('full screen at once: plays from the very start', async () => {
+    await open({ start: BOTH })
+    await tap(host.querySelector('.tl-bar-tools button[aria-label="Full screen"]'))
+    expect(host.querySelector('section.cuts')!.classList.contains('full')).toBe(true)
+    expect(runs[runs.length - 1].segs.map((s) => `${s.clip?.place ?? 'him'}@${s.start}`)).toEqual(['before@0', 'him@0', 'after@0'])
+    await tap(host.querySelector('button[aria-label="Close full screen"]'))
+    expect(runs[runs.length - 1].stopped).toBe(true)
+    expect(host.querySelector('section.cuts')!.classList.contains('full')).toBe(false)
+    expect(atEnd()).toBe(true)
+  })
+
+  it('from the quick check while the clip before is still being read: at the start, black until its view, then its view', async () => {
+    held.on = true
+    let give: (b: Blob) => void = () => {}
+    const screen = await open({ quick: true, start: BOTH, load: (id) => (id === 'hook' ? new Promise<Blob>((r) => (give = r)) : Promise.resolve(new Blob([id]))) })
+    await screen.toTimeline()
+    expect(timer()).toBe('0:00.000 / 0:17.000')
+    expect(atEnd()).toBe(true)
+    // Only the clip after's view so far, not shown: nothing up yet (his video hidden by .at-end).
+    expect(views()).toEqual([false])
+    await act(async () => give(new Blob(['hook'], { type: 'video/mp4' })))
+    await act(async () => {})
+    expect(views()).toEqual([true, false])
+    await act(async () => {
+      for (const go of held.release.splice(0)) go()
+    })
+    expect(await playsFrom()).toEqual(['before@0', 'him@0', 'after@0'])
+  })
+
+  it('one screen after another (an Edit round): each opens where its own video starts', async () => {
+    await open({ start: BOTH })
+    expect(timer()).toBe('0:00.000 / 0:17.000')
+    await slideNow(8 * 110)
+    await open({ initial: [{ start: 2, end: 10 }] })
+    expect(atEnd()).toBe(false)
+    expect(timer()).toBe('0:00.000 / 0:08.000')
+    expect(scrolled()).toBe(0)
+    await open({ start: { picks: { before: 'tiny' }, mute: {} } })
+    expect(atEnd()).toBe(true)
+    expect(timer()).toBe('0:00.000 / 0:10.400')
+  })
+
+  it("at the start: its sound, the clip after's Delete and the + after leave the very start - or go where they always went", async () => {
+    await open({ start: BOTH })
+    await tap(tile('before'))
+    await tap(tool('Sound on'))
+    expect(timer()).toBe('0:00.000 / 0:17.000')
+    expect(atEnd()).toBe(true)
+    await tap(tool('Done'))
+    await tap(tile('after'))
+    await tap(tool('Delete'))
+    expect(timer()).toBe('0:00.000 / 0:13.000')
+    expect(atEnd()).toBe(true)
+    expect(views()).toEqual([true])
+    // The + after: on its first frame, as always.
+    await pickVideo(plus('after')!)
+    expect(timer()).toBe('0:13.000 / 0:15.500')
+    await tap(host.querySelector('button[aria-label="Undo"]'))
+    expect(tile('after')).toBeNull()
+    expect(tile('before')).not.toBeNull()
+  })
+
+  it('at the start, a phrase tapped in the captions (seek) or played from (playFrom): onto his video there', async () => {
+    const control: { current: CutsControl | null } = { current: null }
+    await open({ start: BOTH, control })
+    await act(async () => control.current!.seek(5))
+    await act(async () => new Promise((r) => setTimeout(r, 150)))
+    expect(atEnd()).toBe(false)
+    expect(timer()).toBe('0:08.000 / 0:17.000')
+    await open({ start: BOTH, control })
+    await act(async () => control.current!.playFrom(2))
+    expect(runs[runs.length - 1].segs.map((s) => `${s.clip?.place ?? 'him'}@${s.start}`)).toEqual(['him@2', 'after@0'])
+  })
+
+  it("at the start, the headline's bar tapped: the playhead onto his video, where it comes up", async () => {
+    await open({ start: BOTH })
+    await tap(host.querySelector('.tl-bar.headline'))
+    await act(async () => new Promise((r) => setTimeout(r, 150)))
+    expect(atEnd()).toBe(false)
+    expect(timer()).toBe('0:03.000 / 0:17.000')
+  })
+})
+
+describe('a video before picked on the questions page lands after the edit screen opened (Next tapped while it was still "Adding...")', () => {
+  it('shows in the timeline editor - on its first frame - and a change to the ends there keeps it', async () => {
+    const screen = await open({ quick: true, initial: [{ start: 2, end: 10 }] })
+    // The questions page's add lands now: job.day.clips.before set (CampaignApp.setClip).
+    await screen.rerender({ start: { picks: { before: 'hook' }, mute: {} } })
+    await screen.toTimeline()
+    expect(tile('before')).not.toBeNull()
+    expect(host.querySelector('section.cuts')!.classList.contains('at-end')).toBe(true)
+    expect(timer()).toBe('0:00.000 / 0:11.000')
+    // The + after: the ends kept for the video still have the video before.
+    await pickVideo(plus('after')!)
+    expect(screen.onChange).toHaveBeenLastCalledWith({ picks: { before: 'hook', after: 'new' }, mute: {} })
+  })
+
+  it('already in the timeline editor: it comes as one put back by Undo - on its first frame, Play stopped', async () => {
+    const screen = await open({ initial: [{ start: 2, end: 10 }] })
+    await tap(host.querySelector('button.tl-play'))
+    expect(runs[runs.length - 1].stopped).toBe(false)
+    await screen.rerender({ start: { picks: { before: 'hook' }, mute: {} } })
+    expect(runs[runs.length - 1].stopped).toBe(true)
+    expect(tile('before')).not.toBeNull()
+    expect(timer()).toBe('0:00.000 / 0:11.000')
+  })
+
+  it('Undo of a change made before it came leaves it on', async () => {
+    const control: { current: CutsControl | null } = { current: null }
+    const screen = await open({ initial: [{ start: 0, end: 4 }, { start: 6, end: 10 }], control })
+    // A cut put back ("an um that was a word") before the pick lands.
+    await act(async () => control.current!.putBack({ start: 4, end: 6 }))
+    expect(timer()).toBe('0:00.000 / 0:10.000')
+    await screen.rerender({ start: { picks: { before: 'hook' }, mute: {} } })
+    expect(tile('before')).not.toBeNull()
+    await tap(host.querySelector('button[aria-label="Undo"]'))
+    // The cut is back; the video before stays, and nothing was written over it.
+    expect(timer()).toBe('0:00.000 / 0:11.000')
+    expect(tile('before')).not.toBeNull()
+    expect(screen.onChange).not.toHaveBeenCalled()
+  })
+
+  it("once he has changed the ends here, the screen's own stay - what comes back from the video isn't taken for new", async () => {
+    const screen = await open({ start: { picks: { before: 'hook' }, mute: {} } })
+    await tap(tile('before'))
+    await tap(tool('Delete'))
+    expect(screen.onChange).toHaveBeenLastCalledWith({ picks: {}, mute: {} })
+    // The video's clips as they were a moment ago, drawn once more before the change reaches it.
+    await screen.rerender({ start: { picks: { before: 'hook' }, mute: {} } })
+    expect(tile('before')).toBeNull()
+    expect(screen.onChange).toHaveBeenCalledTimes(1)
   })
 })

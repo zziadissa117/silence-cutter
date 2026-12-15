@@ -732,6 +732,17 @@ editor (`endsOn`: not on the quick check, not `cutsOnly`):
   (the clip after, Muted, any other Undo) leaves the playhead where it is. The quick check never shows the clips
   (`endsOn`), so it is unchanged. `.at-end` hides his own video too (black while the clip's view is read off the
   phone); a view just loaded is sent to its frame even at 0 (`fresh`), so its `seeked` takes Play's canvas down.
+  Slid right back to 0, the playhead is on the very start again: `onScroll`'s "still where it was put" guard
+  (a scroll to a spot lands on whole pixels) is skipped at `scrollLeft` 0 - left a pixel in, the timer said
+  0:00.009 and Play started there (tried hard, 2026-12-15).
+- The clips at the ends as the video has them (`ends.start`, the questions page's `job.day.clips`) are read
+  again while nothing at the ends has been changed on this screen (`endsChanged`, set by `applyEnds`): a video
+  before or after picked on the questions page, still being kept (`clips.addClip`) when Next was tapped, is
+  picked for the video (`setClip`) after the edit screen opened - the timeline editor never showed it, never
+  opened on it, and a change at the ends there (`withEnds`) took it off the video (tried hard, 2026-12-15, in
+  demo mode with the phone slowed). Taken in (`startKey`), it comes as one put back by Undo does (`laidEnds`);
+  Undo's snapshots holding the ends it replaced (`Snapshot.ends`, the same object) get it too, so an Undo of a
+  change made before it came doesn't take it off.
 - Play: `playDrawn` asks `playClock.joinedSegments` (the clip before from where the playhead is in it, his
   parts, the clip after; one that can't be opened is left out); a clip still being read off the phone or
   opened is waited for, up to `END_WAIT_MS` (`endsReady`, `joinFailed`; the sound let start in the tap) -

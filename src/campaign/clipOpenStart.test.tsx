@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { CheckQuestions } from './CheckQuestions'
 import type { ClipInfo } from './clips'
+import { ClipsField } from './ClipsField'
 import type { EndClips } from './CutsEditor'
 import { EditScreen } from './EditScreen'
 import { backFromEdit } from './editRoundTrip'
@@ -148,7 +149,7 @@ const job = {
 /** The list, the questions page and the edit screen, as CampaignApp has
  *  them: the clips at the ends kept for the video (job.day.clips) as the
  *  edit screen changes them, and read again each time it opens. */
-function Flow({ start, angleClips = {} }: { start: EndState; angleClips?: EndClips['angle'] }) {
+function Flow({ start, angleClips = {}, adding }: { start: EndState; angleClips?: EndClips['angle']; adding?: Promise<void> }) {
   const [asking, setAsking] = useState<string[] | null>(null)
   const [reviewing, setReviewing] = useState<string[] | null>(null)
   const [fromQuestions, setFromQuestions] = useState(false)
@@ -168,6 +169,26 @@ function Flow({ start, angleClips = {} }: { start: EndState; angleClips?: EndCli
         onHeadlineDone={none}
         onHeadlineStyle={none}
         onMusic={none}
+        // Its Add... list (CampaignApp.clipsField): a new clip from the phone
+        // kept (clips.addClip - a big one takes seconds on a phone), then
+        // picked for the video (setClip) - after Next, if he was quick.
+        clips={
+          adding
+            ? () => (
+                <ClipsField
+                  picks={kept.picks}
+                  angle={angleClips}
+                  all={all}
+                  onPick={(place, choice) => setKept((k) => ({ ...k, picks: { ...k.picks, [place]: choice || undefined } }))}
+                  onNew={async (place) => {
+                    await adding
+                    setAll((list) => [...list, NEW])
+                    setKept((k) => ({ ...k, picks: { ...k.picks, [place]: NEW.id } }))
+                  }}
+                />
+              )
+            : undefined
+        }
         onNext={() => {
           setAsking(null)
           setFromQuestions(true)
@@ -339,6 +360,29 @@ describe('the edit screen of a video with a video before it (his answer, 2026-12
     await click(button('Timeline editor'))
     expect(timer()).toBe('0:00.000 / 0:06.500')
     expect(atEnd()).toBe(true)
+    expect(await playsFrom()).toEqual(['before@0', 'him@0'])
+  })
+
+  it('a video before added on the questions page, Next tapped while it was still being kept: the timeline editor opens on it once it is in', async () => {
+    let land: () => void = () => {}
+    const adding = new Promise<void>((resolve) => (land = resolve))
+    await act(async () => root.render(<Flow start={{ picks: {}, mute: {} }} adding={adding} />))
+    await click(button('Edit'))
+    const add = host.querySelector('select[aria-label="Add to this video"]') as HTMLSelectElement
+    add.value = 'before'
+    await act(async () => add.dispatchEvent(new Event('change', { bubbles: true })))
+    const input = host.querySelector('input[aria-label="A new video before from your phone"]') as HTMLInputElement
+    Object.defineProperty(input, 'files', { configurable: true, value: [new File(['mp4'], 'hook.mp4', { type: 'video/mp4' })] })
+    await act(async () => input.dispatchEvent(new Event('change', { bubbles: true })))
+    expect(host.textContent).toContain('Adding…')
+    await click(button('Next'))
+    // Kept now, the quick check open.
+    await act(async () => land())
+    await act(async () => {})
+    await click(button('Timeline editor'))
+    expect(host.querySelector('.tl-end.before')).not.toBeNull()
+    expect(atEnd()).toBe(true)
+    expect(timer()).toBe('0:00.000 / 0:06.500')
     expect(await playsFrom()).toEqual(['before@0', 'him@0'])
   })
 

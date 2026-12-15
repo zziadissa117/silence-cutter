@@ -1102,6 +1102,26 @@ export function CutsEditor({
     setPast((h) => [...h.slice(-49), whole])
     setFuture([])
   }
+  /** The clips at the ends were changed here (the +, Delete, Muted, Undo,
+   *  Redo): from then on, this screen's own are the video's (applyEnds). */
+  const endsChanged = useRef(false)
+  // Until then, the video's own as they are now: a video before or after
+  // picked on the questions page, still being kept when Next was tapped,
+  // lands after this screen opened - the timeline editor never showed it
+  // (nor opened on it), and a change at the ends here took it off the video
+  // (2026-12-15, tried). Taken in, it comes as one put back by Undo does -
+  // and Undo of a change made before it came doesn't take it off again.
+  const startKey = ends ? JSON.stringify(ends.start) : ''
+  useEffect(() => {
+    const start = endsRef.current?.start
+    const was = endStateRef.current
+    if (!start || endsChanged.current || JSON.stringify(start) === JSON.stringify(was)) return
+    endStateRef.current = start
+    setEndState(start)
+    const taken = (list: Snapshot[]) => list.map((s) => (s.ends === was ? { ...s, ends: start } : s))
+    setPast(taken)
+    setFuture(taken)
+  }, [startKey])
   const [t, setT] = useState(initial[0]?.start ?? 0)
   const [px, setPx] = useState(START_PX)
   const [selected, setSelected] = useState<number | null>(null)
@@ -1952,9 +1972,12 @@ export function CutsEditor({
     const ends = endLengthsRef.current
     const pos = Math.max(0, s.scrollLeft / pxRef.current)
     // Still where the playhead was put in a video joined on - a scroll to it
-    // lands on whole pixels: left there, not taken for the next clip.
+    // lands on whole pixels: left there, not taken for the next clip. Slid
+    // right back to the very start, though, on it: left a pixel in, the timer
+    // said 0:00.009 and Play started there, not on the video before's first
+    // frame (2026-12-15, tried).
     const spot = endSpotRef.current
-    if (spot && Math.abs(spotPos(k, ends, spot) - pos) * pxRef.current < 1.5) return
+    if (spot && s.scrollLeft > 0 && Math.abs(spotPos(k, ends, spot) - pos) * pxRef.current < 1.5) return
     // In the video before or after him: its own frame (endClips.placeAt);
     // on his own, his moment there - past his last frame, on it.
     const place = placeAt(k, ends, pos)
@@ -2725,6 +2748,7 @@ export function CutsEditor({
    *  (ends.onChange - the questions page's own job.day.clips). */
   const applyEnds = (next: EndState) => {
     if (JSON.stringify(next) === JSON.stringify(endStateRef.current)) return
+    endsChanged.current = true
     endStateRef.current = next
     setEndState(next)
     endsRef.current?.onChange(next)
