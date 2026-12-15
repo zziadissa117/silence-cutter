@@ -7,15 +7,15 @@
 // without them.
 //
 // Only the video is held at the top. Where the captions sit, how big they
-// are, the headline and what is joined on come after the phrases: held at
-// the top with the video they filled a phone's screen, and the phrases
-// scrolled by out of sight behind them.
+// are and what is joined on come after the phrases: held at the top with the
+// video they filled a phone's screen, and the phrases scrolled by out of
+// sight behind them. (The edit screen's headline is typed on the video
+// itself - CutsEditor.)
 //
 // The frame is the phone's own video player, not the page's decoder, and
 // nothing is made while this is open - see CampaignApp - so the two never
 // compete for the phone's video hardware.
 
-import { LinesInput } from './LinesInput'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
 import {
@@ -39,7 +39,7 @@ import { centsLabel, estimateRecheckCents, flaggedPhrases, type Span } from './c
 import { headlineFontReady } from './headlineFont'
 import type { RecheckResult } from './posting'
 import { ChevronLeft, PauseIcon, PlayIcon } from './icons'
-import { LIMITS, type LogoPosition } from './look'
+import type { LogoPosition } from './look'
 import { TOGETHER_SEC, drawLogo, drawPoppedLogo, layoutLogo, sideBySide } from './overlay'
 import { logoPop } from './effects'
 import { formatTime } from './jobs'
@@ -243,9 +243,6 @@ export function CaptionReview({
   onClose,
   onCuts,
   clips,
-  headline = '',
-  onHeadline,
-  onHeadlineDone,
   bare = false,
   position = 'usual',
   onPosition,
@@ -287,11 +284,6 @@ export function CaptionReview({
   onCuts?: (words: CaptionWord[]) => void
   /** What is joined onto the video - its Add list - with the look, after the phrases. */
   clips?: ReactNode
-  /** The headline over the video, and a way to change it. `onHeadlineDone`
-   *  runs when he leaves the box, so it is saved with the rest. */
-  headline?: string
-  onHeadline?: (text: string) => void
-  onHeadlineDone?: () => void
   /** Captions with no punctuation: the preview shows them as they'll be. */
   bare?: boolean
   /** Where the caption sits on the frame (one of the places, or a height a
@@ -979,12 +971,6 @@ export function CaptionReview({
 
       <div className="review-look">
         {clips}
-        {onHeadline ? (
-          <label className="field review-headline">
-            <span className="label">Headline</span>
-            <LinesInput value={headline} maxLength={LIMITS.headlineChars} placeholder="No headline" onChange={onHeadline} onBlur={onHeadlineDone} />
-          </label>
-        ) : null}
         {onPosition ? (
           <>
           <p className="hint caption-drag-hint">Drag the captions up or down on the video to put them anywhere - under your face. The striped parts are where TikTok and Reels put their own buttons: a guide, not a limit.</p>

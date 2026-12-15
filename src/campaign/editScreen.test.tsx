@@ -116,6 +116,13 @@ describe('the edit screen', () => {
     expect(onSize).toHaveBeenCalledWith('huge')
   })
 
+  it('has no headline box under the timeline: the headline is typed on the video (his ask, 2026-12-15)', () => {
+    show()
+    act(() => button('Timeline editor')!.click())
+    expect(host.querySelector('.review-headline')).toBeNull()
+    expect([...host.querySelectorAll('.review-look .label')].map((l) => l.textContent)).not.toContain('Headline')
+  })
+
   it('tells the captions to follow a change to the cuts once it settles', () => {
     const onKeep = vi.fn()
     show({ onKeep })

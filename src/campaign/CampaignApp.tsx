@@ -4948,11 +4948,14 @@ export function CampaignApp() {
   }
 
   /** A talking video's headline on the edit screen: as it will be made, at
-   *  its place, to drag. None for a reaction - its headline is on the
-   *  reaction, not the clip being edited. */
+   *  its place, to drag - and its words typed right on the video (his ask,
+   *  2026-12-15: "Tap the headline on the preview -> Edit -> type it right
+   *  there"). Still given while he has emptied it as he types (nothing is
+   *  drawn then), so the box he types in stays. None for a reaction - its
+   *  headline is on the reaction, not the clip being edited. */
   function headlineEditFor(job: Job) {
     const angle = campaignsRef.current.find((c) => c.id === job.campaignId)?.angles.find((a) => a.id === job.angleId)
-    if (job.reaction || !angle || !job.headlineText.trim()) return undefined
+    if (job.reaction || !angle) return undefined
     const look = withHeadlineStyle(angle, job.day?.headlineStyle).headline
     return {
       look: { text: job.headlineText, position: look.position, style: look.style, size: look.size, outlineColor: look.outlineColor, outlineWidth: look.outlineWidth },
@@ -4960,6 +4963,8 @@ export function CampaignApp() {
       place: headlinePlaceOf(job.day, job.angleId),
       onPlace: (place: HeadlinePlace | null) => setHeadlinePlace(job.id, place),
       onSeconds: (seconds: number) => setHeadlineSeconds(job.id, seconds),
+      onText: (text: string) => setHeadline(job.id, text),
+      onTextDone: () => saveHeadline(job.id),
     }
   }
 
@@ -5638,9 +5643,7 @@ export function CampaignApp() {
           bare: bareCaptions,
           approveLabel: reviewing.length > 1 ? 'Approve & next' : 'Approve',
           clips: clipsField(reviewJob, true),
-          headline: reviewJob.headlineText,
-          onHeadline: (text) => setHeadline(reviewJob.id, text),
-          onHeadlineDone: () => saveHeadline(reviewJob.id),
+          // The headline is typed on the video itself (CutsEditor, Edit).
           vocabulary: vocabularyFor(reviewJob),
           riskSpans: (reviewJob.day?.plan?.checks ?? []).filter((c) => c.kind !== 'noise' && c.kind !== 'um').map((c) => ({ start: c.start, end: c.end })),
           // The "um"s cut by their sound, to listen to and put back (umFind.ts).

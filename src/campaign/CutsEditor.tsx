@@ -47,6 +47,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react'
+import { flushSync } from 'react-dom'
 
 import type { Range } from '../media/silenceMath'
 import { cutOut, putBack, type CutCheck } from './noiseCuts'
@@ -70,7 +71,7 @@ import {
   withSpeed,
 } from './cuts'
 import { frameAt, THUMB, useFilmstrip, type Filmstrip } from './filmstrip'
-import { headlineFontReady } from './headlineFont'
+import { HEADLINE_FAMILY, headlineFontReady } from './headlineFont'
 import { ChevronLeft, FullIcon, PauseIcon, PlayIcon, RedoIcon, UndoIcon } from './icons'
 import { HeadlineLook } from './JobRow'
 import { HEADLINE_SCALE, LIMITS, parseWordList, type BankPicture, type Headline, type HeadlinePlace, type HeadlineStyle } from './look'
@@ -216,6 +217,94 @@ function boxOfText(layout: HeadlineLayout, width: number, height: number): { lef
     width: band ? 1 : (half * 2) / width,
     height: (tall + (band ? layout.fontPx * 0.84 : 0)) / height,
   }
+}
+
+/** Where the box the headline's words are typed in sits on the video (its
+ *  top, as a share of the frame's height), in the headline's own type. */
+interface HeadlineBox {
+  top: number
+  weight: string
+  family: string
+  fontPx: number
+}
+
+/** The type a headline is laid out in ("800 14px <family>"), to type it in. */
+function typeOf(layout: HeadlineLayout): Pick<HeadlineBox, 'weight' | 'family' | 'fontPx'> {
+  const parts = /^(\S+)\s+[\d.]+px\s+(.+)$/.exec(layout.font)
+  return { weight: parts?.[1] ?? '700', family: parts?.[2] ?? HEADLINE_FAMILY, fontPx: layout.fontPx }
+}
+
+/** The headline's words typed right on the video (his ask, 2026-12-15: "Tap
+ *  the headline on the preview -> Edit -> type it right there"): a box over
+ *  where it is, in its type, as tall as the words - or, when the iPhone's
+ *  keyboard would cover it there, just above the keyboard, as the captions'
+ *  sheet sits on it. Enter starts a new line; 80 characters at most, as
+ *  wherever the headline is typed. Never under 16 px: the iPhone zooms the
+ *  page into a smaller box. */
+function HeadlineTyping({
+  inputRef,
+  value,
+  box,
+  frame,
+  onChange,
+  onDone,
+}: {
+  inputRef: MutableRefObject<HTMLTextAreaElement | null>
+  value: string
+  box: HeadlineBox
+  frame: MutableRefObject<HTMLDivElement | null>
+  onChange: (text: string) => void
+  onDone: () => void
+}) {
+  /** How tall the keyboard is when it would cover the box over the video. */
+  const [docked, setDocked] = useState<number | null>(null)
+  useEffect(() => {
+    const vv = typeof window === 'undefined' ? null : window.visualViewport
+    if (!vv) return
+    const check = () => {
+      const keyboard = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop))
+      const f = frame.current?.getBoundingClientRect()
+      const tall = inputRef.current?.offsetHeight ?? 48
+      const covered = keyboard > 40 && f !== undefined && f.top + box.top * f.height + tall > window.innerHeight - keyboard - 8
+      setDocked(covered ? keyboard : null)
+    }
+    vv.addEventListener('resize', check)
+    vv.addEventListener('scroll', check)
+    return () => {
+      vv.removeEventListener('resize', check)
+      vv.removeEventListener('scroll', check)
+    }
+  }, [box.top, frame, inputRef])
+  // As tall as the words in it.
+  useLayoutEffect(() => {
+    const el = inputRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${el.scrollHeight}px`
+  }, [value, docked, inputRef])
+  const size = Math.max(16, Math.round(box.fontPx))
+  const font = `${box.weight} ${size}px/${Math.round(size * 1.2)}px ${box.family}`
+  const stay = (e: { stopPropagation: () => void }) => e.stopPropagation()
+  return (
+    <textarea
+      ref={inputRef}
+      className={`headline-typing${docked !== null ? ' docked' : ''}`}
+      style={docked !== null ? { bottom: docked + 8, font } : { top: `${box.top * 100}%`, font }}
+      rows={1}
+      value={value}
+      maxLength={LIMITS.headlineChars}
+      placeholder="Your headline"
+      aria-label="The headline's words"
+      enterKeyHint="enter"
+      onChange={(e) => onChange(e.target.value)}
+      onBlur={onDone}
+      // Its taps are for the caret: not a tap on the video (Play) or a drag.
+      onClick={stay}
+      onPointerDown={stay}
+      onPointerMove={stay}
+      onPointerUp={stay}
+    />
+  )
 }
 
 /** A box at least a fingertip big (44 x 88 px on a frame `width` x
@@ -705,6 +794,12 @@ export function CutsEditor({
     /** Made to stay up longer or shorter by dragging its bar's end - once a
      *  finger lets go. Absent: its length can't be changed here. */
     onSeconds?: (seconds: number) => void
+    /** Its words typed right on the video (his ask, 2026-12-15: "Tap the
+     *  headline on the preview -> Edit -> type it right there"), each change
+     *  as he types. Absent: its words can't be changed here. */
+    onText?: (text: string) => void
+    /** He is done typing them: kept. */
+    onTextDone?: () => void
   }
   onDone: (keep: Range[], overlays: ManualPicture[], newFiles: Map<string, Blob>) => void
   /** Keeps the cuts as they are, like Done, and goes on to the captions.
@@ -772,6 +867,14 @@ export function CutsEditor({
   const [naming, setNaming] = useState<{ id: string; text: string; video?: boolean } | null>(null)
   const soundEls = useRef(new Map<string, HTMLAudioElement>())
   const [selectedPic, setSelectedPic] = useState<string | null>(null)
+  /** The headline's words being typed right on the video (its Edit), and
+   *  where the box he types in sits: where the headline was when he began. */
+  const [editingHeadline, setEditingHeadline] = useState(false)
+  const [editBox, setEditBox] = useState<HeadlineBox | null>(null)
+  const headlineInput = useRef<HTMLTextAreaElement>(null)
+  /** A finger came down on the headline when it was already picked: a tap
+   *  (no drag) is its Edit, as a second tap on words is in TikTok. */
+  const headlineTap = useRef(false)
   /** The one panel open - opening one closes the one before (Panel). */
   const [panel, setPanel] = useState<Panel>(null)
   /** Opens a panel, or closes it when it is the one open. */
@@ -785,6 +888,8 @@ export function CutsEditor({
   if (panelFor !== tapped) {
     setPanelFor(tapped)
     if (panel !== null && (tapped !== null || panel === 'speed')) setPanel(null)
+    // Something else tapped: the headline's words are done (kept below).
+    if (editingHeadline && tapped !== `pic:${HEADLINE}`) setEditingHeadline(false)
   }
   /** How long the headline stays up here, as its bar's end is dragged. */
   const [headlineSecs, setHeadlineSecs] = useState<number>(headline?.seconds ?? 0)
@@ -1402,7 +1507,8 @@ export function CutsEditor({
     // Only the words' own fields change their layout.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [textKey, frameSize, fontReady, measure])
-  const headlineOn = headlineLayout !== null && (outT < headlineSecs || selectedPic === HEADLINE)
+  // While its words are typed, the box he types in shows them, not the canvas.
+  const headlineOn = headlineLayout !== null && !editingHeadline && (outT < headlineSecs || selectedPic === HEADLINE)
   const shownTexts = overlays.filter((o) => textLayouts.has(o.id) && (upAt(o) || o.id === selectedPic))
   drawn.current = {
     layouts: [...shownTexts.map((o) => textLayouts.get(o.id)!), ...(headlineOn && headlineLayout ? [headlineLayout] : [])],
@@ -1529,6 +1635,7 @@ export function CutsEditor({
    *  moves it, two pinch it bigger or smaller. */
   const onItemDown = (id: string, e: ReactPointerEvent) => {
     e.stopPropagation()
+    headlineTap.current = id === HEADLINE && selectedPic === HEADLINE
     if (id !== selectedPic) setSelectedPic(id)
     ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
     const points = gesture.current?.id === id ? gesture.current.pointers : new Map<number, { x: number; y: number }>()
@@ -1561,6 +1668,7 @@ export function CutsEditor({
     if (!g.moved && Math.hypot(mid.x - g.from.mid.x, mid.y - g.from.mid.y) < 3 && Math.abs(spread - g.from.spread) < 3) return
     if (!g.moved) setZoneShown(true)
     g.moved = true
+    headlineTap.current = false
     const center = {
       x: Math.min(1, Math.max(0, g.from.center.x + (mid.x - g.from.mid.x) / rect.width)),
       y: Math.min(1, Math.max(0, g.from.center.y + (mid.y - g.from.mid.y) / rect.height)),
@@ -1593,6 +1701,62 @@ export function CutsEditor({
     const hold = holdOf(g.id)
     const { mid, spread } = fingers(g.pointers)
     if (hold) g.from = { ...hold, mid, spread }
+  }
+  /** The headline's Edit: a box to type its words in, right where it is on
+   *  the video, the keyboard up at once (made and focused within his tap -
+   *  the iPhone opens the keyboard only then). */
+  const editHeadline = () => {
+    if (!headline?.onText) return
+    stop()
+    const layout = headlineLayout
+    const box = layout && frameSize.width > 0 ? boxOfText(layout, frameSize.width, frameSize.height) : null
+    flushSync(() => {
+      setSelected(null)
+      setSelectedPic(HEADLINE)
+      // Where it is now - or, emptied a moment ago, where it was.
+      setEditBox((was) => (layout && box ? { top: box.top, ...typeOf(layout) } : (was ?? { top: 0.12, weight: '700', family: HEADLINE_FAMILY, fontPx: 18 })))
+      setEditingHeadline(true)
+    })
+    const el = headlineInput.current
+    if (!el) return
+    el.focus()
+    el.setSelectionRange(el.value.length, el.value.length)
+  }
+  /** Done typing (Done, or a tap anywhere else): kept, and that tap doesn't
+   *  play the video. Emptied, nothing of it is left to pick. */
+  const endHeadlineEdit = () => {
+    lastGesture.current = performance.now()
+    setEditingHeadline(false)
+    if (!headline?.look.text.trim()) setSelectedPic((s) => (s === HEADLINE ? null : s))
+  }
+  // Each time he is done typing its words, they are kept (saveHeadline) -
+  // after the last one has reached the page around.
+  const headlineRef = useRef(headline)
+  headlineRef.current = headline
+  const typedHeadline = useRef(false)
+  useEffect(() => {
+    if (typedHeadline.current && !editingHeadline) headlineRef.current?.onTextDone?.()
+    typedHeadline.current = editingHeadline
+  }, [editingHeadline])
+  // ...and when the screen closes while he types (Back).
+  useEffect(
+    () => () => {
+      if (typedHeadline.current) headlineRef.current?.onTextDone?.()
+    },
+    [],
+  )
+  /** The headline picked from its bar: on the video at the playhead, or -
+   *  the playhead past its seconds - the playhead taken to its start, so it
+   *  shows where it really is. */
+  const goToHeadline = () => {
+    setSelected(null)
+    setSelectedPic(HEADLINE)
+    if (outputTime(keepRef.current, tRef.current) < headlineSecs) return
+    stop()
+    const from = keepRef.current[0]?.start ?? 0
+    scrollTo(from)
+    followTime(from)
+    seek(from)
   }
   /** The headline back in its angle's spot, its own size. */
   const headlineBack = () => {
@@ -2278,6 +2442,8 @@ export function CutsEditor({
           ref={frameBox}
           style={{ aspectRatio: String(aspect) }}
           onClick={() => {
+            // Typing the headline's words: a tap off them is Done, not Play.
+            if (editingHeadline) return endHeadlineEdit()
             // The finger that let go of a pinch isn't a tap to play.
             if (performance.now() - lastGesture.current > 400) play()
           }}
@@ -2409,13 +2575,23 @@ export function CutsEditor({
               aria-label={id === HEADLINE ? 'The headline: drag to move it' : 'Your words: drag to move them'}
               className={`cuts-text-hold${id === selectedPic ? ' editing' : ''}`}
               style={{ left: `${box.left * 100}%`, top: `${box.top * 100}%`, width: `${box.width * 100}%`, height: `${box.height * 100}%` }}
-              onClick={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation()
+                // The headline tapped again, not dragged: its Edit.
+                if (id === HEADLINE && headlineTap.current) {
+                  headlineTap.current = false
+                  editHeadline()
+                }
+              }}
               onPointerDown={(e) => onItemDown(id, e)}
               onPointerMove={onItemMove}
               onPointerUp={onItemUp}
               onPointerCancel={onItemUp}
             />
           ))}
+          {editingHeadline && editBox && headline?.onText ? (
+            <HeadlineTyping inputRef={headlineInput} value={headline.look.text} box={editBox} frame={frameBox} onChange={headline.onText} onDone={endHeadlineEdit} />
+          ) : null}
           {guides.x ? <span className="cuts-guide v" aria-hidden /> : null}
           {guides.y ? <span className="cuts-guide h" aria-hidden /> : null}
           {full ? (
@@ -2534,10 +2710,8 @@ export function CutsEditor({
                 onSelect={(id) => {
                   if (performance.now() - gripped.current < 400) return
                   const o = overlays.find((x) => x.id === id)
-                  if (id === HEADLINE) {
-                    setSelected(null)
-                    setSelectedPic(HEADLINE)
-                  } else if (o) pickPicture(o)
+                  if (id === HEADLINE) goToHeadline()
+                  else if (o) pickPicture(o)
                 }}
                 onGrip={onGrip}
               />
@@ -2671,6 +2845,10 @@ export function CutsEditor({
             ) : null}
             {selectedPic !== HEADLINE ? (
               <ToolButton label="Delete" onClick={() => removePicture(selectedPic)} icon={<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" />} />
+            ) : headline?.onText && !editingHeadline ? (
+              // Its words typed right on the video (his ask, 2026-12-15);
+              // while he types, Done is the way out.
+              <ToolButton label="Edit" onClick={editHeadline} icon={<path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" />} />
             ) : null}
           </>
         ) : cutsOnly ? (

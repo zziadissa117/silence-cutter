@@ -608,6 +608,16 @@ frame) put on the angle for one video only (`look.withHeadlinePlace`); `layoutHe
 block there, scaled, inside the frame (Snapchat's band only moves up and down). Each video keeps
 its own `day.headlinePlace` (null = the angle's spot); one never moved starts where he last moved
 one of its angle's (`headlinePlace.ts`, this phone's localStorage), and is fixed on approve.
+The headline's words are typed on the video itself (his ask 2026-12-15): picked (a tap on it, or
+its bar - which takes the playhead to its start when past it), the toolbar's Edit (or a second tap
+on it) puts `HeadlineTyping` - a textarea in its type, made and focused within the tap with
+`flushSync` so the iPhone opens the keyboard - over where it is; when the keyboard
+(`visualViewport`) would cover it there, it docks just above the keyboard. Each change goes to
+`headline.onText` (`CampaignApp.setHeadline`), and once he is done (Done, a tap off it, the
+keyboard put away, or the screen closed) `onTextDone` (`saveHeadline`). `headlineEditFor` gives the
+headline even while he has emptied it as he types, so the box stays; nothing is drawn for an empty
+one. The edit screen has no headline box under the timeline any more (`CaptionReview` lost
+`headline`/`onHeadline`/`onHeadlineDone`); a video with no headline gets one on the questions page.
 In `CutsEditor` the words and the headline are laid out at the frame's size and drawn on the
 overlay canvas under the captions; a clear `.cuts-text-hold` (finger-sized) over each takes the
 drag and pinch, as `.cuts-pic-preview` does for pictures and `<video>` overlays (played along on

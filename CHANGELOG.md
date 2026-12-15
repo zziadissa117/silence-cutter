@@ -3,6 +3,34 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Edit screen: the headline typed right on the video
+- His ask (2026-12-15): "Tap the headline on the preview -> Edit -> type it right there. No scrolling down to a
+  box."
+- Tap the headline on the video: the toolbar shows Done and Edit. Edit opens a box right where the headline is,
+  with its words in it and the keyboard up. Type - Enter starts a new line, 80 characters at most, as before.
+  Done, or a tap anywhere off the box, keeps it, and it is drawn on the video again. A second tap on the headline
+  (without dragging it) is Edit too, as in TikTok.
+- If the keyboard would cover the headline (one you moved low on the video), the box sits just above the
+  keyboard instead, like the captions' sheet does.
+- Its purple bar on the timeline picks it too; with the playhead past its seconds, the playhead goes back to its
+  start, so you see it where it really is.
+- The Headline box under the timeline is gone. A video with no headline gets one on the questions page (Back
+  goes there). Emptying the headline while typing removes it from the video, as emptying the old box did.
+- Not tried on an iPhone: the keyboard opening at once on Edit, and the box sitting above it, were checked in
+  Chrome with the keyboard's room imitated, not on a phone.
+- Underneath: `CampaignApp.headlineEditFor` adds `onText` (`setHeadline`) and `onTextDone` (`saveHeadline`) and
+  keeps giving the headline while he has emptied it, so the box stays (nothing is drawn for an empty one). In
+  `CutsEditor`: `HeadlineTyping` (a textarea in the headline's own type, at least 16 px, made and focused inside
+  the tap with `flushSync`; docked over the keyboard by `visualViewport`); `editingHeadline` hides the drawn
+  headline and its hold box while he types; done is saved once by an effect (Done, a tap on the video - not
+  Play -, the keyboard put away, another thing tapped, or the screen closed); `goToHeadline` is back for its
+  bar. `CaptionReview` lost `headline`/`onHeadline`/`onHeadlineDone` (only the edit screen passed them). The
+  questions page's own headline box is untouched.
+- Tested: `editorOverlays.test.tsx` (Edit and Done, a tap off it, a second tap, emptied while typing, its bar past
+  its seconds, no Edit without `onText`), `editScreen.test.tsx` (no box under the timeline). In demo mode
+  (Chrome, 390x844): typed " (in 2 weeks)" on the video, Done, the phone's saved video had the new headline;
+  a headline moved low with a 460 px keyboard: the box docked above it, still typing.
+
 ## Edit screen: the caption style and size inside the captions' sheet
 - His ask (2026-12-15): "The caption style (Classic / One word / Highlight / Phrase) and size (Small / Normal /
   Large / Huge) go inside the caption sheet that opens with the up arrow, at its top or bottom. Try both,
