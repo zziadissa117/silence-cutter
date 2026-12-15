@@ -1,12 +1,13 @@
 // The one edit screen: the cuts and the captions of a video on the same page.
 
-import { act, useState } from 'react'
+import { act, useEffect, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { captionWords, type CaptionWord } from './captions'
+import type { Range } from '../media/silenceMath'
+import { captionedIndices, captionWords, withRestored, type CaptionWord } from './captions'
 import { EditScreen } from './EditScreen'
-import { lastHookChoice, switchHookCaptions, wordsToCheck } from './hookChoice'
+import { checkingFor, lastHookChoice, switchHookCaptions, wordsToCheck, type Checking } from './hookChoice'
 import type { RecheckResult } from './posting'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -242,31 +243,67 @@ describe('captions on the hook (his ask, 2026-12-15)', () => {
       box.dispatchEvent(new Event('input', { bubbles: true }))
     })
 
-  /** The edit screen as CampaignApp gives it: the video's day, the words it
-   *  shows worked out from it (a 3 s headline over "This app rocks."), his
-   *  fixes merged into its captions, the switch kept on it. */
-  function Video({ onDay, onFinish }: { onDay: (day: { hookCaptions?: boolean; captions?: CaptionWord[] }) => void; onFinish?: (...args: unknown[]) => void }) {
-    const [day, setDay] = useState<{ hookCaptions?: boolean; captions?: CaptionWord[] }>({ hookCaptions: false })
-    const review = wordsToCheck(captionWords(day.captions ?? words, keep), keep, 3, Boolean(day.hookCaptions))
-    const keepDay = (next: typeof day) => {
-      onDay(next)
-      setDay(next)
-    }
+  type Day = { keep?: Range[]; captions?: CaptionWord[]; hookCaptions?: boolean }
+
+  /** The edit screen as CampaignApp gives it: the video's day and its
+   *  headline (3 s, over "This app rocks."), the words it shows worked out
+   *  from them once for each set of phrases (checkingFor), his fixes merged
+   *  into its captions, the cuts followed, the switch kept on it, and what
+   *  leaving keeps. */
+  function Video({
+    onDay,
+    onFinish,
+    heard = words,
+    cut = keep,
+    onRecheck,
+  }: {
+    onDay: (day: Day) => void
+    onFinish?: (...args: unknown[]) => void
+    heard?: { text: string; start: number; end: number }[]
+    cut?: Range[]
+    onRecheck?: (phrases: string[]) => Promise<RecheckResult>
+  }) {
+    const [day, setDay] = useState<Day>({ hookCaptions: false })
+    const [headline, setHeadline] = useState('Big news')
+    const [visit] = useState(() => ({}))
+    // CampaignApp's `toCheck`, kept from one drawing to the next.
+    const [checked, setChecked] = useState<Checking | null>(null)
+    useEffect(() => onDay(day), [day, onDay])
+    const at = day.keep ?? cut
+    const hookSec = headline.trim() ? 3 : 0
+    const on = Boolean(day.hookCaptions)
+    const toCheck = checkingFor(checked, visit, 'job1', at, on, () => wordsToCheck(captionWords(day.captions ?? heard, at), at, hookSec, on))
+    if (toCheck.key !== checked?.key || toCheck.visit !== checked.visit) setChecked(toCheck)
+    const review = toCheck.words
     return (
       <EditScreen
         id="job1"
         name="take.mov"
         file={null}
-        cuts={{ duration: 10, initial: keep, words }}
+        cuts={{ duration: 10, initial: at, words: heard }}
         shown={review.shown.map((i) => review.all[i])}
-        hook={{ on: Boolean(day.hookCaptions), onChange: (on) => keepDay(switchHookCaptions(day, on)) }}
-        review={{ approveLabel: 'Approve' }}
-        onKeep={() => {}}
-        onChange={(edited) => keepDay({ ...day, captions: review.merge(edited) })}
-        onFinish={onFinish ?? (() => {})}
+        hook={hookSec > 0 && review.all.length > 0 ? { on, onChange: (next) => setDay(switchHookCaptions(day, next)) } : undefined}
+        review={{ approveLabel: 'Approve', headline, onHeadline: setHeadline, onRecheck, recheckKey: onRecheck ? 'job1' : undefined }}
+        onKeep={(next, before) => setDay((d) => ({ ...d, keep: next, ...(d.captions ? { captions: withRestored(d.captions, heard, before, next) } : {}) }))}
+        onChange={(edited) => setDay((d) => ({ ...d, captions: review.merge(edited) }))}
+        onFinish={(how, cuts, said) => {
+          onFinish?.(how, cuts, said)
+          let captions = review.merge(said)
+          if (JSON.stringify(cuts.keep) !== JSON.stringify(at)) captions = withRestored(captions, heard, at, cuts.keep)
+          setDay((d) => ({ ...d, keep: cuts.keep, captions }))
+        }}
       />
     )
   }
+  /** The video's words as its day keeps them (CampaignApp captionWordsFor),
+   *  and those the finished video captions (captionsFor). */
+  const saved = (day: Day, cut = keep, heard: { text: string; start: number; end: number }[] = words) => captionWords(day.captions ?? heard, day.keep ?? cut)
+  const burned = (day: Day, cut = keep, hookSec = 3, heard: { text: string; start: number; end: number }[] = words) => {
+    const all = saved(day, cut, heard)
+    return day.hookCaptions ? all : captionedIndices(all, day.keep ?? cut, hookSec).map((i) => all[i])
+  }
+  const texts = (said: { text: string }[]) => said.map((w) => w.text).join(' ')
+  const lastDay = (onDay: { mock: { calls: unknown[][] } }) => onDay.mock.calls[onDay.mock.calls.length - 1][0] as Day
 
   it('is not there for a video with no hook', () => {
     show()
@@ -343,5 +380,127 @@ describe('captions on the hook (his ask, 2026-12-15)', () => {
     act(() => button('Back')!.click())
     expect(onFinish.mock.calls[1][0]).toBe(false)
     expect((onFinish.mock.calls[1][2] as CaptionWord[]).map((w) => w.text).join(' ')).toBe('Link in bio.')
+  })
+
+  /** "so I found this coffee" under the headline, "app called" after it, all
+   *  one run of words: "coffee app called" is the first phrase he checks. */
+  const run = [
+    { text: 'so', start: 1, end: 1.3 },
+    { text: 'I', start: 1.4, end: 1.6 },
+    { text: 'found', start: 1.7, end: 2 },
+    { text: 'this', start: 2.1, end: 2.4 },
+    { text: 'coffee', start: 2.5, end: 2.9 },
+    { text: 'app', start: 3, end: 3.3 },
+    { text: 'called', start: 3.4, end: 3.8 },
+    { text: 'Link', start: 6, end: 6.3 },
+    { text: 'in', start: 6.4, end: 6.5 },
+    { text: 'bio.', start: 6.6, end: 7 },
+  ]
+  const whole = [{ start: 0, end: 10 }]
+
+  it('a fix where the headline ends keeps every word once - typed, then Approve', () => {
+    // Worked out again from his fix, "this coffee app" went under the
+    // headline: Approve put "coffee app" in twice, and burned it in twice.
+    const onDay = vi.fn()
+    act(() => root.render(<Video onDay={onDay} heard={run} cut={whole} />))
+    act(() => button('Timeline editor')!.click())
+    act(() => (host.querySelector('.caption-sheet-open') as HTMLButtonElement).click())
+    expect(sheetPhrases()).toEqual(['coffee app called', 'Link in bio.'])
+    typeInto(document.querySelector<HTMLTextAreaElement>('.caption-sheet .phrases textarea')!, 'coffee app')
+    act(() => button('Approve')!.click())
+    expect(texts(saved(lastDay(onDay), whole, run))).toBe('so I found this coffee app Link in bio.')
+    expect(texts(burned(lastDay(onDay), whole, 3, run))).not.toContain('coffee app coffee app')
+  })
+
+  it("... and so does Claude's fix there, approved on the quick check", async () => {
+    const onDay = vi.fn()
+    const onRecheck = vi.fn(async (phrases: string[]) => ({ phrases: phrases.map((p, k) => (k === 0 ? 'coffee app' : p)), changed: [0], costCents: 1 }))
+    act(() => root.render(<Video onDay={onDay} heard={run} cut={whole} onRecheck={onRecheck} />))
+    await act(async () => {})
+    expect(onRecheck).toHaveBeenCalledWith(['coffee app called', 'Link in bio.'])
+    expect(host.querySelector('.quick-text')?.textContent).toBe('coffee app')
+    act(() => button('Approve')!.click())
+    expect(texts(saved(lastDay(onDay), whole, run))).toBe('so I found this coffee app Link in bio.')
+  })
+
+  it('a headline emptied on the edit screen takes the switch away and keeps the words said under it', () => {
+    const onDay = vi.fn()
+    act(() => root.render(<Video onDay={onDay} />))
+    act(() => button('Timeline editor')!.click())
+    act(() => (host.querySelector('.caption-sheet-open') as HTMLButtonElement).click())
+    expect(hookSwitch()).not.toBeNull()
+    typeInto(host.querySelector<HTMLTextAreaElement>('.review-headline textarea')!, '')
+    expect(hookSwitch()).toBeNull()
+    typeInto(document.querySelector<HTMLTextAreaElement>('.caption-sheet .phrases textarea')!, 'Link in my bio.')
+    act(() => button('Approve')!.click())
+    // No headline now: every word is captioned - the hook's were dropped.
+    expect(texts(saved(lastDay(onDay)))).toBe('This app rocks. Link in my bio.')
+    expect(texts(burned(lastDay(onDay), keep, 0))).toBe('This app rocks. Link in my bio.')
+  })
+
+  it('a fix typed on the quick check is still there in the timeline editor, and approved once', async () => {
+    const onDay = vi.fn()
+    const onRecheck = vi.fn(async (phrases: string[]) => ({ phrases, changed: [], unsure: [0], costCents: 1 }))
+    act(() => root.render(<Video onDay={onDay} onRecheck={onRecheck} />))
+    await act(async () => {})
+    expect(host.querySelector('.quick-text')?.textContent).toBe('Link in bio.')
+    act(() => button('Fix')!.click())
+    const box = host.querySelector<HTMLInputElement>('input.quick-fix')!
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, 'Link in my bio.')
+      box.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    act(() => button('Done')!.click())
+    act(() => button('Timeline editor')!.click())
+    act(() => (host.querySelector('.caption-sheet-open') as HTMLButtonElement).click())
+    expect(sheetPhrases()).toEqual(['Link in my bio.'])
+    act(() => (document.querySelector('.caption-sheet [aria-label="Close the captions"]') as HTMLButtonElement).click())
+    act(() => button('Approve')!.click())
+    expect(texts(saved(lastDay(onDay)))).toBe('This app rocks. Link in my bio.')
+  })
+
+  it('every word said under the headline: it says so, and switched on they are captioned', () => {
+    const onDay = vi.fn()
+    act(() => root.render(<Video onDay={onDay} heard={words.slice(0, 3)} cut={whole} />))
+    expect(host.textContent).toContain('Every word is said while the headline is up')
+    expect(host.textContent).not.toContain('No words were heard')
+    act(() => hookSwitch()!.click())
+    expect(host.querySelector('.quick-foot')).not.toBeNull()
+    act(() => button('Timeline editor')!.click())
+    act(() => (host.querySelector('.caption-sheet-open') as HTMLButtonElement).click())
+    expect(sheetPhrases()).toEqual(['This app rocks.'])
+  })
+
+  it("Claude's answer back after the cuts changed under it is let go - switched on meanwhile, Back keeps the hook's words", async () => {
+    const onDay = vi.fn()
+    let answer: () => void = () => {}
+    const onRecheck = vi.fn(
+      (phrases: string[]) =>
+        new Promise<RecheckResult>((resolve) => (answer = () => resolve({ phrases: phrases.map((p) => p.replace('Link', 'Lynk')), changed: [0], costCents: 1 }))),
+    )
+    const three = [
+      { start: 0, end: 4 },
+      { start: 5, end: 7.5 },
+      { start: 8.5, end: 10 },
+    ]
+    const heard = [...words, { text: 'Bye', start: 9, end: 9.2 }, { text: 'now.', start: 9.3, end: 9.6 }]
+    act(() => root.render(<Video onDay={onDay} heard={heard} cut={three} onRecheck={onRecheck} />))
+    await act(async () => {})
+    act(() => button('Timeline editor')!.click())
+    act(() => (host.querySelector('.caption-sheet-open') as HTMLButtonElement).click())
+    expect(hookSwitch()!.disabled).toBe(true)
+    // The last part cut while Claude reads: the phrases start again.
+    tapClip(2)
+    act(() => button('Delete')!.click())
+    act(() => vi.advanceTimersByTime(500))
+    expect(sheetPhrases()).toEqual(['Link in bio.'])
+    act(() => hookSwitch()!.click())
+    expect(sheetPhrases()).toEqual(['This app rocks.', 'Link in bio.'])
+    await act(async () => answer())
+    expect(texts(saved(lastDay(onDay), three, heard))).toBe('This app rocks. Link in bio.')
+    act(() => button('Back')!.click())
+    expect(lastDay(onDay).captions).toBeDefined()
+    expect(texts(saved(lastDay(onDay), three, heard))).toBe('This app rocks. Link in bio.')
+    expect(texts(burned(lastDay(onDay), three, 3, heard))).toBe('This app rocks. Link in bio.')
   })
 })
