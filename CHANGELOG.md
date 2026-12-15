@@ -3,6 +3,33 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## The Cutter's retakes: never a word outside the tries (found by testing, before it shipped)
+- Testing the retake cut below - which has not reached his phone yet - found three ways it could take what it
+  must not. All fixed in `retakes.ts` (the retakes' own file); `plan.ts`, `findRepeats` and the rest of the
+  frozen cut are untouched.
+  1. The cut started where the first try's caption is shown, not where its first word was heard. The speech model
+     often hears a word a moment early, and the caption of a word heard just before its stretch is shown at the
+     end of the stretch before: "okay listen ... the trick is to post ... the trick is to post every single day"
+     lost half of "listen". Now the cut runs from when the first try's first word was heard to when the last
+     try's was (`retakes.heardCut`).
+  2. A try's stretch went whole when nothing was said before it in that stretch - judged by the captions alone.
+     "then." heard just before its stretch is captioned in the one before, so "every day. then. post it at night
+     ... post it at noon" lost "then.". A word whose sound reaches into the stretch now counts too
+     (`retakes.wholeParts`).
+  3. Two words heard at the very same moment right where a cut would go (the speech model crowds words like
+     that): the kept try lost the start of its first word and its caption, or the word before the first try was
+     cut. That try is now left in, as before.
+- What can cut differently from the entry below: exactly those three - its list is updated to match.
+- Tested: `retakes.test.ts` (each of the three as found; 6 and 10 tries; two retakes with a word between; said
+  again far apart or with 4 words between - left alone, as `findRepeats` says; 200 random takes full of
+  repeats - only ever takes away, never a word outside a try it cut) and `retakesPlan.test.ts` (`planCampaignCut`
+  with this step against without it: the same, to the byte, whenever nothing is said twice - every pacing, "um"s
+  on and off, noise cutting, the letter model or not; on two real recordings only the tries go; the speech
+  model's times off by up to 0.2 s with a pause cut: only the tries go, the captions exactly the words kept).
+  Before shipping it was also run on 7,000 made-up takes: nothing outside the tries is touched; the only miss
+  left is the one written below (no pause cut, no letter model: within 0.2 s).
+- Ships with the entry below: ./deploy.sh.
+
 ## The Cutter: a phrase said 2, 3 or more times - every earlier try cut, only the last kept (frozen cut - his ask)
 - His ask (2026-12-15): "When I say the same phrase 2 or 3 times in a row (retakes), the Cutter must always cut
   every earlier try and keep only the last one, automatically. No button, never ask me. Right now it only cuts the

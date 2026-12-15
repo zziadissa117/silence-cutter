@@ -185,9 +185,11 @@ attempt before it starts (a video that kills the tab cannot loop).
   talking-head take (stretched word ends, a cough): pauses cut, words whole.
   Last of all (since 2026-12-15, his ask), a phrase said again: `retakes.cutRetakes` finds
   the tries with `repeats.findRepeats` on the captions through the cut (`captionWords`) and
-  cuts every earlier one - from its first word (or the start of its kept part, when only a
-  breath is before it: `wholeParts`) to the next try's - then looks again on what is left,
-  up to 4 rounds. The tries' words leave `plan.words` and `plan.spoken` (else the captions'
+  cuts every earlier one - from when its first word was heard (`heardCut`: never where its
+  caption is shown, which can sit in the stretch before) or the start of its kept part, when
+  only a breath is before it (`wholeParts`, a word counted by its caption or its heard sound),
+  to when the next try's was heard - then looks again on what is left, up to 4 rounds. Two
+  words heard at the same moment where a cut would go leave that try in. The tries' words leave `plan.words` and `plan.spoken` (else the captions'
   late-word rescue pulls them back in); `spoken`'s are kept in `plan.retaken`: a try brought
   back on the timeline gets its captions from there (`retakes.allHeard` / `heardIn`). Reported as
   `check`/`retakes`. Not for a clip kept as filmed (`keepWhole` returns first).
