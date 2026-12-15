@@ -1044,6 +1044,19 @@ input[type='color']::-webkit-color-swatch { border: 0.5px solid var(--edge); bor
 .editor-foot.sticky.quick-foot { flex-direction: row; flex-wrap: wrap; align-items: stretch; gap: 8px; }
 .editor-foot.sticky.quick-foot > .btn.wide { flex: 1 1 0; width: auto; }
 .editor-foot.sticky.quick-foot > .review-skip { flex: 1 1 100%; text-align: center; }
+/* Captions on the hook, switched on the edit screen (his ask, 2026-12-15):
+   one short row, its switch on the right - above Approve on the quick check,
+   at the top of the phrases' sheet. Always over the dark editor. */
+.hook-switch { min-height: 32px; gap: 12px; }
+.hook-switch .label { font-size: 15px; font-weight: 600; color: var(--text); }
+.hook-switch > input[type='checkbox']:not(:checked) { background-color: rgb(120 120 128 / 0.36); }
+.hook-switch:has(> input:disabled) .label { opacity: 0.5; }
+.editor-foot.sticky.quick-foot > .hook-switch { flex: 1 1 100%; padding: 0 2px; }
+/* On a short phone (an SE) the video gives up the row's room, so the card's
+   Good and Fix stay clear of the foot. */
+@media (max-height: 760px) {
+  .cuts.quick:not(.typing):has(.quick-foot .hook-switch) .review-frame { height: calc(min(40svh, 480px) - 40px); }
+}
 
 /* The timeline editor (CutsEditor): undo/redo arrows and full screen at the
    top, the middle lines while something sits on them, the video full screen. */

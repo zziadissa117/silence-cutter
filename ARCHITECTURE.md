@@ -119,7 +119,9 @@ raw video file(s)
              music (JobRow.VideoFields), the pictures it shows (JobRow.PictureToggles), captions on
              the hook - in the row only without Captions
   -> review  EditScreen.tsx: CutsEditor.tsx/cuts.ts (the cut, by hand) with CaptionReview.tsx
-             (the words) under it, on one page; captions off: CutsEditor alone
+             (the words) under it, on one page; captions off: CutsEditor alone; captions on the
+             hook switched here too (EditScreen `hook`: above Approve on the quick check, top of
+             the captions' sheet), the words shown worked out by hookChoice.wordsToCheck
   -> make    render.ts             ONE pass: decode -> canvas (headline overlay.ts,
                                    logo, effects.ts, captions.ts) -> encode -> mux,
                                    audio mixed here: voice.ts (EQ/compress/loudness),

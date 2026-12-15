@@ -268,6 +268,7 @@ export function CaptionReview({
   backLabel = 'Videos',
   sheet,
   skipLabel = 'Make it without captions',
+  hook,
 }: {
   name: string
   /** The video itself, or null while it is being fetched from storage. */
@@ -338,6 +339,10 @@ export function CaptionReview({
   sheet?: { open: boolean; onOpen: (open: boolean) => void }
   /** What the skip link says (a two of you take: keep it as it is). */
   skipLabel?: string
+  /** The edit screen's "Captions on the hook" switch (EditScreen only, his
+   *  ask 2026-12-15): in the phrases' sheet, and above Approve on the quick
+   *  check. The page around gives the new phrases when it is switched. */
+  hook?: { on: boolean; onChange: (on: boolean) => void }
 }) {
   // The phrases as heard: each keeps its moment however it is retyped.
   const [heard] = useState(() => phrasesOf(initial))
@@ -634,6 +639,8 @@ export function CaptionReview({
         ) : null}
         <p className="lede">No words were heard in this video, so there are no captions to check.</p>
         {clips}
+        {/* Every word said under the headline: switched on, they show. */}
+        {hook ? <HookSwitch hook={hook} disabled={checking} /> : null}
         <button type="button" className="btn primary wide" onClick={() => onApprove(words)}>
           {approveLabel}
         </button>
@@ -699,6 +706,7 @@ export function CaptionReview({
         onApprove={() => onApprove(words)}
         onSkip={() => onSkip(words)}
         onTimeline={onTimeline}
+        hook={hook}
       />
       </>
     )
@@ -832,6 +840,7 @@ export function CaptionReview({
         }
         extra={
           <>
+          {hook ? <HookSwitch hook={hook} disabled={checking} /> : null}
           {onRecheck ? (
             <div className="recheck">
               <button type="button" className="btn wide recheck-btn" disabled={checking} onClick={() => void recheck()}>
@@ -1050,6 +1059,19 @@ export function CaptionReview({
   )
 }
 
+/** "Captions on the hook" on the edit screen (his ask, 2026-12-15): one short
+ *  row, the long hint stays on the questions page. It waits while Claude reads
+ *  the phrases - switched then, Claude's fixes would land on phrases no longer
+ *  there. */
+function HookSwitch({ hook, disabled = false }: { hook: { on: boolean; onChange: (on: boolean) => void }; disabled?: boolean }) {
+  return (
+    <label className="toggle hook-switch">
+      <input type="checkbox" checked={hook.on} disabled={disabled} onChange={(e) => hook.onChange(e.target.checked)} />
+      <span className="label">Captions on the hook</span>
+    </label>
+  )
+}
+
 /** The "um"s the cutter cut by their sound (his ask, 2026-11-11: "try to fix
  *  it ... and point it out to me in the captions"): each to listen to, and -
  *  on the same page as the cuts - to put back if it was a real word. */
@@ -1129,6 +1151,7 @@ function QuickCheck({
   onApprove,
   onSkip,
   onTimeline,
+  hook,
 }: {
   texts: string[]
   /** Each phrase as first heard. */
@@ -1150,6 +1173,8 @@ function QuickCheck({
   onApprove: () => void
   onSkip: () => void
   onTimeline?: () => void
+  /** Captions on the hook, switched just above Approve. */
+  hook?: { on: boolean; onChange: (on: boolean) => void }
 }) {
   // Fixed once Claude has read them: fixing a phrase mustn't take it out of
   // the cards under his finger and skip the next one.
@@ -1267,6 +1292,7 @@ function QuickCheck({
       )}
 
       <div className="editor-foot sticky quick-foot">
+        {hook ? <HookSwitch hook={hook} disabled={checking} /> : null}
         <button type="button" className="btn primary wide" onClick={onApprove}>
           {approveLabel}
         </button>

@@ -9,35 +9,18 @@
 // Everything starts as it would be made - the angle's headline, look and
 // music - so with nothing to change it is one tap on. Checking several
 // videos at once asks for each of them here, and the hook once for all.
-// The hook answer given last on this phone is the one offered first.
+// The hook answer given last on this phone - here or on the edit screen - is
+// the one offered first (hookChoice.ts).
 
 import { useState, type ReactNode } from 'react'
 
+import { lastHookChoice, rememberHookChoice } from './hookChoice'
 import { ChevronLeft } from './icons'
 import type { Job } from './jobs'
 import { PictureToggles, VideoFields } from './JobRow'
 import type { Campaign, HeadlineStyle } from './look'
 import { firstLineHeadline } from './sort'
 import type { PictureChoice } from './skipPictures'
-
-const LAST_KEY = 'campaign.hookCaptions'
-
-/** What was chosen last on this phone; false (no hook captions) until then. */
-export function lastHookChoice(): boolean {
-  try {
-    return localStorage.getItem(LAST_KEY) === 'true'
-  } catch {
-    return false
-  }
-}
-
-function rememberHookChoice(on: boolean): void {
-  try {
-    localStorage.setItem(LAST_KEY, String(on))
-  } catch {
-    // Just offered the other way round next time.
-  }
-}
 
 export function CheckQuestions({
   videos,

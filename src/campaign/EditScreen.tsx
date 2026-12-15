@@ -46,10 +46,15 @@ export function EditScreen({
   onFinish,
   startFull = false,
   muteOwn = false,
+  hook,
 }: {
   /** Opens on the timeline editor, not the quick check (a video he just
    *  recorded and finished with ✓). */
   startFull?: boolean
+  /** Captions on the hook (the start, while the headline is up), switched
+   *  here as on the questions page (his ask, 2026-12-15) - absent when the
+   *  video has no headline or no talking. Switched, `shown` follows it. */
+  hook?: { on: boolean; onChange: (on: boolean) => void }
   /** A reaction: its own sound isn't heard in the finished video. */
   muteOwn?: boolean
   id: string
@@ -64,7 +69,7 @@ export function EditScreen({
   /** The captions he checks, through the cut as it is now. */
   shown: CaptionWord[]
   /** How the captions look, the headline and the rest under the phrases. */
-  review: Omit<ReviewProps, 'name' | 'file' | 'missing' | 'initial' | 'onChange' | 'onApprove' | 'onSkip' | 'onClose' | 'onCuts' | 'embedded'>
+  review: Omit<ReviewProps, 'name' | 'file' | 'missing' | 'initial' | 'onChange' | 'onApprove' | 'onSkip' | 'onClose' | 'onCuts' | 'embedded' | 'hook'>
   /** The cuts changed (settled): the captions are to follow them. */
   onKeep: (keep: Range[], before: Range[]) => void
   /** He changed a caption. */
@@ -89,12 +94,18 @@ export function EditScreen({
   // it, and it stays as he leaves it.
   const [sheetOpen, setSheetOpen] = useSheetPref('captions.sheetEdit', false)
   const control = useRef<CutsControl | null>(null)
+  // Each time captions on the hook are switched here: the phrases he checks
+  // change with it, so the captions start again from the new ones - what he
+  // typed is kept, it is in the video's captions already. Counted, not read
+  // off `hook.on`: a headline emptied takes the switch away, and must not
+  // start the captions again under his finger.
+  const [switched, setSwitched] = useState(0)
 
   // The captions drawn on the video: his, as he types them.
   const words = useRef(shown)
-  const shownFor = useRef(applied)
-  if (shownFor.current !== applied) {
-    shownFor.current = applied
+  const shownFor = useRef({ applied, switched })
+  if (shownFor.current.applied !== applied || shownFor.current.switched !== switched) {
+    shownFor.current = { applied, switched }
     words.current = shown
   }
   const look = useRef(review)
@@ -122,11 +133,11 @@ export function EditScreen({
     drawStyledCaption(ctx, w, h, all, captionRanges(all, style), at, playing ? t + CAPTION_LEAD - starts[at] : 1, r.bare ?? false, dragY.current ?? r.position ?? 'usual', r.size ?? 'normal', style)
   }, [])
 
-  // A new look, or the stills arriving: drawn again.
+  // A new look, the hook switched, or the stills arriving: drawn again.
   useEffect(() => {
     control.current?.repaint()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [review.captionStyle, review.position, review.size, review.bare, review.pops?.size, review.pops?.position, review.pops?.skipped?.join('|'), pops.ready, pictures.ready, review.pictures?.items.length])
+  }, [review.captionStyle, review.position, review.size, review.bare, review.pops?.size, review.pops?.position, review.pops?.skipped?.join('|'), pops.ready, pictures.ready, review.pictures?.items.length, switched])
 
   useEffect(() => () => window.clearTimeout(settle.current), [])
 
@@ -214,13 +225,24 @@ export function EditScreen({
       onCaptionsTool={() => setSheetOpen(true)}
       below={
         <CaptionReview
-          key={`${id}:${JSON.stringify(applied)}`}
+          key={`${id}:${JSON.stringify(applied)}:${switched}`}
           {...review}
           name={name}
           file={null}
           initial={shown}
           embedded={embedded}
           quick={quick}
+          hook={
+            hook
+              ? {
+                  on: hook.on,
+                  onChange: (on) => {
+                    setSwitched((n) => n + 1)
+                    hook.onChange(on)
+                  },
+                }
+              : undefined
+          }
           sheet={{ open: sheetOpen, onOpen: setSheetOpen }}
           onTimeline={() => {
             setQuick(false)

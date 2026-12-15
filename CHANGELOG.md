@@ -3,6 +3,37 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## "Captions on the hook" on the edit screen too
+- His ask (2026-12-15): "Captions on the hook: this option should also be in the edit screen, not only on the
+  questions page."
+- The edit screen has the same switch, "Captions on the hook": on the quick check just above Approve, and in
+  the timeline editor at the top of the captions' sheet (toolbar Captions, or the arrow in the corner). Switched,
+  the phrases to check change at once - on, the hook's phrases come in; off, they go - and so do the captions
+  drawn on the video. What you typed into a caption stays. It shows only on a video with a headline and words
+  to caption.
+- It is kept on that video, like Next on the questions page keeps it, and the next questions page offers it
+  first.
+- While Claude is reading the captions the switch waits: switched then, Claude's fixes would land on phrases
+  that are no longer there.
+- After switching, Claude's marks (what it changed, what it wasn't sure of) are no longer pointed out - its
+  fixes stay in the captions. The hook's phrases switched on there were not read by Claude; "Check again with
+  Claude" in the captions' sheet reads them. (Next: Claude's check starts on the questions page, marks kept.)
+- With Edit on several videos, the switch changes the video on screen only; the others keep the questions
+  page's answer. Your call whether it should go for the rest too.
+- Underneath: new `hookChoice.ts` - `lastHookChoice`/`rememberHookChoice` (moved from `CheckQuestions`),
+  `switchHookCaptions` (the video's `day.hookCaptions` + remembered), `wordsToCheck` (the words the edit screen
+  shows, moved as it was out of `CampaignApp`'s `review`); `CampaignApp.setHookCaptions` (saved on the phone like
+  the other edit-screen switches) and `EditScreen` `hook`. Switched, `EditScreen` starts the captions again from
+  the new words (`switched` in `CaptionReview`'s key and in the words drawn) - counted per switch, so emptying the
+  headline (which takes the switch away) never restarts them under his finger. `CaptionReview` `hook` is passed
+  by the edit screen only: the Batch clip check, Two of you, Motion graphics and Trial reels are unchanged.
+- The cut and how captions are made are untouched: the switch writes the same `day.hookCaptions` the questions
+  page writes, and the finished video reads it as before (`captionsFor`).
+- Tested: `hookChoice.test.ts`; `editScreen.test.tsx` (above Approve and in the sheet, waits while Claude reads,
+  the phrases change both ways with a typed fix kept, Approve and Back take the words as switched). In demo mode
+  at iPhone size (Chrome): the video's saved day goes from off to on, the next questions page offers it on, the
+  hook is captioned when played, Claude was asked once only. **Not tried on an iPhone.**
+
 ## Pictures come up only when you say their name (no more "Toyota" on every video)
 - His report (2026-12-15): "The Cutter keeps picking the wrong pictures for 'Pictures in this video', always
   'Toyota' for example, and I have to remove them by hand every time."

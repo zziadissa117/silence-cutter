@@ -77,6 +77,7 @@ import { VoiceSetup, voiceReminder } from './VoiceSetup'
 import { ActionTiles, CampaignRow, HomeHeader, TodayCard } from './HomeTop'
 import { WeekTracker } from './WeekTracker'
 import { CheckQuestions } from './CheckQuestions'
+import { switchHookCaptions, wordsToCheck } from './hookChoice'
 import { keptWords, talkWords } from './talkCaptions'
 import {
   captionWords,
@@ -5322,18 +5323,23 @@ export function CampaignApp() {
     )
 
   // Every word of the video is kept, fixed or not; only those captioned -
-  // the ones said after the headline has gone - are put in front of him.
-  // Those are the last of them, so what he typed simply follows the rest,
-  // however many words it now has.
+  // the ones said after the headline has gone, or all of them with captions
+  // on the hook - are put in front of him (hookChoice.wordsToCheck).
   const review = (() => {
     const plan = reviewJob ? planFor(reviewJob) : undefined
     if (!reviewJob || !plan) return null
-    const all = captionWordsFor(reviewJob, plan)
-    const shown = reviewJob.day?.hookCaptions ? all.map((_, i) => i) : captionedIndices(all, plan.keep, hookFor(reviewJob))
-    const hidden = all.filter((_, i) => !shown.includes(i))
-    const merge = (edited: CaptionWord[]) => [...hidden, ...edited]
-    return { all, shown, merge }
+    return wordsToCheck(captionWordsFor(reviewJob, plan), plan.keep, hookFor(reviewJob), Boolean(reviewJob.day?.hookCaptions))
   })()
+
+  /** Captions on the hook switched on the edit screen (his ask, 2026-12-15):
+   *  for this video, and offered first on the next questions page. */
+  const setHookCaptions = (id: string, on: boolean) => {
+    const job = jobsRef.current.find((j) => j.id === id)
+    if (!job?.day) return
+    const day = switchHookCaptions(job.day, on)
+    setJobs((js) => js.map((j) => (j.id === id ? { ...j, day } : j)))
+    void recordDay(id, day, { campaignId: job.campaignId, angleId: job.angleId, headlineText: job.headlineText })
+  }
 
   /** Checks these videos' captions - first asking where each goes, its
    *  headline and music, and whether the hook gets captions (CheckQuestions). */
@@ -5593,6 +5599,13 @@ export function CampaignApp() {
           },
         }}
         shown={review.shown.map((i) => review.all[i])}
+        // Captions on the hook, as on the questions page - when the video
+        // has a headline and words said to caption.
+        hook={
+          hookFor(reviewJob) > 0 && talkingIn(reviewJob) && review.all.length > 0
+            ? { on: Boolean(reviewJob.day?.hookCaptions), onChange: (on) => setHookCaptions(reviewJob.id, on) }
+            : undefined
+        }
         onKeep={(keep, before) => followCuts(reviewJob.id, keep, before)}
         onChange={(words) => {
           const all = review.merge(words)
