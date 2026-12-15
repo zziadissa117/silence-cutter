@@ -3,6 +3,18 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Settings -> Cutting: "Find the "um"s by their sound" can be turned off
+- A student's ask (2026-12-15): the "um" finder cut his voice most of the time.
+- New switch in Settings -> Cutting, on by default (nothing changes for anyone who leaves it). Off: the
+  "um"s are not looked for by their sound (`umFind.findUms` is skipped in `plan.planCampaignCut`,
+  option `noUms`); only the pauses (and the old way's heard "um"s, if that is on) are cut.
+- Rule zero: the only way the cut can differ is with this switch off - then no "um" is cut by its sound.
+  With it on, `planCampaignCut` is asked exactly as before (a test checks no new option is passed).
+- Kept per phone (`umSetting.ts`, like the noise switch); sent with talking videos and drop-ins made on
+  the Cutter server (`ListenOrder.ums` / `DropOrder.ums`, absent = on), and used by batch drop-ins too.
+- Why it cut his voice: every student's "um" report says "voice none matching this mic" - their voice is
+  not set up (Settings -> Your voice), so the finder guesses their loudness. The switch's hint says so.
+
 ## CUTTER bot: Grok's instructions live on the server - pasted once, never again
 - His words (2026-12-13): "we aren't going to replace instructions every single time".
 - The full instructions moved to the server (`bot/tools.GUIDE`). Grok reads them first every time with a

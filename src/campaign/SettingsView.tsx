@@ -22,6 +22,7 @@ import {
 import { PRESET_EFFECTS, defaultEffects, presetOf, setDefaultEffects, type DefaultPreset } from './defaultEffects'
 import type { AngleEffects, EffectLevel } from './effects'
 import { cutNoiseOn, setCutNoise } from './noiseSetting'
+import { setUms, umsOn } from './umSetting'
 import { LANDSCAPE_MODES, landscapeMode, setLandscapeMode, type LandscapeMode } from './framing916'
 import { PostingLimits, PostingLimitsRow } from './PostingLimits'
 import { TimeZoneCard } from './TimeZoneCard'
@@ -118,6 +119,30 @@ function DefaultEffectsSetting() {
         <span className="label">Logo and pictures spring in</span>
       </label>
     </>
+  )
+}
+
+function UmFinding() {
+  const [on, setOn] = useState(umsOn)
+  return (
+    <label className="toggle">
+      <input
+        type="checkbox"
+        checked={on}
+        onChange={(e) => {
+          setUms(e.target.checked)
+          setOn(e.target.checked)
+        }}
+      />
+      <span>
+        <span className="label">Find the "um"s by their sound</span>
+        <span className="hint tip" style={{ display: 'block' }}>
+          On: each "um" it hears is cut and listed in the captions to put back. If it cuts real words of yours, set up
+          your voice first (Your voice, above) - or turn this off and only the pauses are cut. Applies to videos you add
+          next.
+        </span>
+      </span>
+    </label>
   )
 }
 
@@ -376,6 +401,7 @@ export function SettingsView({
           </div>
         </SegRow>
         <WideClips />
+        <UmFinding />
         <NoiseCutting />
       </Section>
 

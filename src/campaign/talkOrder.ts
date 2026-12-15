@@ -31,6 +31,8 @@ export interface ListenOrder {
   keepWhole: boolean
   /** His voices from the phone - the server's page has none (voiceProfile.ts). */
   voices?: Voices
+  /** False: "um"s not looked for by their sound (Settings). Absent: looked for. */
+  ums?: boolean
 }
 
 /** Make it, with everything he decided, and send it. */
@@ -108,6 +110,8 @@ export interface DropOrder {
   names: string[]
   /** His voices from the phone, so it is cut to his own pacing on his mic. */
   voices?: Voices
+  /** False: "um"s not looked for by their sound (Settings). Absent: looked for. */
+  ums?: boolean
   /** The zooms his talking videos get (the campaign's effects), and the
    *  brand's words they fire on - "exactly like the cutter". */
   effects?: AngleEffects

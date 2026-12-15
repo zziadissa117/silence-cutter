@@ -76,7 +76,7 @@ async function runListen(order: ListenOrder): Promise<void> {
     file,
     order.settings,
     // His voices came with the order: this page has none of its own.
-    { cleanSpeech: order.cleanSpeech, hear: true, names: order.names, align: order.align, keepWhole: order.keepWhole, ...(order.voices ? { voices: order.voices } : {}) },
+    { cleanSpeech: order.cleanSpeech, hear: true, names: order.names, align: order.align, keepWhole: order.keepWhole, ...(order.ums === false ? { ums: false } : {}), ...(order.voices ? { voices: order.voices } : {}) },
     {
       onAnalyseProgress: (p) => onProgress(p * 0.2),
       onTranscribeProgress: (p) => onProgress(0.2 + p * 0.8),
@@ -193,6 +193,7 @@ async function runDrop(order: DropOrder): Promise<void> {
     cleanSpeech: order.cleanSpeech,
     voice: order.voice,
     voices: order.voices,
+    ...(order.ums === false ? { ums: false } : {}),
     effects: order.effects,
     brandWords: order.brandWords,
     seed: order.from,

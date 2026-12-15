@@ -35,6 +35,7 @@ import {
 import { isText, isVideo, manualCues, textHeadline, type ManualPicture } from './manualPictures'
 import { wordMoments } from './moments'
 import { cutNoiseOn } from './noiseSetting'
+import { umsOn } from './umSetting'
 import { captionWords, type CaptionSpot, type CaptionSize, type CaptionStyle, type CaptionWord } from './captions'
 import { placeCues } from './cueClips'
 import { renderGreenScreen, type Corner } from './greenScreenRender'
@@ -155,8 +156,9 @@ export async function listen(
     quietIsFine = false,
     keepWhole = false,
     cutNoise = cutNoiseOn(),
+    ums = umsOn(),
     voices,
-  }: { cleanSpeech: boolean; hear: boolean; names: string[]; align?: boolean; quietIsFine?: boolean; keepWhole?: boolean; cutNoise?: boolean; voices?: Voices },
+  }: { cleanSpeech: boolean; hear: boolean; names: string[]; align?: boolean; quietIsFine?: boolean; keepWhole?: boolean; cutNoise?: boolean; ums?: boolean; voices?: Voices },
   callbacks: CampaignCallbacks = {},
 ): Promise<CampaignPlan> {
   if (hear && !isFillerWordDetectionSupported()) {
@@ -179,6 +181,8 @@ export async function listen(
     quietIsFine,
     keepWhole,
     cutNoise: wantNoise,
+    // Off in Settings: the "um"s are not looked for by their sound.
+    ...(ums ? {} : { noUms: true }),
     // English or French, told from the video itself (his ask, 2026-11-12).
     detectLanguage: true,
     ...(voices ? { voices } : {}),

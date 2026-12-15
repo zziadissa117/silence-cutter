@@ -25,6 +25,7 @@ import { listen } from './pipeline'
 import { renderCampaignCut } from './render'
 import { saveBankFile } from './store'
 import { voicesHere, type Voices } from './voiceProfile'
+import { umsOn } from './umSetting'
 
 export interface DroppedClip {
   /** The cut clip, kept like any step clip. */
@@ -56,6 +57,8 @@ export interface DropCut {
   voice: boolean
   /** His voices, so the cut follows his own pacing on his mic. */
   voices?: Voices
+  /** False: "um"s not looked for by their sound (Settings). Absent: this page's setting. */
+  ums?: boolean
   /** The zooms his talking videos get - punch-ins at the cuts, a push-in, a
    *  hit on the brand's name (effects.ts). None: no zooms. */
   effects?: AngleEffects
@@ -110,6 +113,7 @@ export async function cutDropped(
     cleanSpeech,
     voice,
     voices,
+    ums,
     effects = NO_EFFECTS,
     brandWords = [],
     names,
@@ -133,7 +137,7 @@ export async function cutDropped(
   }
   if (!asFilmed) {
     // No talking found in it: kept as filmed, below.
-    const plan = await listen(file, settings, { cleanSpeech, hear: true, names, align: true, ...(voices ? { voices } : {}) }, callbacks).catch((error: unknown) => {
+    const plan = await listen(file, settings, { cleanSpeech, hear: true, names, align: true, ...(ums === undefined ? {} : { ums }), ...(voices ? { voices } : {}) }, callbacks).catch((error: unknown) => {
       if (error instanceof SilenceCutError) return null
       throw error
     })
@@ -206,7 +210,7 @@ export function videoType(name: string, type: string): string {
  *  same as his talking videos - with the campaign's zooms. */
 export function dropSettings(zoom: { effects?: AngleEffects; brandWords?: string[] } = {}): DropCut {
   const own = videoSettings()
-  return { settings: { ...PRESETS[own.preset] }, cleanSpeech: own.cleanSpeech, voice: own.voice, voices: voicesHere(), ...zoom }
+  return { settings: { ...PRESETS[own.preset] }, cleanSpeech: own.cleanSpeech, voice: own.voice, voices: voicesHere(), ...(umsOn() ? {} : { ums: false }), ...zoom }
 }
 
 /** The name a cut clip is kept under. */

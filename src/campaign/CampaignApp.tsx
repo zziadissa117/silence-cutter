@@ -279,6 +279,7 @@ import { keepEven } from './keepEven'
 import { linkBatches, SERVER_URL_EVENT, serverUrl } from './serverLink'
 import { dropTalk, orderListen, orderMake, serverLetDown, talkNow, talkPlan, talkServerUp, upload } from './talkLink'
 import { voicesHere } from './voiceProfile'
+import { umsOn } from './umSetting'
 import { popsSaid, talkFileId, toServer, type MakeOrder, type TalkSummary } from './talkOrder'
 import { clipTexts, clipsOf, headlineSeconds, noSpeechIn, songForReaction } from './noTalk'
 import { reportMaking, SERVER_BANKS_EVENT, SERVER_COMMAND_EVENT, SERVER_STOP_EVENT, serverLog, type ServerCommand, type ServerMaking } from './serverMode'
@@ -905,6 +906,7 @@ export function CampaignApp() {
             keepWhole: job.noCut === true,
             // His voices: the server's page has none of its own.
             voices: voicesHere(),
+            ...(umsOn() ? {} : { ums: false }),
           })
           talkOrdered.current.add(job.id)
           patchJob(job.id, { status: 'queued', progress: 0 })

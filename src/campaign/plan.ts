@@ -183,6 +183,9 @@ export async function planCampaignCut(
     keepWhole?: boolean
     /** Cut the sounds with no speech in them, never a word (noiseCuts.ts). */
     cutNoise?: boolean
+    /** Don't look for the "um"s by their sound (Settings -> Cutting, off).
+     *  Absent: they are looked for, as always. */
+    noUms?: boolean
     /** Tell English from French before listening (speechLanguage.ts); off,
      *  it is heard as English. */
     detectLanguage?: boolean
@@ -463,7 +466,7 @@ export async function planCampaignCut(
   // "Um"s by their sound (umFind.ts): his voice held where no word is, heard
   // again on its own - a real word there stays. Each one cut is listed.
   let ums: Range[] = []
-  if (talking && aligned && forUms && exactWords.length >= 2) {
+  if (!options.noUms && talking && aligned && forUms && exactWords.length >= 2) {
     const found = findUms(
       [...exactWords].sort((a, b) => a.start - b.start),
       levels,
