@@ -3003,7 +3003,10 @@ export function CampaignApp() {
     setJobs((js) => js.map((j) => (j.id === id ? { ...j, headlineText, headlineMine: true } : j)))
 
   const saveHeadline = (id: string) => {
-    const job = jobs.find((j) => j.id === id)
+    // The phone's latest copy (jobsRef): the edit screen closing while he
+    // types the headline on the video saves it after its edits were kept -
+    // the copy this render holds is older and wrote them over.
+    const job = jobsRef.current.find((j) => j.id === id)
     if (job?.day) void recordDay(id, job.day, { headlineText: job.headlineText, ...(job.headlineMine ? { headlineMine: true } : {}) })
   }
 

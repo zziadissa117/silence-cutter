@@ -2665,6 +2665,10 @@ export function CutsEditor({
   const checksRef = useRef<HTMLDivElement>(null)
   const toView = (el: HTMLElement | null) => el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   const asking = checks.filter((c) => c.kind !== 'noise').length
+  /** What Check N counts: what is worth a look - and on one screen, where its
+   *  list is nowhere else, the short noises cut when they are all there is
+   *  (a short word heard as a noise is put back from there). */
+  const listed = asking > 0 || !fits ? asking : checks.length
 
   // The panels: under the toolbar on a screen that scrolls; floating over the
   // timeline, above the toolbar, on the edit screen that never scrolls (his
@@ -2851,7 +2855,7 @@ export function CutsEditor({
   const checksPanel = checks.length > 0 ? (
     <div className="cuts-checks" ref={checksRef}>
       <div className="group-title">
-        Check these <span className="bank-count">{checks.filter((c) => c.kind !== 'noise').length}</span>
+        Check these <span className="bank-count">{listed}</span>
       </div>
       <p className="hint tip">
         Sounds with no words in them that the cutter took out, or left in. Tap one to go there, listen, and put it back if it was you talking.
@@ -2871,7 +2875,7 @@ export function CutsEditor({
           />
         ))}
       {checks.some((c) => c.kind === 'noise') ? (
-        <details className="cuts-noises">
+        <details className="cuts-noises" open={fits && asking === 0}>
           <summary className="linkbtn">Short noises cut ({checks.filter((c) => c.kind === 'noise').length})</summary>
           {checks.map((c, i) => ({ c, i }))
             .filter(({ c }) => c.kind === 'noise')
@@ -2909,7 +2913,7 @@ export function CutsEditor({
 
   return (
     <section
-      className={`screen cuts tiktok${typing ? ' typing' : ''}${quick ? ' quick' : ''}${full ? ' full' : ''}${fits ? ' fits' : ''}${floating ? ' panel-open' : ''}${fits && selectedPic !== null ? ' picked' : ''}`}
+      className={`screen cuts tiktok${typing ? ' typing' : ''}${quick ? ' quick' : ''}${full ? ' full' : ''}${fits ? ' fits' : ''}${floating || (fits && extraOpen) ? ' panel-open' : ''}${fits && selectedPic !== null ? ' picked' : ''}`}
       // On one screen, three rows of things put on show; more slide up and
       // down inside the timeline.
       style={fits ? ({ '--strip-max': `${ROWS_TOP + 3 * ROW_H + 8}px` } as CSSProperties) : undefined}
@@ -3550,9 +3554,9 @@ export function CutsEditor({
                   }
                 />
               ) : null}
-              {asking > 0 ? (
+              {listed > 0 ? (
                 <ToolButton
-                  label={`Check ${asking}`}
+                  label={`Check ${listed}`}
                   // On one screen its list floats over the timeline.
                   active={fits && panel === 'checks'}
                   onClick={fits ? () => togglePanel('checks') : () => toView(checksRef.current)}

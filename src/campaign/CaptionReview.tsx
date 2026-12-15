@@ -662,7 +662,57 @@ export function CaptionReview({
     else (document.activeElement as HTMLElement | null)?.blur()
   }
 
+  // Only an arrow, floating in a corner - no row of words over his screen
+  // (his ask, 2026-12-05): up opens the phrases, the sheet's own arrow puts
+  // them down. A dot says how many are worth a look.
+  const sheetArrow = sheetOpen ? null : (
+    <button
+      type="button"
+      className="caption-sheet-open"
+      aria-expanded={false}
+      aria-label={`Show the ${phrases.length} phrase${phrases.length === 1 ? '' : 's'}${flagged.size > 0 ? `, ${flagged.size} to check` : ''}`}
+      onClick={() => setSheet(true)}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden>
+        <path d="M6 15l6-6 6 6" />
+      </svg>
+      {flagged.size > 0 ? <span className="caption-sheet-open-dot">{flagged.size}</span> : null}
+    </button>
+  )
+  /** Approve beside the sheet's close arrow, in reach while the sheet covers
+   *  the edit screen's toolbar. */
+  const sheetApprove = fitScreen ? (
+    <button type="button" className="btn primary small sheet-approve" onClick={() => onApprove(words)}>
+      {approveLabel}
+    </button>
+  ) : undefined
+
   if (words.length === 0) {
+    // Every word said while the headline is up, on the edit screen that never
+    // scrolls (nothing under its timeline shows): "Captions on the hook" stays
+    // in the phrases' sheet, behind the arrow - switched off there, it was
+    // gone until he went back to the questions page.
+    if (fitScreen && !quick && hook) {
+      return (
+        <>
+          {sheetArrow}
+          <CaptionSheet
+            open={sheetOpen}
+            onClose={() => setSheet(false)}
+            title={null}
+            action={sheetApprove}
+            extra={
+              <>
+                <HookSwitch hook={hook} disabled={checking} />
+                <p className="hint">Every word is said while the headline is up, so none of them get captions.</p>
+              </>
+            }
+          >
+            {null}
+          </CaptionSheet>
+        </>
+      )
+    }
     return (
       <section className={embedded ? 'review review-embedded' : 'screen review'}>
         {embedded ? null : (
@@ -869,23 +919,7 @@ export function CaptionReview({
 
       {/* The phrases: in a sheet over the screen, see-through, opened and
           closed here (his ask, 2026-11-13). */}
-      {/* Only an arrow, floating in a corner - no row of words over his
-          screen (his ask, 2026-12-05): up opens the phrases, the sheet's own
-          arrow puts them down. A dot says how many are worth a look. */}
-      {sheetOpen ? null : (
-        <button
-          type="button"
-          className="caption-sheet-open"
-          aria-expanded={false}
-          aria-label={`Show the ${phrases.length} phrase${phrases.length === 1 ? '' : 's'}${flagged.size > 0 ? `, ${flagged.size} to check` : ''}`}
-          onClick={() => setSheet(true)}
-        >
-          <svg viewBox="0 0 24 24" aria-hidden>
-            <path d="M6 15l6-6 6 6" />
-          </svg>
-          {flagged.size > 0 ? <span className="caption-sheet-open-dot">{flagged.size}</span> : null}
-        </button>
-      )}
+      {sheetArrow}
       <CaptionSheet
         open={sheetOpen}
         onClose={() => setSheet(false)}
@@ -899,14 +933,7 @@ export function CaptionReview({
             </span>
           </>
         }
-        // Approve in reach while the sheet covers the toolbar.
-        action={
-          fitScreen ? (
-            <button type="button" className="btn primary small sheet-approve" onClick={() => onApprove(words)}>
-              {approveLabel}
-            </button>
-          ) : undefined
-        }
+        action={sheetApprove}
         // The look at the sheet's bottom edge, under his thumb, the phrases
         // kept right under Claude's check (tried at its top too, 2026-12-15:
         // four rows of buttons over the first phrase).

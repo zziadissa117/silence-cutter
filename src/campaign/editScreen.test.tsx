@@ -624,6 +624,29 @@ describe('captions on the hook (his ask, 2026-12-15)', () => {
     expect(sheetPhrases()).toEqual(['This app rocks.'])
   })
 
+  it('every word said under the headline, switched off on the timeline editor: the switch stays in the sheet, to switch on again', () => {
+    const onDay = vi.fn()
+    act(() => root.render(<Video onDay={onDay} heard={words.slice(0, 3)} cut={whole} />))
+    act(() => hookSwitch()!.click())
+    act(() => button('Timeline editor')!.click())
+    act(() => (host.querySelector('.caption-sheet-open') as HTMLButtonElement).click())
+    expect(sheetPhrases()).toEqual(['This app rocks.'])
+    act(() => hookSwitch()!.click())
+    expect(lastDay(onDay).hookCaptions).toBeFalsy()
+    // No phrases now - the sheet still there, with the switch and why.
+    expect(sheetPhrases()).toEqual([])
+    expect(document.querySelector('.caption-sheet')?.textContent).toContain('Every word is said while the headline is up')
+    expect(document.querySelector('.caption-sheet .sheet-approve')).not.toBeNull()
+    act(() => hookSwitch()!.click())
+    expect(sheetPhrases()).toEqual(['This app rocks.'])
+    // Closed, its arrow opens it again.
+    act(() => hookSwitch()!.click())
+    act(() => (document.querySelector('.caption-sheet [aria-label="Close the captions"]') as HTMLButtonElement).click())
+    expect(document.querySelector('.caption-sheet')).toBeNull()
+    act(() => (host.querySelector('.caption-sheet-open') as HTMLButtonElement).click())
+    expect(hookSwitch()).not.toBeNull()
+  })
+
   it("Claude's answer back after the cuts changed under it is let go - switched on meanwhile, Back keeps the hook's words", async () => {
     const onDay = vi.fn()
     let answer: () => void = () => {}

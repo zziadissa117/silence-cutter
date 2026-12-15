@@ -1100,8 +1100,11 @@ engine/                        the engine on Railway (Python): engine/ its code,
   return) render in their old places outside fits mode and inside `FloatPanel` (`.tl-float`, `bottom: 100%`
   of the dock, its own scroll) in it; a new phone picture's name (the naming card) is the toolbar's own row
   there (`FloatPanel` `inRow`, the nav "Name it") - nothing over the timeline; `FloatPanel` sits on the keyboard while
-  it is up (`CaptionSheet.useKeyboard`). Check N toggles `panel` 'checks' there. Nothing under the toolbar:
-  CaptionReview's part of the page sits in `.cuts-below` (no size; its up arrow is fixed, its sheet a portal),
+  it is up (`CaptionSheet.useKeyboard`). Check N toggles `panel` 'checks' there (with only short noises cut it counts and
+  opens them, unfolded - `listed`: the list is nowhere else on one screen); Extra edits counts as an open panel
+  (`panel-open` hides the captions' arrow). Nothing under the toolbar:
+  CaptionReview's part of the page sits in `.cuts-below` (no size; its up arrow is fixed, its sheet a portal; with
+  every word under the headline - no phrases - the arrow and sheet still come, with the hook switch),
   with no "Captions" title, no Top/Middle/Bottom row (`fitScreen`) and no Approve foot; the edit screen no longer
   gets `clips` (video before/after stays on the questions page). The sheet carries Approve in its head
   (`CaptionSheet` `action`), "Make it without captions" in its foot under the look, the "um"s cut under the

@@ -3,6 +3,38 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Edit screen: what broke when we tried hard to break the one-screen editor, fixed
+- One panel at a time, the captions too: Extra edits hides the captions' arrow like every other panel, so the
+  captions never open over it. (The tester also found a dragged bar's panel covering the bar, and a second panel
+  opening under the captions - both gone with "a picture, video, words or sound tapped opens no box" below.)
+- A video where every word is said while the headline is up: switching "Captions on the hook" off in the timeline
+  editor made the captions and their switch vanish until you went back. The switch now stays in the captions'
+  sheet, with a line saying why there are no captions.
+- Check N also shows when the only sounds to check are short noises the cutter cut, and opens them unfolded: their
+  list (Listen / Put it back - a short word heard as a noise comes back from there) was under the timeline before,
+  and had nowhere to be on the one-screen editor.
+- Back (or Approve) while the headline's box was still open on the video could, on the iPhone, write the video's
+  older edits over the new ones on the phone: words or pictures put on in that visit were gone once the app was
+  closed. What is saved is now always the latest.
+- Unchanged: the quick check, the editor without captions, the clip timelines of a batch.
+- Checked in Chrome (demo mode) at 390x844, 375x667 and 440x956, before the headline's box went (bec03fd): the
+  page never scrolls in any state; every pair of panels opened one after the other leaves one open and a way to
+  close it; the headline typed with 80 characters, a new line, emoji and French accents is the one saved; caption
+  style and size from the sheet are drawn and saved; a tap on the video plays and pauses, a caption dragged does
+  not play. Not tried on an iPhone.
+- Seen, not changed: on a 375x667 screen the captions' sheet at half height shows no phrase (the style and size
+  rows take the room) - its grip makes it taller, and it stays so; at 390x844 it shows two.
+- Underneath: `CutsEditor` `panel-open` also with Extra edits; `listed` (Check N's count and
+  header, the noises' fold open); `CaptionReview`'s no-words branch on one screen (not the quick check) is the
+  arrow and the sheet with `HookSwitch` (`sheetArrow`, `sheetApprove` shared with the usual return).
+  `CampaignApp.saveHeadline` reads `jobsRef`: it runs as the edit screen closes with the box open, after
+  `keepEdit`, and its render's `jobs` was older. Nothing that cuts or captions changed.
+- Tested: `editToolbar.test.tsx` (a bar dragged and tapped: no panel, still picked; picked under the sheet: no
+  second panel; Extra edits hides the arrow; only noises), `editScreen.test.tsx` (the hook switched off in the timeline editor
+  stays in the sheet) - each fails on the code before. The Playwright checks are kept in
+  `/tmp/claude-0/s/041028874274/scratchpad/lcheck/` (`noscroll.cjs`, `panels.cjs`, `headline.cjs`, `race1.cjs`,
+  `edge2.cjs`, `look-taps.cjs`), screenshots in `/tmp/claude-0/s/041028874274/scratchpad/shots/lcheck/`.
+
 ## Claude's caption check: nothing paid for twice, an Undo stays undone
 - Found by testing the two changes below (Claude starting on the questions page, Back to the questions page) in
   demo mode, with Claude's answers slowed down and every request counted. Four ways it paid for nothing or put

@@ -3,7 +3,7 @@
 // the up arrow, the headline tapped on the video - Pop-in and Zooms under
 // Extra edits, and one panel open at a time.
 
-import { act, type ComponentProps } from 'react'
+import { act, useState, type ComponentProps } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -350,5 +350,104 @@ describe('the captions dragged on the video by themselves (his ask, 2026-12-15)'
     await open({ fitScreen: true, captionGrip: grip(false) })
     expect(host.querySelector('.caption-hold')).toBeNull()
     expect(host.querySelector('.caption-grip')).not.toBeNull()
+  })
+})
+
+describe('on one screen, a thing picked keeps its panel closed while its bar is used (the panel floats over the timeline)', () => {
+  const pointer = (target: Element, type: string, x: number) => {
+    const e = new MouseEvent(type, { bubbles: true, clientX: x, clientY: 10 }) as MouseEvent & { pointerId: number }
+    Object.defineProperty(e, 'pointerId', { value: 1 })
+    target.dispatchEvent(e)
+  }
+  /** Words on the video from the start, and a headline. */
+  function Page() {
+    const [text, setText] = useState('wait for it')
+    return (
+      <CutsEditor
+        fitScreen
+        name="take.mov"
+        file={null}
+        duration={10}
+        initial={[{ start: 0, end: 10 }]}
+        words={[]}
+        overlays={[{ id: 'w1', source: { kind: 'text', text: 'link in bio', style: 'outline' }, at: 0, seconds: 3, position: 'middle', widthPct: 60, center: { x: 0.5, y: 0.42 } }]}
+        headline={{ look: { text, position: 'top', style: 'outline', size: 'medium' }, seconds: 3, place: null, onPlace: () => {}, onSeconds: () => {}, onText: setText, onTextDone: () => {} }}
+        onDone={() => {}}
+        onCancel={() => {}}
+      />
+    )
+  }
+  const mount = async () => {
+    await act(async () => root.render(<Page />))
+    await act(async () => {})
+  }
+  const float = () => host.querySelector('.tl-float')
+
+  it('a bar dragged: picked, its tools in the toolbar, no panel over the bar - nor on a tap (his report 2026-12-15: no box)', async () => {
+    await mount()
+    const bar = host.querySelector('.tl-bar.words')!
+    await act(async () => pointer(bar, 'pointerdown', 100))
+    // While the finger is down too: the bar stays in view.
+    expect(float()).toBeNull()
+    await act(async () => pointer(bar, 'pointermove', 160))
+    await act(async () => pointer(bar, 'pointerup', 160))
+    expect(float()).toBeNull()
+    expect(tools()).toContain('Done')
+    expect(tools()).toContain('Delete')
+    expect(host.querySelector('.tl-bar.words')!.classList.contains('on')).toBe(true)
+    // A tap (no drag): still no box - its tools are the toolbar's row.
+    await act(async () => pointer(host.querySelector('.tl-bar.words')!, 'pointerdown', 100))
+    await act(async () => pointer(host.querySelector('.tl-bar.words')!, 'pointerup', 100))
+    expect(float()).toBeNull()
+    expect(host.querySelector('.pic-edit')).toBeNull()
+  })
+
+  it("picked on the video while the captions' sheet is up: no second panel under the sheet", async () => {
+    await mount()
+    const words = () => host.querySelector('.cuts-text-hold[aria-label^="Your words"]')!
+    document.documentElement.classList.add('caption-sheet-up')
+    try {
+      await act(async () => pointer(words(), 'pointerdown', 100))
+      await act(async () => pointer(words(), 'pointerup', 100))
+      expect(tools()).toContain('Done')
+      expect(float()).toBeNull()
+    } finally {
+      document.documentElement.classList.remove('caption-sheet-up')
+    }
+  })
+})
+
+describe("on one screen, every panel hides the captions' arrow", () => {
+  it('Extra edits too: the sheet never opens over it', async () => {
+    await open({ fitScreen: true, pops: on(), zooms: on() })
+    const section = host.querySelector('section.cuts')!
+    expect(section.classList.contains('panel-open')).toBe(false)
+    await tap(tool('Extra edits'))
+    expect(section.classList.contains('panel-open')).toBe(true)
+    await tap(tool('Back'))
+    expect(section.classList.contains('panel-open')).toBe(false)
+  })
+})
+
+describe('only short noises cut', () => {
+  const noises: CutCheck[] = [
+    { start: 2, end: 2.2, kind: 'noise', cut: true },
+    { start: 6, end: 6.3, kind: 'noise', cut: true },
+  ]
+
+  it('on one screen, Check N opens their list, unfolded - it is nowhere else there', async () => {
+    await open({ fitScreen: true, checks: noises })
+    expect(tools()).toEqual(['Overlay', 'Sound', 'Check 2'])
+    await tap(tool('Check 2'))
+    const list = host.querySelector('.tl-float .cuts-checks')!
+    expect(list.querySelector('.bank-count')?.textContent).toBe('2')
+    expect((list.querySelector('details.cuts-noises') as HTMLDetailsElement).open).toBe(true)
+    expect(list.querySelectorAll('.cuts-check').length).toBe(2)
+  })
+
+  it('where the screen scrolls, they stay folded in the list under the timeline, with no tile (as before)', async () => {
+    await open({ checks: noises })
+    expect(tools()).toEqual(['Overlay', 'Sound'])
+    expect((host.querySelector('section.cuts > .cuts-checks details.cuts-noises') as HTMLDetailsElement).open).toBe(false)
   })
 })
