@@ -3,6 +3,71 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## The Cutter: a phrase said 2, 3 or more times - every earlier try cut, only the last kept (frozen cut - his ask)
+- His ask (2026-12-15): "When I say the same phrase 2 or 3 times in a row (retakes), the Cutter must always cut
+  every earlier try and keep only the last one, automatically. No button, never ask me. Right now it only cuts the
+  first try. When I say something three times, it doesn't keep only the last one. Detection works great and I
+  trust it, so don't change how repeats are found (repeats.ts findRepeats). Only make it chain the tries and cut
+  every earlier one. This is the only change to the cut I'm allowing. Nothing else in the frozen cut changes.
+  Write in the CHANGELOG exactly what can now cut differently."
+- Why three tries kept more than the last: the caption check found the tries in pairs - try 1 with try 2, then
+  try 2 with try 3 - and each "Cut the first" cut one pair's first try. Nothing joined the pairs, and nothing was
+  cut unless he tapped.
+- Now every talking video is cut that way by itself, as the very last step of the frozen `plan.planCampaignCut`
+  - the only frozen code changed: one block at its end, and a new optional `plan.retaken`. The tries are found
+  exactly as the caption check found them - `repeats.findRepeats`, byte for byte unchanged, on the captions
+  through the cut - and the first try of every pair is cut, so only the last stays; then they are looked for again
+  on what is left, up to 4 rounds (`retakes.cutRetakes`). The "Said twice" list and its "Cut the first" button are
+  gone from the caption check (quick check, timeline page, Motion graphics' check).
+- What can now cut differently, exactly:
+  1. Every talking video heard from this version on - on the phone, on the Cutter server, batch talking clips cut
+     when dropped in (and Replace), Trial reels talking clips, Motion graphics recordings, Make now, and a
+     reaction's product clip he talks over: when a run of 3 or more words starts again within 3 words of where it
+     stopped (and within 8 s), everything from the first try's first word to the last try's first word is cut,
+     however many tries. A first try that ran on further than the second is cut in the next round, once the
+     second is out.
+  2. Where a pause sits between the tries, each earlier try's kept part goes whole - the breath before the first
+     try with it - and the last try keeps its lead-in (`retakes.wholeParts`). Where a try runs straight on from
+     other words, the cut starts at its first word.
+  3. Up to 3 words between two tries go with them (a false start: "this app makes um wait no this app makes
+     videos for me" -> "this app makes videos for me").
+  4. **A phrase repeated on purpose is cut too** - the detection he trusts can't tell it from a retake. On made-up
+     lines: "you need to do this, you need to do that, and then you post" -> "you need to do that, and then you
+     post"; "it's not about the money, it's not about the fame" -> "it's not about the fame"; "I'm going to show
+     you how, I'm going to show you why" -> "I'm going to show you why"; "This is huge. This is huge for anyone
+     posting daily." -> "This is huge for anyone posting daily."; "day one of posting, day two of posting, day
+     three" -> "day one of posting, day three". ("every single day, every single week, every single month" is
+     left alone.) When it happens, the timeline's red + brings the part back.
+  5. The cut tries' words leave the captions, the headline made from his first line, the pictures, logo and brand
+     moments said in them, and the "um" list (an "um" inside a cut try). They are kept aside on the video
+     (`plan.retaken`): a try he brings back with the timeline's red + gets its captions back - his fixed captions
+     kept (`retakes.allHeard` in `CampaignApp.followCuts`' `withRestored`), or from what was heard when he never
+     fixed one (`retakes.heardIn` in `captionWordsFor`).
+  6. A retake in the first seconds, under the headline, is cut too - the old list never showed those.
+- Unchanged: anything kept as filmed (a clip "as filmed", Two of you takes, One video new songs, talked-over step
+  captions); the plain cutter (Cut only); the silence, "um", stumble, noise, background and long-pause cuts (all
+  before this step); `findRepeats`; videos heard before this version (their cut is stored - Edit again keeps it);
+  a retake across two recordings joined with Join (each recording is cut on its own).
+- Still not cut: the same words said word for word 3 or more times in a row ("so the best way to... so the best
+  way to... so the best way to make money"). The frozen `heardLoops` takes those for the speech model making
+  words up and drops the copies before repeats are looked for, so the video keeps all the tries, captioned once.
+  Changing that means changing `heardLoops` or how repeats are found - his call.
+- Also not covered: a try brought back on a batch talking clip's own Timeline (drop-in check, clip editor) or on a
+  joined video comes back without its captions (those keep word lists of their own).
+- With captions off (no letter model), where there is no pause between tries the cut lands on the speech model's
+  word start (give or take 0.2 s): it can clip a syllable or leave a bit.
+- A `check`/`retakes` report per video says what was cut, e.g.
+  `2 earlier tries cut (5.9 s): "so the best way" 4.1->7.1 s, "so the best way" 7.1->9.7 s`.
+- Ships with ./deploy.sh; the Cutter server rebuilds itself from the push - a video sent to it while it is still
+  rebuilding is cut the old way.
+- Tested: `retakes.test.ts` (3 tries leave the last, 4 tries, a long first try, a false start, no ghost caption
+  words, untouched when nothing repeats, the cut is exactly `findRepeats(captionWords(...))` - detection
+  unchanged; a try brought back gets its captions, his fixes kept) and `retakesPlan.test.ts` (`planCampaignCut`
+  itself on a made-up take, its sound and heard words given: the tries cut, their words set aside, captioned again
+  when brought back; nothing said twice, and kept as filmed, untouched). **Not verified on his recordings or an
+  iPhone** - nothing here runs iPhone Safari or the speech model. One real 3-try take after deploying, then its
+  `retakes` report, will tell.
+
 ## No "Check again with Claude" button
 - His ask (2026-12-15): "The 'check again with Claude' about X cents of credits: we can completely remove that
   because Claude already checks it at the start, so we don't need to check it again. It's too much. It's useless."
