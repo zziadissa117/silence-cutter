@@ -142,6 +142,16 @@ describe('the quick check', () => {
     expect(host.textContent).toContain('All 1 checked')
   })
 
+  it("with Claude's answer in before it opened (the questions page), its cards are there at once", () => {
+    const answered = { texts: ['This app rocks.', 'Link in my bio.'], changed: [1], unsure: [], before: ['This app rocks.', 'Link in bio.'], cents: 1 }
+    show({ review: { onRecheck: recheck, recheckKey: 'job1', asked: { answered } } })
+    expect(host.textContent).not.toContain('Claude is reading the captions')
+    expect(host.textContent).toContain('1 of 1 to look at')
+    expect(host.querySelector('.quick-text')?.textContent).toBe('Link in my bio.')
+    expect(host.textContent).toContain('Claude changed it from Link in bio.')
+    expect(recheck).not.toHaveBeenCalled()
+  })
+
   it("Undo change puts back what was heard, and Approve takes it as it is", async () => {
     const onFinish = vi.fn()
     show({ onFinish, review: { onRecheck: recheck, recheckKey: 'job1' } })

@@ -120,6 +120,24 @@ describe('the questions Captions asks', () => {
     expect(calls.onNext).toHaveBeenCalledWith(true)
   })
 
+  it('says each change of the hook to the page around - it changes what Claude reads - and shows what it holds', async () => {
+    const onHookOn = vi.fn()
+    const onNext = vi.fn()
+    const none = () => {}
+    const page = (hookOn: boolean) => (
+      <CheckQuestions videos={[sorted()]} campaigns={[campaign]} hasHook={() => true} pictures={() => []} hookOn={hookOn} onHookOn={onHookOn} onSkipPicture={none} onChoose={none} onHeadline={none} onHeadlineDone={none} onHeadlineStyle={none} onMusic={none} onNext={onNext} onCancel={none} />
+    )
+    await act(async () => root.render(page(true)))
+    const hook = () => host.querySelector('.check-hook input[type=checkbox]') as HTMLInputElement
+    expect(hook().checked).toBe(true)
+    await act(async () => hook().click())
+    expect(onHookOn).toHaveBeenCalledWith(false)
+    await act(async () => root.render(page(false)))
+    expect(hook().checked).toBe(false)
+    await act(async () => button('Next')!.click())
+    expect(onNext).toHaveBeenCalledWith(false)
+  })
+
   it('asks no hook question for a video with no headline - just Next', async () => {
     const calls = await ask([sorted('j1', '')])
     expect(host.textContent).not.toContain('Captions on the hook?')

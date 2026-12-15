@@ -11,6 +11,9 @@
 // videos at once asks for each of them here, and the hook once for all.
 // The hook answer given last on this phone - here or on the edit screen - is
 // the one offered first (hookChoice.ts).
+// Claude starts reading the captions as this page opens (captionCheck.ts,
+// his ask 2026-12-15): the hook answer is the page around's to hold, as it
+// changes what Claude reads.
 
 import { useState, type ReactNode } from 'react'
 
@@ -34,9 +37,15 @@ export function CheckQuestions({
   pictures,
   onSkipPicture,
   clips,
+  hookOn: hookAnswer,
+  onHookOn,
   onNext,
   onCancel,
 }: {
+  /** Captions on the hook as set on this page, held by the page around
+   *  (it changes what Claude reads); absent, held here. */
+  hookOn?: boolean
+  onHookOn?: (on: boolean) => void
   /** The videos joined on before and after it, to watch, change or mute -
    *  so he sees they are in it (2026-11-06). */
   clips?: (job: Job) => ReactNode
@@ -61,7 +70,12 @@ export function CheckQuestions({
   // Set as it was last time; one tap on Next keeps it. It was two buttons to
   // choose between on every video, 25 times a day, for an answer that is
   // nearly always the last one.
-  const [hookOn, setHookOn] = useState(lastHookChoice)
+  const [ownHook, setOwnHook] = useState(lastHookChoice)
+  const hookOn = hookAnswer ?? ownHook
+  const setHookOn = (on: boolean) => {
+    setOwnHook(on)
+    onHookOn?.(on)
+  }
   const next = () => {
     if (hook) rememberHookChoice(hookOn)
     onNext(hook ? hookOn : undefined)

@@ -70,14 +70,15 @@ import { CloudError, currentSession, signOut, syncNow, type Session, type SyncSt
 import { AngleEditor, CampaignEditor } from './Editors'
 import { ChevronRight, UploadIcon } from './icons'
 import { HeadlineLook, JobRow } from './JobRow'
-import type { PictureReview } from './CaptionReview'
+import { wasChecked, type PictureReview } from './CaptionReview'
+import { CaptionChecks, START_AGAIN_MS, phraseText, phraseTexts, shownOf, type CheckInput, type CheckShape } from './captionCheck'
 import { CutsEditor } from './CutsEditor'
 import { EditScreen, type EditedCuts } from './EditScreen'
 import { VoiceSetup, voiceReminder } from './VoiceSetup'
 import { ActionTiles, CampaignRow, HomeHeader, TodayCard } from './HomeTop'
 import { WeekTracker } from './WeekTracker'
 import { CheckQuestions } from './CheckQuestions'
-import { switchHookCaptions, wordsToCheck } from './hookChoice'
+import { lastHookChoice, switchHookCaptions, wordsToCheck } from './hookChoice'
 import { keptWords, talkWords } from './talkCaptions'
 import {
   captionWords,
@@ -1289,6 +1290,12 @@ export function CampaignApp() {
   }, [])
   // Videos about to be checked, waiting on whether the hook gets captions.
   const [asking, setAsking] = useState<string[] | null>(null)
+  /** Captions on the hook as set on the questions page: it changes what
+   *  Claude reads, and Claude starts as the page opens. */
+  const [askHook, setAskHook] = useState(lastHookChoice)
+  /** Claude's caption checks this session (captionCheck.ts): started on the
+   *  questions page, taken by the edit screen, never asked twice. */
+  const [captionChecks] = useState(() => new CaptionChecks((input) => recheckCaptions(input.phrases, input.vocabulary, input.campaign, input.context)))
   // Dropped videos that are not 9:16, waiting for: cut them too, or only 9:16?
   const [askWide, setAskWide] = useState<{ order: { file: File; filming: Filming }[]; names: string[] } | null>(null)
   // A made batch video being fixed: its headline and track.
@@ -5341,6 +5348,69 @@ export function CampaignApp() {
     void recordDay(id, day, { campaignId: job.campaignId, angleId: job.angleId, headlineText: job.headlineText })
   }
 
+  /** A video as Claude's check of its captions is asked about it: where it
+   *  goes, and its words with captions on the hook or not. */
+  const checkShapeOf = (job: Job, hookOn: boolean): CheckShape => ({ job: job.id, campaign: job.campaignId, angle: job.angleId, shown: shownOf(hookFor(job), hookOn) })
+
+  /** What Claude reads of a video's captions: the phrases the edit screen
+   *  will put in front of him, worked out as it does (`review` above), and
+   *  what the video is for. None for a video with no talking, or nothing to
+   *  caption. */
+  const checkInputFor = (job: Job, hookOn: boolean): CheckInput | null => {
+    const plan = planFor(job)
+    if (!plan || !talkingIn(job)) return null
+    const words = wordsToCheck(captionWordsFor(job, plan), plan.keep, hookFor(job), hookOn)
+    const phrases = phraseTexts(words.shown.map((i) => words.all[i]))
+    if (phrases.length === 0) return null
+    return { ...checkShapeOf(job, hookOn), phrases, vocabulary: vocabularyFor(job), context: recheckContextFor(job) }
+  }
+
+  /** Claude starts reading these videos' captions, each as it is set now -
+   *  unless it already is (captionCheck.start: one check per thing asked). */
+  const startChecks = (ids: readonly string[], hookOn: (job: Job) => boolean) => {
+    if (!posting) return
+    for (const id of ids) {
+      const job = jobsRef.current.find((j) => j.id === id && j.status === 'sorted')
+      const input = job ? checkInputFor(job, hookOn(job)) : null
+      if (input) captionChecks.start(input, wasChecked(input.job))
+    }
+  }
+
+  // Claude starts reading the captions the moment the questions page opens
+  // (his ask, 2026-12-15) - each video on it with talking - not once the edit
+  // screen opens after Next, where he waited for it. What changes what Claude
+  // reads (where it goes, the headline emptied or written, the hook) starts
+  // it again a moment after he stops; Next starts at once anything still to
+  // start (answerQuestions). Only the videos on the page.
+  const askedShapes =
+    asking && posting
+      ? asking
+          .flatMap((id) => {
+            const job = jobs.find((j) => j.id === id && j.status === 'sorted')
+            return job && talkingIn(job) ? [JSON.stringify(checkShapeOf(job, askHook))] : []
+          })
+          .join('\n')
+      : ''
+  const checksOpened = useRef(false)
+  useEffect(() => {
+    if (!asking) checksOpened.current = false
+    if (!askedShapes || !asking) return
+    const ids = asking
+    if (!checksOpened.current) {
+      checksOpened.current = true
+      startChecks(ids, () => askHook)
+      return
+    }
+    const timer = window.setTimeout(() => startChecks(ids, () => askHook), START_AGAIN_MS)
+    return () => window.clearTimeout(timer)
+  }, [askedShapes]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The video on the edit screen: its check, if still waiting its turn
+  // behind the others of an Edit N, goes now.
+  useEffect(() => {
+    if (reviewJob) captionChecks.hurry(reviewJob.id)
+  }, [reviewJob?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
   /** Checks these videos' captions - first asking where each goes, its
    *  headline and music, and whether the hook gets captions (CheckQuestions). */
   const startCheck = (ids: string[]) => {
@@ -5351,6 +5421,7 @@ export function CampaignApp() {
       setReviewing(ids)
       return
     }
+    setAskHook(lastHookChoice())
     setAsking(ids)
   }
 
@@ -5368,6 +5439,9 @@ export function CampaignApp() {
   /** Keeps the hook answer on each video, when it was asked, then goes on to
    *  check them. */
   const answerQuestions = (ids: string[], hookCaptions?: boolean) => {
+    // Claude's check of each, as set here: anything not started yet (Next
+    // right after a change) starts now.
+    startChecks(ids, (job) => hookCaptions ?? Boolean(job.day?.hookCaptions))
     if (hookCaptions !== undefined) {
       for (const job of jobs) {
         if (!ids.includes(job.id) || !job.day) continue
@@ -5546,6 +5620,8 @@ export function CampaignApp() {
         pictures={picturesFor}
         onSkipPicture={setSkipPicture}
         clips={(job) => clipsField(job, true)}
+        hookOn={askHook}
+        onHookOn={setAskHook}
         onNext={(hookCaptions) => answerQuestions(asking, hookCaptions)}
         onCancel={() => setAsking(null)}
       />
@@ -5609,6 +5685,9 @@ export function CampaignApp() {
         onKeep={(keep, before) => followCuts(reviewJob.id, keep, before)}
         onChange={(words) => {
           const all = review.merge(words)
+          // Claude's fixes now in front of him are his: one he takes back
+          // stays taken back (captionCheck.seen).
+          captionChecks.seen(reviewJob.id, phraseText(words))
           setJobs((js) => js.map((j) => (j.id === reviewJob.id && j.day ? { ...j, day: { ...j.day, captions: all } } : j)))
           // Written to disk a moment later, not only on Done: checking
           // captions with the player up is when the phone is most likely to
@@ -5645,8 +5724,17 @@ export function CampaignApp() {
           riskSpans: (reviewJob.day?.plan?.checks ?? []).filter((c) => c.kind !== 'noise' && c.kind !== 'um').map((c) => ({ start: c.start, end: c.end })),
           // The "um"s cut by their sound, to listen to and put back (umFind.ts).
           ums: (reviewJob.day?.plan?.checks ?? []).filter((c) => c.kind === 'um').map((c) => ({ start: c.start, end: c.end })),
-          onRecheck: posting ? (phrases) => recheckCaptions(phrases, vocabularyFor(reviewJob), reviewJob.campaignId, recheckContextFor(reviewJob)) : undefined,
+          // Claude's check: the one the questions page started, answered or
+          // on its way - asked here only when there is none, or he asks
+          // again (captionCheck.ts).
+          onRecheck: posting
+            ? (phrases) =>
+                captionChecks.ask({ ...checkShapeOf(reviewJob, Boolean(reviewJob.day?.hookCaptions)), phrases, vocabulary: vocabularyFor(reviewJob), context: recheckContextFor(reviewJob) })
+            : undefined,
           recheckKey: reviewJob.id,
+          asked: posting
+            ? captionChecks.asked(checkShapeOf(reviewJob, Boolean(reviewJob.day?.hookCaptions)), phraseTexts(review.shown.map((i) => review.all[i])), wasChecked(reviewJob.id))
+            : undefined,
           position: reviewJob.day?.captionPosition ?? defaultCaptionPosition(),
           onPosition: (position) => setCaptionPosition(reviewJob.id, position),
           size: reviewJob.day?.captionSize ?? defaultCaptionSize(),
