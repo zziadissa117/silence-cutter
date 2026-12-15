@@ -41,7 +41,7 @@ import { LONG_SEC, TINY_SEC, cutNoise, cutOut, loneSounds, peakDbIn, peaksOf, pr
 import { partWindows } from './timedWords'
 import { findUms, heardOnlyFiller } from './umFind'
 import { withoutLoops } from './heardLoops'
-import { cutRetakes } from './retakes'
+import { cutRetakes, wordsLeft } from './retakes'
 import { BACKGROUND_RUN_SEC, backgroundGaps, surePauses, without } from './backgroundCut'
 import { chosenVoice, loadProfiles, percentile, withProfile, type Voices } from './voiceProfile'
 
@@ -536,12 +536,14 @@ export async function planCampaignCut(
     const length = (ranges: Range[]) => ranges.reduce((n, r) => n + r.end - r.start, 0)
     const seconds = length(keep) - length(retakes.keep)
     keep = retakes.keep
-    const out = (w: { start: number; end: number }) => retakes.removed.some((r) => (w.start + w.end) / 2 >= r.start && (w.start + w.end) / 2 < r.end)
+    // The speech model's own words too, each with the word of `spoken` it
+    // is - by their own rougher times the try kept lost its first word
+    // (retakes.wordsLeft). Before `spoken` loses its own.
+    words = wordsLeft(words, spoken, retakes)
     if (spoken) {
       retaken = spoken.filter((w) => retakes.gone.has(w.start))
       spoken = spoken.filter((w) => !retakes.gone.has(w.start))
     }
-    words = words.filter((w) => !out(w))
     checks = checks?.filter((c) => !retakes.removed.some((r) => c.start >= r.start && c.end <= r.end))
     report({
       page: 'campaign',

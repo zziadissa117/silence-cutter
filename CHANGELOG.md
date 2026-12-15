@@ -3,6 +3,25 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## The Cutter's retakes: the headline from his first line keeps the try kept whole (found by testing, before it shipped)
+- The speech model's own list of his words (`plan.words`) is what the headline made from his first line (Make
+  now, or when Claude's headline can't be had), the campaign a video is sorted into, Claude's headline and the
+  bank pictures and pop-up videos a name brings are read from. It lost the tries cut by its own, rougher times:
+  with a retake in his first line the headline could lose the try kept's first word ("Stop scrolling right now.
+  Stop scrolling right now." made "Scrolling right now"), keep a cut try's last word ("So so the best way...")
+  or, with the tries said straight on, lose the word just before them ("...nobody tells so the best way").
+- Now each of its words goes only when the caption word it is - the nearest said the same way, within a second -
+  went with a try (`retakes.wordsLeft`); an "um" or a piece of a word ("2", ".8", "%") by where its middle is, as
+  before. In the retakes block of `plan.planCampaignCut` - the one change to the cut he allowed; a video with
+  nothing said twice is exactly as before (tested to the byte).
+- What can show differently from the entries below: only those words. The cut, the captions and everything
+  else are unchanged.
+- Tested: `retakesPlan.test.ts` (all three pacings, the speech model's times off by up to 0.2 s, the letter model
+  or not, tries with a pause, a false start, said straight on: the headline from his first line and every word of
+  `plan.words` exactly the words kept) and `retakes.test.ts` (`wordsLeft` itself). In testing, 2,016 made-up
+  takes, "um"s cut or not: none off.
+- Ships with the entries below: ./deploy.sh.
+
 ## The Cutter's retakes: never a word outside the tries (found by testing, before it shipped)
 - Testing the retake cut below - which has not reached his phone yet - found three ways it could take what it
   must not. All fixed in `retakes.ts` (the retakes' own file); `plan.ts`, `findRepeats` and the rest of the
@@ -46,7 +65,7 @@ underneath. Kept up to date with each commit.
   through the cut - and the first try of every pair is cut, so only the last stays; then they are looked for again
   on what is left, up to 4 rounds (`retakes.cutRetakes`). The "Said twice" list and its "Cut the first" button are
   gone from the caption check (quick check, timeline page, Motion graphics' check).
-- What can now cut differently, exactly:
+- What can now cut or show differently, exactly:
   1. Every talking video heard from this version on - on the phone, on the Cutter server, batch talking clips cut
      when dropped in (and Replace), Trial reels talking clips, Motion graphics recordings, Make now, and a
      reaction's product clip he talks over: when a run of 3 or more words starts again within 3 words of where it
@@ -67,11 +86,15 @@ underneath. Kept up to date with each commit.
      posting daily." -> "This is huge for anyone posting daily."; "day one of posting, day two of posting, day
      three" -> "day one of posting, day three". ("every single day, every single week, every single month" is
      left alone.) When it happens, the timeline's red + brings the part back.
-  5. The cut tries' words leave the captions, the headline made from his first line, the pictures, logo and brand
-     moments said in them, and the "um" list (an "um" inside a cut try). They are kept aside on the video
-     (`plan.retaken`): a try he brings back with the timeline's red + gets its captions back - his fixed captions
-     kept (`retakes.allHeard` in `CampaignApp.followCuts`' `withRestored`), or from what was heard when he never
-     fixed one (`retakes.heardIn` in `captionWordsFor`).
+  5. The cut tries' words - and only theirs - leave the captions, the "um" list (an "um" inside a cut try), the
+     pictures, logo and brand moments said in them, and the speech model's own word list (`plan.words`), which
+     the headline made from his first line, the campaign the video is sorted into, Claude's headline and the bank
+     pictures and pop-up videos a name brings are read from. Each of its words goes with the caption word it is
+     (`retakes.wordsLeft`): the try kept keeps every word ("Stop scrolling right now", never "Scrolling right
+     now"), no word of a cut try stays, and the word just before the tries stays. The cut tries' words are kept
+     aside on the video (`plan.retaken`): a try he brings back with the timeline's red + gets its captions back -
+     his fixed captions kept (`retakes.allHeard` in `CampaignApp.followCuts`' `withRestored`), or from what was
+     heard when he never fixed one (`retakes.heardIn` in `captionWordsFor`).
   6. A retake in the first seconds, under the headline, is cut too - the old list never showed those.
   7. Two words heard at the very same moment right where a cut would go (the word before the first try and its
      first word, or the last word of a try and the first of the next): that try is left in, as before - nothing
@@ -91,11 +114,6 @@ underneath. Kept up to date with each commit.
   lands on the speech model's word start (give or take 0.2 s): it can clip the start of the try kept or leave a
   bit of the one before. Everywhere else (a pause cut between them, or the letter model on) the tries go whole
   and nothing else is touched.
-- The headline made from his first line (Make now, or when Claude's headline can't be had) and which bank
-  pictures and pop-up videos a name brings read the speech model's own word list (`plan.words`), whose words are
-  taken out by their own rougher times: with a retake in his first line, that headline can now and then lose the
-  kept try's first word ("Scrolling right now") or keep the cut try's last ("So so the best way") - before this
-  it was the whole doubled line.
 - A `check`/`retakes` report per video says what was cut, e.g.
   `2 earlier tries cut (5.9 s): "so the best way" 4.1->7.1 s, "so the best way" 7.1->9.7 s`.
 - Ships with ./deploy.sh; the Cutter server rebuilds itself from the push - a video sent to it while it is still
