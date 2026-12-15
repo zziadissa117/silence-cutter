@@ -14,21 +14,21 @@ vi.mock('./store', () => ({
   retireBankFiles: vi.fn(async () => {}),
 }))
 vi.mock('./talkLink', () => ({ downloadFile: vi.fn(async () => null) }))
+// The clip, read when the test says so (`clip.read()`), as the phone reads
+// it from its storage a moment later - never by a clock, which a busy
+// machine outran.
+const clip = vi.hoisted(() => ({ read: null as null | (() => void) }))
 vi.mock('./clipEdit', async (original) => ({
   ...(await original<Record<string, unknown>>()),
-  // Read a moment later, as the phone reads the clip from its storage.
   sourceOf: vi.fn(
     () =>
-      new Promise((resolve) =>
-        setTimeout(
-          () =>
-            resolve({
-              source: { fileId: 'h1', size: 1, type: 'video/mp4', keep: [{ start: 0, end: 4 }], words: [], duration: 4, effects: {}, brandWords: [], voice: false, seed: 'h1', self: true },
-              recording: new Blob(['clip'], { type: 'video/mp4' }),
-            }),
-          20,
-        ),
-      ),
+      new Promise((resolve) => {
+        clip.read = () =>
+          resolve({
+            source: { fileId: 'h1', size: 1, type: 'video/mp4', keep: [{ start: 0, end: 4 }], words: [], duration: 4, effects: {}, brandWords: [], voice: false, seed: 'h1', self: true },
+            recording: new Blob(['clip'], { type: 'video/mp4' }),
+          })
+      }),
   ),
 }))
 // The timeline (tested in its own files). Like the real one it takes its
@@ -75,7 +75,10 @@ describe("the clip screen's Length", () => {
     const length = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Length') as HTMLButtonElement
     await act(async () => length.click())
     expect(document.body.textContent).toContain('Getting the clip…')
-    await act(() => new Promise((resolve) => setTimeout(resolve, 60)))
+    // Read now: the timeline opens with the clip's parts (opened before the
+    // read, it would show none).
+    await act(async () => clip.read?.())
+    for (let turn = 0; turn < 50 && !document.body.querySelector('.timeline-parts'); turn++) await act(() => new Promise((resolve) => setTimeout(resolve, 10)))
     expect(document.body.querySelector('.timeline-parts')?.textContent).toBe('[{"start":0,"end":4}]')
   })
 })
