@@ -386,3 +386,81 @@ describe('only after a pause (his answer, 2026-12-15: "Only cut after a pause")'
     expect(cutRetakes(words, keep, true).keep).toEqual(keep)
   })
 })
+
+describe('a pause the sound found counts too, though the cut kept it (his answer, 2026-12-15: "Yes count it")', () => {
+  // IMG_2935 on his iPhone (2026-12-15): "And you probably already tried to
+  // fix it." twice, one kept part over both (36.84-42.77 s), both tries left in.
+  const keep = [{ start: 36.84, end: 42.77 }, { start: 43.78, end: 45.44 }]
+  const after = 'Wolf power alone is not'
+  // The speech model's own times on that run: the second "And" timed 1.74 s
+  // long, over the pause.
+  const heard = [at('And', 36.76, 0.18), at('you', 36.94, 0.3), at('probably', 37.26, 0.32), at('already', 37.58, 0.22), at('tried', 37.8, 0.12), at('to', 37.98, 0.14), at('fix', 38.02, 0.48), at('it.', 38.5, 0.68), at('And', 39.26, 1.74), at('you', 41.06, 0.1), at('probably', 41.06, 0.54), at('already', 41.6, 0.24), at('tried', 41.84, 0.16), at('to', 42.02, 0.14), at('fix', 42.16, 0.44), at('it.', 42.6, 0.98), at('Wolf', 43.88, 0.16), at('power', 44.12, 0.2), at('alone', 44.32, 0.24), at('is', 44.56, 0.18), at('not', 44.7, 0.48)]
+  // The letter model's times on that run (what the captions use).
+  const timed = [at('And', 36.92, 0.08), at('you', 37.04, 0.08), at('probably', 37.2, 0.26), at('already', 37.6, 0.32), at('tried', 37.94, 1.52), at('to', 39.52, 0.08), at('fix', 40.16, 0.17), at('it.', 40.49, 0.22), at('And', 41.01, 0.06), at('you', 41.11, 0.08), at('probably', 41.27, 0.22), at('already', 41.55, 0.26), at('tried', 41.89, 0.22), at('to', 42.15, 0.06), at('fix', 42.29, 0.12), at('it.', 42.51, 0.14), at('Wolf', 43.88, 0.18), at('power', 44.08, 0.24), at('alone', 44.38, 0.26), at('is', 44.74, 0.06), at('not', 44.88, 0.14)]
+  const pause = { start: 39.3, end: 40.9 }
+  const balanced = (silences: Range[]) => ({ silences, shortest: 0.35 })
+
+  it('IMG_2935, the speech model\'s times: the first try now goes', () => {
+    expect(cutRetakes(heard, keep, true).cut).toEqual([])
+    const r = cutRetakes(heard, keep, true, balanced([pause]))
+    expect(r.cut).toHaveLength(1)
+    expect(inVideo(r.keep, 36.76, 39.18)).toBe(0)
+    expect(captionsOf(heard, r)).toBe(`And you probably already tried to fix it. ${after}`)
+  })
+
+  it('IMG_2935, the letter model\'s times: the first try goes when the pause the sound found reaches past the middle of its last word', () => {
+    expect(cutRetakes(timed, keep, false).cut).toEqual([])
+    const r = cutRetakes(timed, keep, false, balanced([pause]))
+    expect(r.keep).toEqual([{ start: 41.01, end: 42.77 }, keep[1]])
+    expect(captionsOf(timed, r, false)).toBe(`And you probably already tried to fix it. ${after}`)
+    // A pause those times put inside the first try - before its "to fix it."
+    // - is no pause between the tries: both stay.
+    expect(cutRetakes(timed, keep, false, balanced([{ start: 39.3, end: 40.1 }])).cut).toEqual([])
+  })
+
+  it('a pause shorter than his pacing cuts is no pause', () => {
+    const short = [{ start: 39.3, end: 39.6 }]
+    expect(cutRetakes(heard, keep, true, { silences: short, shortest: 0.35 }).cut).toEqual([])
+    expect(cutRetakes(heard, keep, true, { silences: short, shortest: 0.2 }).cut).toHaveLength(1)
+  })
+
+  it('his lines said straight through stay, whatever pauses the sound found before and after them', () => {
+    const lines = [
+      ['you can be good at making study type videos,', 'you can be good at making reaction videos.'],
+      ['one with the jeans,', 'one with the sports betting.'],
+      ['not for you,', 'not for you.'],
+      ['a little bit of time or', 'a little bit of money.'],
+      ["how much I made today, that's", 'how much I made while I was sleeping.'],
+    ]
+    for (const [say, again] of lines) {
+      const words = speak([{ say: 'okay.' }, { say, pauseBefore: 0.9 }, { say: again, pauseBefore: 0.05 }, { say: 'that is it.', pauseBefore: 0.9 }])
+      const keep = keepOf(words)
+      expect(findRepeats(captionWords(words, keep))).toHaveLength(1)
+      const end = (k: number) => words[k].end
+      const first = words.findIndex((w, k) => k > 0 && w.start - end(k - 1) > 0.5)
+      const last = words.length - 3
+      const sound = balanced([{ start: end(first - 1) + 0.05, end: words[first].start - 0.05 }, { start: end(last - 1) + 0.05, end: words[last].start - 0.05 }])
+      expect(cutRetakes(words, keep, true, sound).keep, say).toEqual(keep)
+    }
+  })
+
+  it('a pause after the next try\'s first word is not one between the tries', () => {
+    const words = speak([{ say: 'so the best way to make' }, { say: 'so', pauseBefore: 0.05 }, { say: 'the best way to make money.', pauseBefore: 0.7 }])
+    const keep = [{ start: words[0].start - 0.12, end: words[words.length - 1].end + 0.12 }]
+    const so = words[6]
+    expect(cutRetakes(words, keep, true, balanced([{ start: so.end + 0.03, end: words[7].start - 0.03 }])).cut).toEqual([])
+  })
+
+  it('three tries in one kept part: each goes by the pause the sound found after it', () => {
+    const tries = (first: number, second: number) => speak([{ say: 'so the best way to make' }, { say: 'so the best way', pauseBefore: first }, { say: 'so the best way to make money.', pauseBefore: second }])
+    const run = (words: WordChunk[]) => {
+      const keep = [{ start: words[0].start - 0.12, end: words[words.length - 1].end + 0.12 }]
+      const silences = words.slice(1).flatMap((w, k) => (w.start - words[k].end > 0.5 ? [{ start: words[k].end + 0.03, end: w.start - 0.03 }] : []))
+      const r = cutRetakes(words, keep, true, balanced(silences))
+      return text(captionWords(words.filter((w) => !r.gone.has(w.start)), r.keep, { rough: true }))
+    }
+    expect(run(tries(0.7, 0.05))).toBe('so the best way so the best way to make money.')
+    expect(run(tries(0.05, 0.7))).toBe('so the best way to make money.')
+    expect(run(tries(0.05, 0.05))).toBe('so the best way to make so the best way so the best way to make money.')
+  })
+})

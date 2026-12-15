@@ -10,7 +10,7 @@ const take = vi.hoisted(() => ({
   levels: [] as { time: number; db: number }[],
   heard: [] as { text: string; start: number; end: number }[],
   /** When each word was really said - what the letter model times. */
-  said: [] as { text: string; start: number; end: number }[],
+  said: [] as { text: string; start: number; end: number; timedEnd?: number }[],
   reports: [] as { phase?: string; message?: string }[],
   /** The plan as it was before this step: cutRetakes finds nothing. */
   noRetakes: false,
@@ -66,8 +66,8 @@ import { firstLineHeadline } from './sort'
 
 /** A take: his words at these times (the sound loud while each is said,
  *  the room quiet between), heard by the speech model as late as it hears. */
-function record(parts: { say: string; pauseBefore?: number; tag?: string }[], { scatter = 0, seed = 1 } = {}) {
-  const said: { text: string; start: number; end: number; tag: string }[] = []
+function record(parts: { say: string; pauseBefore?: number; tag?: string; runOn?: number }[], { scatter = 0, seed = 1 } = {}) {
+  const said: { text: string; start: number; end: number; tag: string; timedEnd?: number }[] = []
   let t = 0.6
   for (const p of parts) {
     t += p.pauseBefore ?? 0
@@ -75,6 +75,9 @@ function record(parts: { say: string; pauseBefore?: number; tag?: string }[], { 
       said.push({ text: ` ${word}`, start: +t.toFixed(3), end: +(t + 0.32).toFixed(3), tag: p.tag ?? '' })
       t += 0.38
     }
+    // The letter model times the part's last word running on into the pause
+    // after it - stretched over it, as on his IMG_2935.
+    if (p.runOn) said[said.length - 1].timedEnd = +(said[said.length - 1].end + p.runOn).toFixed(3)
   }
   take.duration = +(t + 0.8).toFixed(2)
   take.levels = Array.from({ length: Math.round(take.duration / 0.02) }, (_, i) => {
@@ -104,7 +107,7 @@ class LetterModel {
   postMessage(request: { windows: { words: { text: string; start: number; end: number }[] }[] }) {
     const words = request.windows.flatMap((w) => w.words).map((w) => {
       const near = take.said.filter((s) => s.text === w.text).sort((a, b) => Math.abs(a.start - w.start) - Math.abs(b.start - w.start))[0]
-      return near ? { text: w.text, start: +(near.start + ALIGNED_LATE_SEC).toFixed(3), end: +(near.end + ALIGNED_LATE_SEC).toFixed(3) } : { ...w, aligned: false }
+      return near ? { text: w.text, start: +(near.start + ALIGNED_LATE_SEC).toFixed(3), end: +((near.timedEnd ?? near.end) + ALIGNED_LATE_SEC).toFixed(3) } : { ...w, aligned: false }
     })
     setTimeout(() => this.onmessage?.({ data: { type: 'done', words, fillers: [] } }), 0)
   }
@@ -422,5 +425,50 @@ describe('only after a pause, through planCampaignCut (his answer, 2026-12-15)',
     record([{ say: "I've been doing his cars" }, { say: Array.from({ length: 12 }, () => 'what is this guy,').join(' ') }, { say: 'make 100 million.' }])
     const { before, after } = await both(talk)
     expect(JSON.stringify(after)).toBe(JSON.stringify(before))
+  })
+})
+
+describe('a pause the sound found counts too, though the cut kept it (his answer, 2026-12-15: "Yes count it")', () => {
+  // As on his IMG_2935: the letter model times a word over the pause, so the
+  // cut keeps it whole (keepWordEnds) - no gap between the tries - though the
+  // sound found the pause (0.65 s: past every pacing's shortest, short of the
+  // 0.8 s the cut takes out again whatever the words say).
+  const pauseAfter = (parts: { say: string; pauseBefore?: number; tag?: string; runOn?: number }[], said: { text: string; start: number; end: number; tag: string }[], k: number) => {
+    const words = said.length - parts.slice(k).reduce((n, p) => n + p.say.split(' ').length, 0)
+    return { start: said[words - 1].end, end: said[words].start }
+  }
+
+  it('his tries with a pause the cut kept: the first goes - every pacing, the letter model', async () => {
+    const parts = [
+      { say: 'even conversations start to feel slow.' },
+      { say: 'and you probably already tried to fix it.', pauseBefore: 0.9, tag: 'cut', runOn: 0.6 },
+      { say: 'and you probably already tried to fix it.', pauseBefore: 0.59 },
+      { say: 'will power alone is not enough.', pauseBefore: 0.9 },
+    ]
+    for (const preset of ['natural', 'balanced', 'tight'] as const) {
+      const said = record(parts)
+      const pause = pauseAfter(parts, said, 2)
+      const { before, after } = await both({ ...talk, align: true }, preset)
+      // The cut kept the pause: no gap between the tries.
+      expect(inVideo(before.keep, pause), preset).toBeCloseTo(pause.end - pause.start, 5)
+      expect(text(captionWords(after.spoken!, after.keep, { rough: !after.aligned })), preset).toBe(text(said.filter((w) => w.tag !== 'cut')))
+      for (const w of said.filter((w) => w.tag === 'cut')) expect(inVideo(after.keep, w), `${preset}: "${w.text}"`).toBeLessThan(0.01)
+    }
+  })
+
+  it('a pause the sound found inside the first try is no pause between the tries: nothing cut, the plan as before - every pacing', async () => {
+    const parts = [
+      { say: 'even conversations start to feel slow.' },
+      { say: 'and you probably already tried', pauseBefore: 0.9, runOn: 0.6 },
+      { say: 'to fix it.', pauseBefore: 0.59 },
+      { say: 'and you probably already tried to fix it.', pauseBefore: 0.05 },
+    ]
+    for (const preset of ['natural', 'balanced', 'tight'] as const) {
+      const said = record(parts)
+      const pause = pauseAfter(parts, said, 2)
+      const { before, after } = await both({ ...talk, align: true }, preset)
+      expect(inVideo(before.keep, pause), preset).toBeCloseTo(pause.end - pause.start, 5)
+      expect(JSON.stringify(after), preset).toBe(JSON.stringify(before))
+    }
   })
 })

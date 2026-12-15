@@ -531,7 +531,7 @@ export async function planCampaignCut(
   // leave the captions' words, or the captions would pull the first of them
   // back in - kept aside in `retaken`, for a try he brings back.
   let retaken: WordChunk[] | undefined
-  const retakes = cutRetakes(spoken ?? words, keep, !aligned)
+  const retakes = cutRetakes(spoken ?? words, keep, !aligned, { silences, shortest: settings.minSilenceSec })
   if (retakes.cut.length > 0) {
     const length = (ranges: Range[]) => ranges.reduce((n, r) => n + r.end - r.start, 0)
     const seconds = length(keep) - length(retakes.keep)

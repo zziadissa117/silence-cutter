@@ -3,6 +3,45 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## The Cutter's retakes: a pause the sound heard counts too, though the cut kept it (his answer)
+- On his iPhone (IMG_2935, 2026-12-15) "And you probably already tried to fix it." was said twice in a row and
+  both tries stayed: one kept part covered both (36.84-42.77 s). A word timed over the pause - the speech model
+  had the second "And" 1.74 s long - held the pause in the cut, so no pause was cut between the tries. Asked
+  "For retakes, also count a pause heard in the sound when the cut kept it?", his answer (2026-12-15): "Yes count
+  it".
+- Now an earlier try also goes when the sound itself found a pause between the tries that the cut kept: the
+  Cutter's own silence finding (`findSilentRanges`, before any word puts a pause back - the plan's `silences`,
+  handed to `retakes.cutRetakes`), at least as long as the pause his pacing cuts (0.5 s Natural, 0.35 s Balanced,
+  0.2 s Tight). It is looked for from the middle of the first try's last word to the END of the next try's
+  first word, since that word can be the one stretched over the pause (`retakes.pausedBetween`).
+- What can now cut differently, exactly: a phrase said again where the cut kept the pause between the tries - a
+  word timed over it - when the sound found that pause at least as long as his pacing's shortest, from the
+  middle of the first try's last word to the end of the next try's first word: the earlier try now goes, as one
+  with a pause the cut took out already did. Everything else stays as it was:
+  - no pause in the sound between the tries (said straight through: "not for you, not for you", "you can be
+    good at making study type videos, you can be good at making reaction videos") - both stay;
+  - a pause the sound found only inside the first try, or only after the next try's first word ends - both stay;
+  - a pause shorter than his pacing cuts - no pause;
+  - a video with nothing said twice - exactly as before, to the byte; how repeats are found (`findRepeats`) and
+    where each cut starts and ends (`heardCut`, `wholeParts`), and the words taken out (`wordsLeft`) - unchanged.
+- IMG_2935 itself: cut if the sound found its pause where the speech model heard it (after "it." ends at
+  39.18 s, before the second "And" at about 40.9 s). The letter model, whose times the cut reads, put the first
+  try's "to fix it." at 39.5-40.7 s and the second "And" at 41.01 s: by those times a pause the sound found that
+  ends before 40.6 s is inside the first try, and both stay. His audio isn't on this machine - the next run's
+  `check`/`retakes` report on that clip will tell.
+- Where the word timed over the pause is the next try's first word, stretched back into it, the cut ends where
+  that word is timed to start: the part of the pause it covers stays at the start of the try kept - it was in
+  the video before too. (On IMG_2935 the letter model times that "And" at 41.01 s, past the pause.)
+- Tested: `retakes.test.ts` (IMG_2935 with the speech model's times and with the letter model's - the first
+  try goes; a pause by the letter model's times inside the first try - both stay; a pause shorter than his
+  pacing cuts; his lines said straight through with pauses before and after them - both stay; a pause after the
+  next try's first word - both stay; three tries in one kept part, each by the pause after it) and
+  `retakesPlan.test.ts` (`planCampaignCut` on every pacing with the letter model timing a word over the pause:
+  the cut kept it, the first try now goes; a pause the cut kept inside the first try - the plan as before, to
+  the byte; the rule-zero comparison). 70 setups with nothing said twice compared, to the byte, against the
+  plan before this change.
+- Ships with ./deploy.sh; the Cutter server rebuilds itself from the push.
+
 ## Edit screen on the iPhone: the video shows the moment it opens; Edit on the headline keeps the time where it is
 - Found testing on a real iPhone (iPhone 17, iOS 26, Safari, through BrowserStack - the demo and his three raw
   clips), 2026-12-15:
@@ -555,7 +594,8 @@ underneath. Kept up to date with each commit.
      reaction's product clip he talks over: when a run of 3 or more words starts again within 3 words of where it
      stopped (and within 8 s) **after a pause** - his pacing already cut a pause (silence, or an "um") between the
      end of the first try and the start of the next (`retakes.pausedBetween`; his answer, 2026-12-15: "Only cut
-     after a pause") - everything from when the first try's first word was heard to when the next try's first
+     after a pause"), or the sound found one there at least as long as his pacing cuts that the cut kept, a word
+     timed over it (his answer, 2026-12-15: "Yes count it") - everything from when the first try's first word was heard to when the next try's first
      word was heard is cut, however many tries (`retakes.heardCut` - by when each word was heard, never by where
      its caption is shown). Each try goes by the pause after it: three tries with a pause only after the first
      keep the last two; with a pause only before the last, both earlier ones go. A first try that ran on further
