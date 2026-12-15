@@ -3,6 +3,50 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Claude starts checking the captions as soon as the questions page opens
+- His ask (2026-12-15): "Start Claude's caption check the moment the questions page opens."
+- Tap Edit: Claude starts reading the video's captions right away, while you set where it goes, the headline
+  and the music. It used to start only after Next, so you waited on "Claude is reading the captions...". Most
+  times it is done before you tap Next, and the quick check opens straight on what Claude fixed. Tap Next sooner
+  and the quick check waits for that same check: it is never asked twice, never paid twice.
+- Change something on the questions page that changes what Claude reads - where it goes, the headline emptied or
+  written, "Captions on the hook too" - and it starts again a second after you stop. Switch back and the first
+  answer is used, not paid again. With Edit 5, all five start, three at a time, in the order you will check them;
+  the one on your screen always goes first.
+- It costs what it did, about 1 to 5 cents a video. A video you back out of on the questions page is still paid
+  for, as you asked.
+- A check that failed (no signal) is sent again when you tap Next.
+- Fixed on the way: an answer from Claude that came after the cuts changed under it (Cut the first, or a cut put
+  back, while Claude was reading) was written onto the old cut's captions. Now the captions open take it, on the
+  phrases still there.
+- Not tried on an iPhone.
+- Underneath: new `captionCheck.ts` - `CaptionChecks`, one per session in `CampaignApp`, one check per video +
+  campaign + angle + phrases: `start` (questions page: as it opens, again `START_AGAIN_MS` after a change of
+  `checkShapeOf` - Goes to, headline empty or not, the hook - and on Next in `answerQuestions`; at most 3 waiting
+  their turn go at once, one set another way before its turn is never sent, `hurry` sends the one on screen),
+  `ask` (CaptionReview `onRecheck`: the same request while on its way; "Check again with Claude" asks anew; no
+  phrases, no request), `asked` (what the edit screen's CaptionReview starts from), `seen` (a fix he undid is never
+  put back by itself); `phraseTexts` groups and joins the phrases exactly as CaptionReview does (tested against
+  it); `marksFrom`/`answerOn` put an answer on the phrases there now by their text, so it survives a remount (cuts
+  changed, hook switched on the edit screen). The questions page's hook answer is held by `CampaignApp`
+  (`askHook`; `CheckQuestions` `hookOn`/`onHookOn`), so Claude reads exactly the phrases the edit screen will show.
+  `CaptionReview` `asked` (new prop, passed by the edit screen only): answered - Claude's fixes go in and its
+  marks show from the first draw, the same way as before (`phraseFor`), not by awaiting a finished promise (that
+  would turn "checking" on and off in one render and the quick check's cards would never refresh); on its way -
+  awaited instead of asked again, even on a video already marked checked. A late answer after the captions closed
+  is dropped (`alive`): only the edit screen's onChange did anything with it - the Batch clip check, Two of you,
+  Motion graphics and Trial reels pass a no-op, and pass nothing new. Server unchanged.
+- The cut and how captions are made are untouched: Claude is sent the same phrases with the same context, and its
+  fixes go in when the edit screen opens, as before, the same way.
+- Tested: `captionCheck.test.tsx` (one request for the questions page and the edit screen, under StrictMode too; a
+  changed campaign, angle or hook asks again, his own fixes don't; a failed check asked again; a few at a time;
+  answers put on moved phrases; an Undo stays undone), `captionRecheck.test.tsx` (exactly the phrases sent; answered
+  before it opened: fixes in, nothing asked; on its way: waited for, never asked twice; a late answer never put on
+  closed captions), `editScreen.test.tsx` (the quick check's card at once), `checkQuestions.test.tsx`. In demo mode
+  at iPhone size (Chrome, Claude's answer slowed to 3 s): the check went 40 to 80 ms after Edit, on the questions
+  page, once; Next after 5 s opened the quick check on Claude's card at once; Next after half a second showed
+  "Claude is reading the captions..." and then the card, from that same request; the hook switched on, off, on on
+  the questions page: one more check (8 phrases), a second after the last switch.
 ## Edit screen: no caption word doubled or lost around the headline
 - Found while testing the "Captions on the hook" switch on the edit screen (nothing he reported).
 - A fix to the first caption after the headline - yours, or Claude's - could put words in twice: "coffee app

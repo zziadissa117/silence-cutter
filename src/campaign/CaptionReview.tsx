@@ -36,6 +36,7 @@ import {
   PHRASE_HOLD_SEC,
 } from './captions'
 import { centsLabel, estimateRecheckCents, flaggedPhrases, type Span } from './captionFlags'
+import type { AskedCheck } from './captionCheck'
 import { headlineFontReady } from './headlineFont'
 import type { RecheckResult } from './posting'
 import { ChevronLeft, PauseIcon, PlayIcon } from './icons'
@@ -255,6 +256,7 @@ export function CaptionReview({
   onCaptionStyle,
   onRecheck,
   recheckKey,
+  asked,
   vocabulary = [],
   riskSpans = [],
   ums = [],
@@ -308,6 +310,11 @@ export function CaptionReview({
   /** The video's own key: Claude checks its captions by itself the first
    *  time they are opened, once (wasChecked/markChecked). */
   recheckKey?: string
+  /** Claude's check of these phrases asked for before they opened - by the
+   *  questions page (his ask, 2026-12-15) or an earlier visit: answered, its
+   *  fixes are in and its marks show from the start; on its way, it is
+   *  waited for here instead of asked again (captionCheck.ts). */
+  asked?: AskedCheck
   /** The campaign's names, for spotting a name heard wrong. */
   vocabulary?: string[]
   /** Moments of sounds the cutter cut or was unsure about. */
@@ -347,7 +354,9 @@ export function CaptionReview({
   // The phrases as heard: each keeps its moment however it is retyped.
   const [heard] = useState(() => phrasesOf(initial))
   const [asHeard] = useState(() => heard.map(textOf))
-  const [texts, setTexts] = useState(asHeard)
+  // Claude's answer, here before they opened: its fixes in from the start.
+  const [early] = useState(() => (asked && 'answered' in asked && asked.answered.texts.length === asHeard.length ? asked.answered : null))
+  const [texts, setTexts] = useState(early?.texts ?? asHeard)
   const textsRef = useRef(texts)
   textsRef.current = texts
   const phraseFor = (k: number, text: string) => (text === asHeard[k] ? heard[k] : retimePhrase(heard[k], text))
@@ -361,8 +370,10 @@ export function CaptionReview({
   phrasesRef.current = phrases
 
   const [checking, setChecking] = useState(false)
-  const [rechecked, setRechecked] = useState<{ changed: Set<number>; unsure?: Set<number>; cents: number; before: string[]; error?: string } | null>(null)
-  const [onlyFlagged, setOnlyFlagged] = useState(false)
+  const [rechecked, setRechecked] = useState<{ changed: Set<number>; unsure?: Set<number>; cents: number; before: string[]; error?: string } | null>(() =>
+    early ? { changed: new Set(early.changed), unsure: early.unsure ? new Set(early.unsure) : undefined, cents: early.cents, before: early.before, error: early.error } : null,
+  )
+  const [onlyFlagged, setOnlyFlagged] = useState(() => (early?.changed.length ?? 0) > 0)
   // The phrases in a sheet over the screen (CaptionSheet.tsx) - open on a
   // caption check to start with, and as he left it after.
   const [ownSheet, setOwnSheet] = useSheetPref('captions.sheet', true)
@@ -577,12 +588,14 @@ export function CaptionReview({
     }
   }, [])
 
-  const recheck = async () => {
+  const recheck = async (waiting?: Promise<RecheckResult>) => {
     if (!onRecheck || checking) return
     setChecking(true)
     const before = texts
     try {
-      const out = await onRecheck(texts)
+      const out = await (waiting ?? onRecheck(texts))
+      // Answered after these captions closed (Back, or the cuts changed under
+      // them): the ones open now take it, never these - their words are gone.
       if (!alive.current) return
       // A phrase he typed into meanwhile stays his.
       const now = textsRef.current
@@ -600,9 +613,18 @@ export function CaptionReview({
 
   // Checked by itself as the captions open - his words (2026-10-29): the
   // captions transcribed, "and then an AI looking at the actual logic". Once
-  // a video: reopened, his own edits stay as he left them.
+  // a video: reopened, his own edits stay as he left them. Asked before they
+  // opened (`asked`): its fixes kept with the rest, or its answer waited for.
   useEffect(() => {
-    if (!onRecheck || !recheckKey || wasChecked(recheckKey)) return
+    if (early && early.texts.some((t, k) => t !== asHeard[k])) onChange(heard.flatMap((_, i) => phraseFor(i, texts[i])))
+    const waiting = asked && 'waiting' in asked ? asked.waiting : null
+    if (!onRecheck || !recheckKey) return
+    if (early || waiting) {
+      markChecked(recheckKey)
+      if (waiting) void recheck(waiting)
+      return
+    }
+    if (wasChecked(recheckKey)) return
     markChecked(recheckKey)
     void recheck()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps

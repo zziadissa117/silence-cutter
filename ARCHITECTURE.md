@@ -117,7 +117,8 @@ raw video file(s)
              media/fillerWords.ts   which "um"/stumbles to cut
   -> ask     CheckQuestions.tsx (what Captions opens first): where it goes, headline + its look,
              music (JobRow.VideoFields), the pictures it shows (JobRow.PictureToggles), captions on
-             the hook - in the row only without Captions
+             the hook - in the row only without Captions; Claude's caption check starts as it opens
+             (captionCheck.ts CaptionChecks: one per video + campaign + angle + phrases)
   -> review  EditScreen.tsx: CutsEditor.tsx/cuts.ts (the cut, by hand) with CaptionReview.tsx
              (the words) under it, on one page; captions off: CutsEditor alone; captions on the
              hook switched here too (EditScreen `hook`: above Approve on the quick check, top of
@@ -1031,6 +1032,18 @@ engine/                        the engine on Railway (Python): engine/ its code,
   in the edit screen, closed to start, opened by the toolbar's Captions - `CutsEditor.onCaptionsTool`), on the
   keyboard while typing (`visualViewport`). Claude's check and the "to check" filter ride at its top; the list
   follows the playing phrase only while it is open.
+- Claude's caption check of a talking video (postiz `recheck-captions`) starts on the questions page, not the edit
+  screen (`captionCheck.ts`, his ask 2026-12-15). `CaptionChecks` (one per session, CampaignApp) keeps one check per
+  video + campaign + angle + phrases: `start` (the questions page: as it opens, again `START_AGAIN_MS` after Goes to /
+  the headline emptied or written / the hook change what Claude reads, and on Next; at most 3 waiting their turn go at
+  once, the one on screen first - `hurry`), `ask` (CaptionReview `onRecheck`: one on its way is the same request; "Check
+  again" asks anew), `asked` (what the edit screen's CaptionReview starts from - `asked.answered`: Claude's fixes put
+  in and marked at mount, synchronously, since a settled promise awaited at mount batches `checking` off with the
+  answer and QuickCheck's cards are never refreshed; `asked.waiting`: awaited instead of asked again, even on a video
+  marked checked). Answers are put on the phrases there now by text (`marksFrom`, `answerOn`), so they survive a
+  remount (cuts changed, hook switched) and a fix he undid stays undone (`seen`). A failed check is forgotten and
+  asked again. CaptionReview drops an answer that lands after it unmounted (`alive`) - its onChange would write the
+  old cut's words.
 - A change to a render function must keep preview and real frames on the same code.
 - A finished video is copied to private storage the moment it is made; do not
   rely on the list for it. That copy is let go once Postiz has the video (`outbox.copyDone`: scheduled/error with
