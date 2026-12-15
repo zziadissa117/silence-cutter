@@ -1971,7 +1971,7 @@ export function BatchView({
           <span className="label">Name</span>
           <input type="text" value={f.name} maxLength={60} aria-label="Format name" onChange={(e) => changeFormat(f.id, { name: e.target.value })} />
         </label>
-        <p className="hint tip">You typing at your laptop with the chat over you, then your screen recording on top and you watching under it. Any clip goes with any other - never the same video twice.</p>
+        <p className="hint tip">You typing at your laptop with the chat over you, then you on top watching and your screen recording under you. Any clip goes with any other - never the same video twice.</p>
         <div className="format-section">
           <div className="format-section-title">The first seconds</div>
           {list('reactions', 'You typing at your laptop', 'Full screen, the title on top, the chat over you. Its own sound kept (the typing).', f.id, undefined, 'none')}
@@ -1979,8 +1979,8 @@ export function BatchView({
         </div>
         <div className="format-section">
           <div className="format-section-title">Then</div>
-          {list('products', 'Your screen recording', 'On top, its own sound kept, the steps already written in it. The video lasts as long as it does.', f.id, undefined, 'none')}
-          {list('reactions', 'You watching', 'Under your recording, no sound. A different take every 7 seconds or so - add a few.', f.id, undefined, 'face')}
+          {list('products', 'Your screen recording', 'Under you, its own sound kept, the steps already written in it. The video lasts as long as it does.', f.id, undefined, 'none')}
+          {list('reactions', 'You watching', 'On top, over your recording, no sound. A different take every 7 seconds or so - add a few.', f.id, undefined, 'face')}
         </div>
         <div className="format-section">
           <div className="format-section-title">The end</div>

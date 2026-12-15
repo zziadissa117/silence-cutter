@@ -7,9 +7,10 @@
 //          correcting it to $250, him retyping "Hey! 250 sounds perfect :)".
 //          It lasts as long as the chat video; its sound (the typing) and his
 //          clip's own are both kept.
-//   Then   two halves, as in the reel: his screen recording on top - the
-//          steps already written in it, its own sound kept - and him under it
-//          watching, a different take every few seconds.
+//   Then   two halves: him on top watching, a different take every few
+//          seconds, and his screen recording under him - the steps already
+//          written in it, its own sound kept. (His reel has them the other
+//          way; he wants himself on top, 2026-12-15.)
 //   End    a few seconds of him full screen (the thumbs up) with the call to
 //          action ('Comment "EDIT" for the full process') - only when he has
 //          added such a clip; else the call to action over the last seconds.
@@ -28,7 +29,7 @@ export const DM_STEPS = {
 } as const
 
 /** A DM format clip's part: 'chat' - the chat video over the hook (with the
- *  products); 'face' - him watching, under the recording; 'end' - him at
+ *  products); 'face' - him watching, on top; 'end' - him at
  *  the end (with his clips). Absent: the hook (his clips) or the screen
  *  recording (the products). */
 export type DmRole = 'chat' | 'end'

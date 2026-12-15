@@ -3,6 +3,10 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## DM format: him on top, the screen recording under him
+- His answer (2026-12-15): "Put me on top". The halves swapped in `dmRender.ts`: the takes of him watching
+  fill the top half, his screen recording the bottom. Nothing else changed.
+
 ## New batch format: DM (the $25 -> $250 chat hook)
 - His ask (2026-12-15), from the reel he sent ("Trying to edit a video when suddenly... 😭").
 - Batch tab -> + Add a format -> DM. Its card, in the order a video plays:

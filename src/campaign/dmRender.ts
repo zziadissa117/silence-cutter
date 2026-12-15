@@ -4,9 +4,9 @@
 //          chat video over him (dmHook.CHAT_PLACE) - as long as the chat; his
 //          clip held on its last frame if it is shorter. His clip's sound and
 //          the chat's (the typing) both kept.
-//   Then   his screen recording on top, its own sound kept; under it him
-//          watching, a different take every few seconds (dmHook.faceTurns),
-//          their sound left out.
+//   Then   him watching on top, a different take every few seconds
+//          (dmHook.faceTurns), their sound left out; his screen recording
+//          under him, its own sound kept.
 //   End    his end clip full screen with the call to action, silent - or, with
 //          no end clip, the call to action over the last seconds.
 //
@@ -43,9 +43,9 @@ export interface DmInput {
   hook: Blob
   /** The chat video over him. */
   chat: Blob
-  /** His screen recording: the top half. */
+  /** His screen recording: the bottom half. */
   screen: Blob
-  /** Him watching, under the recording: the take the mixing picked first,
+  /** Him watching, on top: the take the mixing picked first,
    *  then the others, each with its id. */
   faces: { id: string; file: Blob }[]
   /** The take the mixing picked. */
@@ -212,9 +212,10 @@ export async function renderDm(input: DmInput, onProgress?: (fraction: number) =
           if (title) drawHeadline(ctx, title)
         } else if (t < hookLen + screenLen) {
           const into = t - hookLen
-          fill(await screenFrames.at(into), 0, 0, width, half, screen)
+          // Him on top, his recording under him (his ask, 2026-12-15).
           const watching = await faceAt(into)
-          if (watching) fill(watching.frame, 0, half, width, height - half, watching.clip)
+          if (watching) fill(watching.frame, 0, 0, width, half, watching.clip)
+          fill(await screenFrames.at(into), 0, half, width, height - half, screen)
           if (!endFrames && cta && into >= screenLen - CTA_SEC) drawHeadline(ctx, cta)
         } else if (endFrames && end) {
           fill(await endFrames.at(t - hookLen - screenLen), 0, 0, width, height, end)
