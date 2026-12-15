@@ -3,6 +3,44 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Edit screen, the video before / after: tried hard - Play waits for it, Approve waits for it, the + never under a clip
+- His ask (2026-12-15): "A + button on a white square at the very start of the first clip on the timeline, and the
+  same + button at the very end of the whole timeline ... The added video shows on the timeline as its own clip at
+  the start or end, plays in the preview, and is in the finished video ... not hiding the clip's trim arrows."
+  Everything was tried in demo mode to break it; what broke is fixed:
+- Play pressed right after you add a video (a big one), or right as the edit screen opens, now waits a moment for
+  that video and plays it. Before, Play could start without it: it played you and skipped the video before, or
+  stopped at your end without the video after.
+- Approve is dimmed while a video you just picked is still being saved. Before, tapping it then made the video
+  without the clip you had just added.
+- Dragging the start arrow of your last clip: the + at the end (or the video after) now moves with your clips. It
+  slid under the clip and its arrows while your finger was down.
+- Full screen: the video before / after shows in the same frame as you, as in the finished video. It filled the
+  whole phone - a video the shape of yours lost about a fifth of its width at the sides.
+- Overlay's "Put on at" (and Sound's time) say the same time as the timer: they were off by the length of the video
+  before.
+- A very short video before / after (or the timeline zoomed out) no longer has "Before" / "After" sticking out over
+  your first clip.
+- Tried and fine: both + at 390x844 and 375x667, clear of the trim arrows after trims, a deleted first part, a
+  split, zoomed in and out, the page never scrolls; the picker cancelled (nothing left), a non-video, a picture and
+  a format this phone can't read (said in plain words, nothing added), 4K, a portrait clip with no sound, a 0.4 s
+  and a 30 s clip, the same clip at both ends; Play from the start through both clips (picture, timer and
+  playhead together, each sound heard once, Muted silent), Pause / Play inside a clip, scrubbed into one; the
+  angle's own clip taken off one video only ("None" on the questions page, the next video still has it), Undo /
+  Redo; "Edit 2": each video keeps its own; what you put on keeps its moment; a real render with the angle's clip
+  taken off and a muted clip after: no clip before, the clip after silent, 17.28 s as the timer said.
+- **Not tried on an iPhone.**
+- Underneath:
+  - `CutsEditor.play`: `endsReady` (each clip on the timeline read off the phone - `endFilesRef` - and opened -
+    `PreviewPlayer.joinedRange` - or known not to open, `joinFailed`); not ready, the sound context is resumed in
+    the tap and `playDrawn` waits for it, up to `END_WAIT_MS` (cancelled by a Stop or another tap, `playRun`).
+  - `.tl-approve` `disabled` while `endAdding`, dimmed (`.tl-approve:disabled`).
+  - The clip after and the + after add `shift.px` (his clips' slide while a start is trimmed).
+  - `.cuts.full .review-frame video.end-view`: in the box his picture takes (`--ar`), not the whole frame.
+  - `SoundPicker` / the Overlay picker's time: `posNow` (the timer's); the check flags' label too.
+  - `EndTile`: "Before" / "After" only from `END_TAG_ROOM` px wide.
+  - Tests: `endClipsEditor.test.tsx` (the slide, Approve waiting, Play waiting, the picker's time, the short clip).
+
 ## Edit screen: a video before and after, added with a white + at each end of the timeline
 - His ask (2026-12-15): "Put back 'add a video before / after' in the edit screen ... A + button on a white square
   at the very start of the first clip on the timeline, and the same + button at the very end of the whole

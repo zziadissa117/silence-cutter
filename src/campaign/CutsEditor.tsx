@@ -145,6 +145,10 @@ interface Snapshot {
 const END_ADD = 44
 const END_GAP = 10
 const END_GAP_PICKED = 38
+/** A clip joined on narrower than this shows no "Before" / "After" on it. */
+const END_TAG_ROOM = 76
+/** How long Play waits at most for a video joined on to be ready for it. */
+const END_WAIT_MS = 4000
 /** Nothing can be put over the videos joined on: the render draws nothing
  *  over them (render.ts writeClip). */
 const ON_END_CLIP = 'Move the playhead onto your own video - the videos before and after play as they are, with nothing over them.'
@@ -597,7 +601,7 @@ const Track = memo(function Track({
           <button
             key={`flag-${i}`}
             type="button"
-            aria-label={`Check at ${formatPrecise(outputTime(keep, c.start))}`}
+            aria-label={`Check at ${formatPrecise(lead + outputTime(keep, c.start))}`}
             className={`tl-flag${focus === i ? ' on' : ''}`}
             style={{ left: (lead + outputTime(keep, c.start)) * px, width: Math.max(10, (outputTime(keep, c.end) - outputTime(keep, c.start)) * px), top: CLIP_TOP - 6 }}
             onClick={(e) => {
@@ -671,14 +675,18 @@ const EndTile = memo(function EndTile({
           src ? <img key={k} alt="" src={src} draggable={false} style={{ left: k * tile }} /> : <span key={k} className="tl-frame-empty" style={{ left: k * tile }} />,
         )}
       </div>
-      <span className="tl-end-tag" aria-hidden>
-        {muted ? (
-          <svg viewBox="0 0 24 24">
-            <path d="M4 10v4h4l5 4V6L8 10H4zM16 9l6 6M22 9l-6 6" />
-          </svg>
-        ) : null}
-        {place === 'before' ? 'Before' : 'After'}
-      </span>
+      {/* Its name only where it fits: on a short clip (or zoomed out) it
+          stuck out over his first clip. */}
+      {width >= END_TAG_ROOM ? (
+        <span className="tl-end-tag" aria-hidden>
+          {muted ? (
+            <svg viewBox="0 0 24 24">
+              <path d="M4 10v4h4l5 4V6L8 10H4zM16 9l6 6M22 9l-6 6" />
+            </svg>
+          ) : null}
+          {place === 'before' ? 'Before' : 'After'}
+        </span>
+      ) : null}
     </div>
   )
 })
@@ -2005,13 +2013,38 @@ export function CutsEditor({
     return () => URL.revokeObjectURL(next)
   }, [afterFile])
   // Opened for the Cutter's Play as they come, and again with a Play opened
-  // again; none at an end lets go of the one there.
+  // again; none at an end lets go of the one there. The file whose opening
+  // failed, by end: Play waits for the others (endsReady).
+  const joinFailed = useRef(new Map<ClipPlace, Blob>())
   useEffect(() => {
     const p = preview.current
     if (!p) return
-    void p.join('before', beforeFile)
-    void p.join('after', afterFile)
+    for (const [place, file] of [
+      ['before', beforeFile],
+      ['after', afterFile],
+    ] as const) {
+      joinFailed.current.delete(place)
+      void p.join(place, file).then((ok) => {
+        if (!ok && file && preview.current === p) joinFailed.current.set(place, file)
+      })
+    }
   }, [playerOpen, beforeFile, afterFile])
+  /** Each video joined on that is on the timeline is ready for Play: read off
+   *  the phone and opened for it - or known not to be on the phone, or not to
+   *  open on it (left out, as the finished video leaves it out). */
+  const endsReady = (p: PreviewPlayer) =>
+    (
+      [
+        ['before', beforeEnd],
+        ['after', afterEnd],
+      ] as const
+    ).every(([place, info]) => {
+      if (!info) return true
+      const file = endFilesRef.current[info.id]
+      if (file === null) return true
+      if (file === undefined) return false
+      return p.joinedRange(place) !== null || joinFailed.current.get(place) === file
+    })
   // Each loaded once its file is set, as his own video is: iOS Safari left a
   // blob video unloaded (a seek that never ends) until load() was asked for -
   // its frame would never show when the playhead comes into it.
@@ -2867,7 +2900,24 @@ export function CutsEditor({
     for (const el of videoEls.current.values()) unlock(el, unlocked.current)
     for (const el of soundEls.current.values()) unlock(el, unlocked.current)
     if (preview.current && !ownOff && playCanvas.current) {
-      playDrawn(preview.current, playCanvas.current)
+      const p = preview.current
+      if (!endsReady(p)) {
+        // A video at an end still being read off the phone or opened for
+        // Play (just added, or the screen just opened): Play waits for it a
+        // moment - started at once, it played on past it as if it weren't
+        // there (2026-12-15, tried). The sound is let start in this tap.
+        void audio.current?.resume().catch(() => {})
+        const token = ++playRun.current
+        const since = performance.now()
+        const wait = () => {
+          if (playRun.current !== token || !open.current || playingRef.current || preview.current !== p || !playCanvas.current) return
+          if (endsReady(p) || performance.now() - since > END_WAIT_MS) playDrawn(p, playCanvas.current)
+          else window.setTimeout(wait, 50)
+        }
+        window.setTimeout(wait, 50)
+        return
+      }
+      playDrawn(p, playCanvas.current)
       return
     }
     const from = playableFrom(keepRef.current, tRef.current) ?? keepRef.current[0]?.start ?? 0
@@ -3465,7 +3515,9 @@ export function CutsEditor({
     if (isWhole(o)) return
     updatePicture(o.id, { at: Math.round(sourceAt(keep, 0) * 1000) / 1000, seconds: Math.round(Math.min(longestFor(o), total) * 1000) / 1000 })
   }
-  const soundPanel = panel === 'sound' ? <SoundPicker at={formatPrecise(outT)} onPick={addSound} onClose={() => setPanel(null)} /> : null
+  // "at" on the timer's own clock: after the video joined on before him, as
+  // the timer and the timeline say it (2026-12-15, tried: they were apart by its length).
+  const soundPanel = panel === 'sound' ? <SoundPicker at={formatPrecise(posNow)} onPick={addSound} onClose={() => setPanel(null)} /> : null
   const noteCard = picNote ? (
     <p className="hint warn-text" ref={notePanel}>
       {picNote}
@@ -3473,7 +3525,7 @@ export function CutsEditor({
   ) : null
   const pickerPanel = picking ? (
     <div className="pic-picker" ref={picPanel}>
-      <div className="group-title">Put on at {formatPrecise(outT)}</div>
+      <div className="group-title">Put on at {formatPrecise(posNow)}</div>
       {/* Words first, next to the campaign's own videos and pictures (his
           ask, 2026-12-15: "Overlay offers Words next to pictures and
           videos"); its own on top, not down in the shared bank (his ask,
@@ -4038,7 +4090,9 @@ export function CutsEditor({
                   place="after"
                   file={afterFile}
                   seconds={tail}
-                  at={lead + total}
+                  // His clips slide with the finger while a start is trimmed
+                  // (shift): the clip after him goes with them, never under them.
+                  at={lead + total + (shift ? shift.px / px : 0)}
                   px={px}
                   from={marksFrom}
                   to={marksTo}
@@ -4050,7 +4104,9 @@ export function CutsEditor({
               ) : endsOn ? (
                 <EndAdd
                   place="after"
-                  left={(lead + total) * px + (clipTapped === keep.length - 1 ? END_GAP_PICKED : END_GAP)}
+                  // ...and the + after with them: under his last clip and its
+                  // arrows while its start was dragged (2026-12-15, tried).
+                  left={(lead + total) * px + (shift ? shift.px : 0) + (clipTapped === keep.length - 1 ? END_GAP_PICKED : END_GAP)}
                   busy={endAdding === 'after'}
                   onFiles={(files) => addEnd('after', files)}
                 />
@@ -4434,7 +4490,9 @@ export function CutsEditor({
               ) : null}
               {fits && approve ? (
                 // Approve in the toolbar's row, at its right (his ask, 2026-12-15).
-                <button type="button" className="btn primary tl-approve" onClick={approve.onApprove}>
+                // Not while a video from the + is still being kept: approved
+                // then, the video was made without it (2026-12-15, tried).
+                <button type="button" className="btn primary tl-approve" disabled={endAdding !== null} onClick={approve.onApprove}>
                   {approve.label}
                 </button>
               ) : null}

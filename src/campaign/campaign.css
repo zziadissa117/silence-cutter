@@ -2716,6 +2716,8 @@ html.caption-sheet-up .cuts.tiktok.fits:not(.full):not(.typing) .review-frame { 
   flex: none; margin-left: auto; position: sticky; right: 0; z-index: 1;
   max-width: 112px; min-height: 46px; padding: 6px 16px; white-space: normal; line-height: 1.15; font-size: 15px; text-align: center;
 }
+/* Waiting while a video from the + is kept: plainly not tappable yet. */
+.cuts.tiktok.fits .tl-approve:disabled { opacity: 0.45; }
 .cuts.tiktok.fits .tl-float {
   position: absolute; left: 0; right: 0; bottom: 100%; z-index: 8; box-sizing: border-box;
   max-height: min(52dvh, 470px); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
@@ -2820,6 +2822,13 @@ html.caption-sheet-up .cuts.tiktok.fits:not(.full):not(.typing) .review-frame { 
 .tl-end-tag svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .cuts .review-frame video.end-view { z-index: 0; object-fit: cover; visibility: hidden; pointer-events: none; }
 .cuts .review-frame video.end-view.on { visibility: visible; }
+/* Full screen: the frame is the whole phone and his picture sits in it as big
+   as fits; the clip fills that same box, not the whole phone - filling the
+   phone, a clip of his video's shape lost a fifth of its width (2026-12-15, tried). */
+.cuts.full .review-frame video.end-view {
+  inset: auto; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: min(100%, calc(100svh * var(--ar))); height: min(100%, calc(100vw / var(--ar)));
+}
 .cuts.at-end .review-frame > :is(.cuts-pic-preview, canvas:not(.play-canvas), .cuts-text-hold, .caption-grip, .caption-hold, .cuts-out, .cuts-guide, .headline-typing) {
   visibility: hidden !important; pointer-events: none !important;
 }

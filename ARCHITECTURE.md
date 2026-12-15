@@ -693,9 +693,11 @@ editor (`endsOn`: not on the quick check, not `cutsOnly`):
   it (a tap lands on the input itself - pick watch included); 10 px from his clip, 38 px while that clip is
   tapped (its trim arrow is 22 px plus a finger's 12). Picked: `add`, then the pick, the playhead on the new
   clip's first frame (`followEnd`), Undo-able (`record(now())` - `Snapshot.ends`). An error is the note.
+  Approve waits while a pick is still being kept (`endAdding`: approved then, the video was made without it).
+  The + after (and the clip after) slide with his clips while a clip's start is dragged (`shift`).
 - `EndTile`: the clip at its end, `ClipInfo.seconds` long (the render's own length: `openClip` `duration -
   first`), its frames (`useFilmstrip` of its file), inset 4 px on his side and edged in purple, "Before"/"After"
-  (a muted mark); tapped (`selectedEnd`/`endTapped`): Done / Muted (Sound on) / Delete in the toolbar's row
+  (a muted mark) where it fits (`END_TAG_ROOM`); tapped (`selectedEnd`/`endTapped`): Done / Muted (Sound on) / Delete in the toolbar's row
   (`muteEnd`, `removeEnd`: `endClips.offPick` - "none" over the angle's). Each change stops a drawn Play
   (`drawnEnds`).
 - The timeline is the finished video's: `lead` (the clip before) + his kept parts + `tail`; his clips, flags,
@@ -709,10 +711,13 @@ editor (`endsOn`: not on the quick check, not `cutsOnly`):
   section at once (CSS hides everything over the video; `repaint` draws nothing; what he put on rests -
   `followOverlays(to, at)`), React told only coming in or going out (and as `t`, at idle / redraw moments).
   Still, the clip's own `<video class="end-view">` shows its frame (`scrubEnd`/`seekEnd`, `fastSeek` while
-  moving, from its `first` frame; `load()` asked once its file is set, as for his own video on iOS). Overlay, Sound and their picks say to move onto his video (`ON_END_CLIP`,
+  moving, from its `first` frame; `load()` asked once its file is set, as for his own video on iOS; full
+  screen, in the box his picture takes, not the whole phone). Overlay, Sound and their picks say to move onto his video (`ON_END_CLIP`,
   gone with `leaveEnd`); the headline's bar and a bar tapped take the playhead onto his video.
 - Play: `playDrawn` asks `playClock.joinedSegments` (the clip before from where the playhead is in it, his
-  parts, the clip after; one not yet open is left out); `PreviewPlayer.join(place, file)` opens each file once
+  parts, the clip after; one that can't be opened is left out); a clip still being read off the phone or
+  opened is waited for, up to `END_WAIT_MS` (`endsReady`, `joinFailed`; the sound let start in the tap) -
+  started at once, Play played on past one just added or on a screen just opened; `PreviewPlayer.join(place, file)` opens each file once
   with `clipParts.openClip` (the render's own first frame and end); `PlaySegment.clip` makes `Run` read that
   file (`videoFor`, `audioFor` - a muted one's sound not read), draw it filling the frame (`reaction.cover`, as
   `render.writeClip`), and say where (`onTime(raw, seg)`); `lastSegment()` says where Stop was. The phone's own

@@ -16,13 +16,19 @@ import type { PlaySegment } from './playClock'
 
 // A pretend Cutter's Play: the clips joined on ready at once, the segments
 // it is asked to play kept, nothing drawn.
-const { runs, joins } = vi.hoisted(() => ({ runs: [] as { segs: PlaySegment[]; stopped: boolean }[], joins: new Map<string, Blob | null>() }))
+const { runs, joins, held } = vi.hoisted(() => ({
+  runs: [] as { segs: PlaySegment[]; stopped: boolean }[],
+  joins: new Map<string, Blob | null>(),
+  // Opening a video joined on held until released (a slow phone, a big file).
+  held: { on: false, release: [] as (() => void)[] },
+}))
 vi.mock('./previewPlayer', () => {
   class PreviewPlayer {
     static async open() {
       return new PreviewPlayer()
     }
     async join(place: string, file: Blob | null) {
+      if (held.on && file) await new Promise<void>((resolve) => held.release.push(resolve))
       joins.set(place, file)
       return file !== null
     }
@@ -62,6 +68,8 @@ const restore: (() => void)[] = []
 beforeEach(() => {
   runs.length = 0
   joins.clear()
+  held.on = false
+  held.release.length = 0
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
@@ -72,6 +80,9 @@ beforeEach(() => {
   const had = g.AudioContext
   g.AudioContext = class {
     close() {
+      return Promise.resolve()
+    }
+    resume() {
       return Promise.resolve()
     }
   }
@@ -112,6 +123,7 @@ const clip = (id: string, seconds: number): ClipInfo => ({ id, name: `${id}.mp4`
 const HOOK = clip('hook', 3)
 const SHOWCASE = clip('showcase', 4)
 const NEW = clip('new', 2.5)
+const TINY = clip('tiny', 0.4)
 
 /** The edit screen's timeline editor over a 10 s take kept whole, with the
  *  videos joined on given. */
@@ -121,7 +133,8 @@ async function open({
   quick = false,
   cutsOnly = false,
   withEnds = true,
-}: { start?: EndState; angle?: EndClips['angle']; quick?: boolean; cutsOnly?: boolean; withEnds?: boolean } = {}) {
+  approve,
+}: { start?: EndState; angle?: EndClips['angle']; quick?: boolean; cutsOnly?: boolean; withEnds?: boolean; approve?: { label: string; onApprove: () => void } } = {}) {
   const onChange = vi.fn<(state: EndState) => void>()
   const add = vi.fn(async (file: File) => {
     void file
@@ -130,7 +143,7 @@ async function open({
   const ends: EndClips = {
     start,
     angle,
-    all: [HOOK, SHOWCASE],
+    all: [HOOK, SHOWCASE, TINY],
     load: async (id) => new Blob([id], { type: 'video/mp4' }),
     add,
     onChange,
@@ -151,6 +164,7 @@ async function open({
         onDone={() => {}}
         onCancel={() => {}}
         ends={withEnds ? ends : undefined}
+        approve={approve}
       />,
     ),
   )
@@ -355,5 +369,83 @@ describe('his video after the video before, as in the finished video', () => {
     await act(async () => strip.dispatchEvent(new Event('scroll')))
     await act(async () => new Promise((r) => requestAnimationFrame(() => r(undefined))))
     expect(host.textContent).not.toContain('Move the playhead onto your own video')
+  })
+})
+
+describe('tried hard (2026-12-15)', () => {
+  it("the clip after - and the + after - slide with his clips while a clip's start is dragged, never under his last clip", async () => {
+    for (const start of [{ picks: { after: 'showcase' }, mute: {} }, { picks: {}, mute: {} }] as EndState[]) {
+      await open({ start })
+      const proto = HTMLElement.prototype as HTMLElement & { setPointerCapture?: (id: number) => void }
+      const had = proto.setPointerCapture
+      proto.setPointerCapture = () => {}
+      restore.push(() => {
+        proto.setPointerCapture = had as (id: number) => void
+      })
+      const clip = host.querySelector('.tl-clip:not(.tl-end)') as HTMLElement
+      await tap(clip)
+      const handle = host.querySelector('.tl-handle.start') as HTMLElement
+      // The finger on its start arrow, 110 px (1 s) inward, still down.
+      await act(async () => handle.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 100 })))
+      await act(async () => handle.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 210 })))
+      await act(async () => new Promise((r) => requestAnimationFrame(() => r(undefined))))
+      const left = parseFloat(clip.style.left)
+      const right = left + parseFloat(clip.style.width)
+      // About 1 s of the 10 trimmed, the clip slid under the finger: its end stays at 10 s.
+      expect(left).toBeGreaterThan(100)
+      expect(right).toBeCloseTo(10 * 110)
+      if (start.picks.after) expect(parseFloat(tile('after')!.style.left)).toBeCloseTo(right)
+      else expect(parseFloat((plus('after')!.closest('.tl-end-add-slot') as HTMLElement).style.left)).toBeGreaterThanOrEqual(right + 38)
+      await act(async () => handle.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 210 })))
+    }
+  })
+
+  it("Approve waits while a video from the + is still being kept - approved then, the video was made without it", async () => {
+    const onApprove = vi.fn()
+    const { add, onChange } = await open({ approve: { label: 'Approve', onApprove } })
+    let kept: (clip: ClipInfo) => void = () => {}
+    add.mockImplementationOnce(() => new Promise<ClipInfo>((resolve) => (kept = resolve)))
+    await pickVideo(plus('before')!)
+    const button = host.querySelector('button.tl-approve') as HTMLButtonElement
+    expect(button.disabled).toBe(true)
+    await tap(button)
+    expect(onApprove).not.toHaveBeenCalled()
+    await act(async () => kept(NEW))
+    expect(onChange).toHaveBeenLastCalledWith({ picks: { before: 'new' }, mute: {} })
+    expect(button.disabled).toBe(false)
+    await tap(button)
+    expect(onApprove).toHaveBeenCalledTimes(1)
+  })
+
+  it("Overlay's \"Put on at\" is on the timer's clock - after the video before, as the timer and the timeline say it", async () => {
+    await open({ start: { picks: { before: 'hook' }, mute: {} } })
+    const strip = host.querySelector('.cuts-strip') as HTMLElement
+    strip.scrollLeft = 5 * 110
+    await act(async () => strip.dispatchEvent(new Event('scroll')))
+    await act(async () => new Promise((r) => setTimeout(r, 150)))
+    expect(timer()).toBe('0:05.000 / 0:13.000')
+    await tap(tool('Overlay'))
+    expect(host.querySelector('.pic-picker .group-title')?.textContent).toBe('Put on at 0:05.000')
+  })
+
+  it('Play tapped while a video joined on is still being opened waits for it - started at once, it played on past it', async () => {
+    held.on = true
+    await open({ start: { picks: { after: 'showcase' }, mute: {} } })
+    await tap(host.querySelector('button.tl-play'))
+    // Not started without the clip after.
+    expect(runs).toHaveLength(0)
+    await act(async () => {
+      for (const go of held.release.splice(0)) go()
+    })
+    await act(async () => new Promise((r) => setTimeout(r, 120)))
+    expect(runs).toHaveLength(1)
+    expect(runs[0].segs.map((seg) => seg.clip?.place ?? 'him')).toEqual(['him', 'after'])
+  })
+
+  it('a clip joined on too short for its name shows none - it stuck out over his first clip', async () => {
+    await open({ start: { picks: { before: 'tiny', after: 'showcase' }, mute: {} } })
+    expect(parseFloat(tile('before')!.style.width)).toBeCloseTo(0.4 * 110)
+    expect(tile('before')!.querySelector('.tl-end-tag')).toBeNull()
+    expect(tile('after')!.querySelector('.tl-end-tag')?.textContent).toBe('After')
   })
 })
