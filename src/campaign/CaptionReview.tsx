@@ -269,6 +269,7 @@ export function CaptionReview({
   skipLabel = 'Make it without captions',
   hook,
   lookInSheet = false,
+  fitScreen = false,
 }: {
   name: string
   /** The video itself, or null while it is being fetched from storage. */
@@ -347,6 +348,12 @@ export function CaptionReview({
    *  (EditScreen only, his ask 2026-12-15: "inside the caption sheet that
    *  opens with the up arrow"). */
   lookInSheet?: boolean
+  /** The edit screen on one screen (EditScreen only, his ask 2026-12-15: "The
+   *  edit screen must never scroll"): nothing of the captions under the
+   *  timeline - Approve in the toolbar and at the top of the phrases' sheet,
+   *  "Make it without captions" and the "um"s cut in the sheet, captions
+   *  placed by dragging them on the video (no Top / Middle / Bottom). */
+  fitScreen?: boolean
 }) {
   // The phrases as heard: each keeps its moment however it is retyped.
   const [heard] = useState(() => phrasesOf(initial))
@@ -788,9 +795,9 @@ export function CaptionReview({
       className={embedded ? 'review review-embedded' : `screen review${typing ? ' typing' : ''}`}
       aria-label={`Captions for ${name}`}
     >
-      {embedded ? <div className="group-title review-embedded-title">Captions</div> : null}
+      {embedded && !fitScreen ? <div className="group-title review-embedded-title">Captions</div> : null}
       {embedded ? saidTwice : null}
-      {umsCut}
+      {fitScreen ? null : umsCut}
       {embedded ? null : (
       <div className="review-top">
         <div className="review-head">
@@ -908,10 +915,29 @@ export function CaptionReview({
             </span>
           </>
         }
+        // Approve in reach while the sheet covers the toolbar.
+        action={
+          fitScreen ? (
+            <button type="button" className="btn primary small sheet-approve" onClick={() => onApprove(words)}>
+              {approveLabel}
+            </button>
+          ) : undefined
+        }
         // The look at the sheet's bottom edge, under his thumb, the phrases
         // kept right under Claude's check (tried at its top too, 2026-12-15:
         // four rows of buttons over the first phrase).
-        foot={sheetLook}
+        foot={
+          fitScreen ? (
+            <>
+              {sheetLook}
+              <button type="button" className="linkbtn review-skip sheet-skip" onClick={() => onSkip(words)}>
+                {skipLabel}
+              </button>
+            </>
+          ) : (
+            sheetLook
+          )
+        }
         extra={
           <>
           {hook ? <HookSwitch hook={hook} disabled={checking} /> : null}
@@ -1007,11 +1033,15 @@ export function CaptionReview({
             </li>
           ))}
         </ol>
+        {/* The "um"s cut, to listen to and put back - under the phrases in
+            their sheet on the edit screen that never scrolls (his ask,
+            2026-12-15). */}
+        {fitScreen ? umsCut : null}
       </CaptionSheet>
 
       <div className="review-look">
         {clips}
-        {onPosition ? (
+        {onPosition && !fitScreen ? (
           <>
           <p className="hint caption-drag-hint">Drag the captions up or down on the video to put them anywhere - under your face. The striped parts are where TikTok and Reels put their own buttons: a guide, not a limit.</p>
           <div className="seg full caption-position" role="radiogroup" aria-label="Where the captions sit">
@@ -1115,14 +1145,16 @@ export function CaptionReview({
       </div>
 
       {bottom ? <div className="review-bottom">{bottom}</div> : null}
-      <div className="editor-foot sticky">
-        <button type="button" className="btn primary wide" onClick={() => onApprove(words)}>
-          {approveLabel}
-        </button>
-        <button type="button" className="linkbtn review-skip" onClick={() => onSkip(words)}>
-          {skipLabel}
-        </button>
-      </div>
+      {fitScreen ? null : (
+        <div className="editor-foot sticky">
+          <button type="button" className="btn primary wide" onClick={() => onApprove(words)}>
+            {approveLabel}
+          </button>
+          <button type="button" className="linkbtn review-skip" onClick={() => onSkip(words)}>
+            {skipLabel}
+          </button>
+        </div>
+      )}
     </section>
   )
 }

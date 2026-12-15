@@ -1049,13 +1049,30 @@ engine/                        the engine on Railway (Python): engine/ its code,
   speed with `playbackRate` and `preservesPitch`.
 - CutsEditor and CaptionReview hold only their head row and the video at the top (`.review-top`, sticky);
   anything else there (the caption look, the headline, the picture picker) left no room on a phone.
+- The edit screen's timeline editor is one screen that never scrolls (his ask 2026-12-15; `EditScreen` passes
+  `fitScreen` and `approve` to CutsEditor, `fitScreen` to CaptionReview; the quick check, the editor without
+  captions and the `cutsOnly` clip timelines keep the old page). `.cuts.fits` is `position: fixed; inset: 0`, a
+  flex column: `.review-top` (head row, then the frame: `flex: 1`, its width from `aspect-ratio: var(--ar)`),
+  the play row, the strip (`max-height: --strip-max`, three rows of bars, more scroll inside it), and
+  `.tl-dock` (the toolbar, with Approve pinned at its right in the default mode). The panels (Overlay and Sound
+  pickers, `pic-edit`, speeds, the naming card, the note, Check N's list - built once as `speedsPanel`,
+  `picEdit`, ... before the return) render in their old places outside fits mode and inside `FloatPanel`
+  (`.tl-float`, `bottom: 100%` of the dock, its own scroll) in it; `FloatPanel` sits on the keyboard while
+  it is up (`CaptionSheet.useKeyboard`). Check N toggles `panel` 'checks' there. Nothing under the toolbar:
+  CaptionReview's part of the page sits in `.cuts-below` (no size; its up arrow is fixed, its sheet a portal),
+  with no "Captions" title, no Top/Middle/Bottom row (`fitScreen`) and no Approve foot; the edit screen no longer
+  gets `clips` (video before/after stays on the questions page). The sheet carries Approve in its head
+  (`CaptionSheet` `action`), "Make it without captions" in its foot under the look, the "um"s cut under the
+  phrases; while it is up the frame shrinks to about 45% of the screen so the sheet has room. The caption
+  itself is dragged: `captionGrip.at(t)` (EditScreen: the caption up at that moment, its height and size) puts
+  `.caption-hold` over it while still, moving it like the grip and keeping it on let go; a tap on it plays.
 - The phrases themselves are not in the page: `CaptionSheet.tsx` puts them in a see-through sheet over the bottom of
   the screen (a portal on `document.body`, above every layer, the Batch check's too), half or three quarters of it
   (`captions.sheetTall`), closed and opened (`captions.sheet` on caption checks, open to start; `captions.sheetEdit`
   in the edit screen, closed to start, opened by its up arrow over the toolbar), on the
   keyboard while typing (`visualViewport`). Claude's check and the "to check" filter ride at its top; the list
   follows the playing phrase only while it is open. In the edit screen its foot (`CaptionSheet` `foot`, hidden
-  while typing) holds the caption style and size (`CaptionReview` `lookInSheet`, passed by `EditScreen` only:
+  while typing) holds the caption style and size and "Make it without captions", its head Approve (`CaptionReview` `lookInSheet`, passed by `EditScreen` only:
   the Batch clip check, Two of you, Motion graphics and Trial reels keep them under the video); over the dark
   editor the sheet takes the editor's purple and its segmented tokens (`html.editor-dark .caption-sheet`).
 - Claude's caption check of a talking video (postiz `recheck-captions`) starts on the questions page, not the edit

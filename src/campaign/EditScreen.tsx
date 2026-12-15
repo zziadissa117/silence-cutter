@@ -15,7 +15,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps 
 
 import type { Range } from '../media/silenceMath'
 import { CaptionReview, paintPictures, paintPopBox, usePictureStills, usePopStills, type EmbeddedVideo } from './CaptionReview'
-import { CAPTION_LEAD, captionAt, captionRanges, captionY, drawStyledCaption, type CaptionWord, PHRASE_HOLD_SEC } from './captions'
+import { CAPTION_LEAD, captionAt, captionRanges, captionScale, captionY, drawStyledCaption, type CaptionWord, PHRASE_HOLD_SEC } from './captions'
 import { CutsEditor, type CutsControl } from './CutsEditor'
 import { useSheetPref } from './CaptionSheet'
 import type { ManualPicture } from './manualPictures'
@@ -69,7 +69,7 @@ export function EditScreen({
   /** The captions he checks, through the cut as it is now. */
   shown: CaptionWord[]
   /** How the captions look, the headline and the rest under the phrases. */
-  review: Omit<ReviewProps, 'name' | 'file' | 'missing' | 'initial' | 'onChange' | 'onApprove' | 'onSkip' | 'onClose' | 'onCuts' | 'embedded' | 'hook' | 'lookInSheet'>
+  review: Omit<ReviewProps, 'name' | 'file' | 'missing' | 'initial' | 'onChange' | 'onApprove' | 'onSkip' | 'onClose' | 'onCuts' | 'embedded' | 'hook' | 'lookInSheet' | 'fitScreen'>
   /** The cuts changed (settled): the captions are to follow them. */
   onKeep: (keep: Range[], before: Range[]) => void
   /** He changed a caption. */
@@ -214,6 +214,15 @@ export function EditScreen({
                 dragY.current = null
                 review.onPosition?.(y)
               },
+              // The caption up at this moment, to drag by itself.
+              at: (t) => {
+                const all = words.current
+                const r = look.current
+                const style = r.captionStyle ?? 'word'
+                const starts = all.map((x) => x.start)
+                if (captionAt(starts, all, t, style === 'word' ? undefined : PHRASE_HOLD_SEC) < 0) return null
+                return { y: captionY(r.position ?? 'usual'), lines: style === 'word' ? 1 : 2, scale: captionScale(r.size ?? 'normal') }
+              },
             }
           : undefined
       }
@@ -222,6 +231,10 @@ export function EditScreen({
       headActions={null}
       typing={typing}
       quick={quick}
+      // One screen, nothing to scroll; Approve in the toolbar (his ask,
+      // 2026-12-15) - the words as they are now, as Back takes them.
+      fitScreen
+      approve={{ label: review.approveLabel, onApprove: () => finish('with', words.current) }}
       below={
         <CaptionReview
           key={`${id}:${JSON.stringify(applied)}:${switched}`}
@@ -232,6 +245,7 @@ export function EditScreen({
           embedded={embedded}
           quick={quick}
           lookInSheet
+          fitScreen
           hook={
             hook
               ? {
@@ -244,10 +258,7 @@ export function EditScreen({
               : undefined
           }
           sheet={{ open: sheetOpen, onOpen: setSheetOpen }}
-          onTimeline={() => {
-            setQuick(false)
-            window.scrollTo({ top: 0 })
-          }}
+          onTimeline={() => setQuick(false)}
           onChange={(next) => {
             words.current = next
             control.current?.repaint()

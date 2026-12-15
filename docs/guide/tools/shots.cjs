@@ -89,10 +89,10 @@ const MARKS = {
   '01-start-11-voice-done': (p) => [B(p, /^Done$/)],
   '01-start-12-record': (p) => [B(p, 'Record'), B(p, 'Flip camera'), B(p, /^Done/)],
   '01-start-13-recording': (p) => [B(p, 'Pause'), B(p, /Delete the last part/), B(p, /^Done/)],
-  '02-cut-02-needs-you': (p) => [B(p, /^Check captions$/).nth(0), X(p, 'Needs you ·').or(p.getByText(/^Needs you/)).first(), B(p, /^Check captions$/).nth(1)],
+  '02-cut-02-needs-you': (p) => [B(p, /^(Edit|Check captions)$/).nth(0), X(p, 'Needs you ·').or(p.getByText(/^Needs you/)).first(), B(p, /^(Edit|Check captions)$/).nth(1)],
   '02-cut-03-check-questions': (p) => [p.locator('select').first(), p.getByPlaceholder('No headline').first(), B(p, /^Next/)],
   '02-cut-04-quick-check': (p) => [B(p, /^Approve/), B(p, 'Timeline editor')],
-  '02-cut-05-timeline': (p) => [p.locator('.tl-clip').first(), B(p, /^Text$/), B(p, /^Overlay$/), B(p, /^Sound$/), B(p, /^Captions$/), B(p, /^Headline$/)],
+  '02-cut-05-timeline': (p) => [p.locator('.tl-clip').first(), B(p, /^Overlay$/), B(p, /^Sound$/), B(p, /^Extra edits$/), B(p, /^Approve/), p.locator('.caption-sheet-open')],
   '02-cut-06-clip-speed': (p) => [p.locator('.tl-speeds')],
   '02-cut-07-text': (p) => [p.getByPlaceholder('Type your words'), p.locator('.cuts-text-hold').first()],
   '02-cut-08-overlay': (p) => [B(p, /A photo or video from my phone/), p.locator('button img').first()],
@@ -296,7 +296,7 @@ const groups = {
     await toTop(page, page.getByText('Three reasons').first(), 70)
     await snap(page, '02-cut-02-needs-you')
     await scrollTop(page)
-    await tap(page, /^Check captions$/)
+    await tap(page, /^(Edit|Check captions)$/)
     await snap(page, '02-cut-03-check-questions')
     await tap(page, /^Next/)
     await page.waitForTimeout(3500)
@@ -312,7 +312,9 @@ const groups = {
     await page.locator('.tl-speeds button', { hasText: '1.25' }).click()
     await page.locator('nav.tl-tools button', { hasText: 'Back' }).click().catch(() => {})
     await page.waitForTimeout(600)
-    await tap(page, /^Text$/)
+    // His own words: Overlay's first choice, Words (no Text tool since 2026-12-15).
+    await tap(page, /^Overlay$/)
+    await page.locator('.pic-picker .pic-cell', { hasText: 'Words' }).first().click()
     await page.getByPlaceholder('Type your words').fill('Link in bio')
     await page.waitForTimeout(600)
     await snap(page, '02-cut-07-text')
@@ -326,7 +328,9 @@ const groups = {
     await toTop(page, page.getByText(/Add a sound at/), 330).catch(() => {})
     await snap(page, '02-cut-09-sound')
     await tap(page, /^Cancel$/)
-    await tap(page, /^Headline$/)
+    // The headline: picked by its bar (no Headline tool since 2026-12-15).
+    await page.evaluate(() => document.querySelector('.tl-bar.headline')?.click())
+    await page.waitForTimeout(800)
     await snap(page, '02-cut-10-headline')
     await tap(page, /^Done$/)
     await page.getByRole('button', { name: /^Captions$/ }).first().click()
