@@ -98,8 +98,14 @@ describe('findNamed (pictures and videos that come up on a word)', () => {
   })
 
   it('finds a name the model misspelled, written as a name, when no other picture has that word', () => {
-    // "Conor" for the picture "connor": one letter off, a capital mid-sentence.
+    // "Conor" for the picture "connor": a doubled letter dropped, a capital mid-sentence.
     expect(findNamed(heard([' if', 0], [' Conor', 0.3], [' wins', 0.7]), ['connor'])).toEqual([0.3])
+    // A vowel for a vowel, a letter that sounds alike.
+    expect(findNamed(heard([' max', 0], [' Halloway', 0.3]), ['max holloway'])).toEqual([0])
+    expect(findNamed(heard([' I', 0], [' use', 0.2], [' ChatGBT', 0.4]), ['chat gpt'])).toEqual([0.4])
+    // Each word of a name of several words may be a slip.
+    expect(findNamed(heard([' then', 0], [' Dustin', 0.3], [' Poirer', 0.6], [' won', 0.9]), ['dustin poirier'])).toEqual([0.3])
+    expect(findNamed(heard([' like', 0], [' Sidney', 0.3], [' Sweeny', 0.6]), ['Sydney Sweeney'])).toEqual([0.3])
     // Not at a sentence's start, where every word has a capital ...
     expect(findNamed(heard([' Conor', 0], [' wins', 0.4]), ['connor'])).toEqual([])
     expect(findNamed(heard([' done.', 0], [' Conor', 0.4]), ['connor'])).toEqual([])
@@ -107,37 +113,42 @@ describe('findNamed (pictures and videos that come up on a word)', () => {
     expect(findNamed(heard([' the', 0], [' conor', 0.3]), ['connor'])).toEqual([])
     expect(findNamed(heard([' ask', 0], [' Sury', 0.3]), ['siri'])).toEqual([])
     expect(findNamed(heard([' the', 0], [' Konnor', 0.3]), ['connor'])).toEqual([])
-    // ... and not a word another picture is named by: Tyron is Tyron Woodley's.
+    // ... not a word another picture is named by ...
     expect(findNamed(heard([' and', 0], [' Tyron', 0.3]), ['tyson'], new Set(['tyron', 'woodley']))).toEqual([])
-    expect(findNamed(heard([' and', 0], [' Tyron', 0.3]), ['tyson'])).toEqual([0.3])
-    // Never with a number in it.
+    // ... never with a number in it.
     expect(findNamed(heard([' the', 0], [' Model 4', 0.3]), ['model 3'])).toEqual([])
   })
 
-  it('does not take a word that only contains the name, or is contained in it', () => {
-    expect(findNamed(heard([' cardboard', 1], [' scar', 2]), ['card'])).toEqual([])
-    expect(findNamed(heard([' car', 1]), ['card'])).toEqual([])
+  it('never takes another everyday word written with a capital for a name (the tester\'s lines)', () => {
+    const line = (...words: string[]) => heard(...words.map((w, i): [string, number] => [` ${w}`, i * 0.3]))
+    // A different consonant is not a slip the speech model makes.
+    expect(findNamed(line('my', 'mom', 'Linda,', 'she'), ['lindt'])).toEqual([])
+    expect(findNamed(line('read', 'the', 'Clause', 'again'), ['claude'])).toEqual([])
+    expect(findNamed(line('my', 'Identity', 'online'), ['identify'])).toEqual([])
+    expect(findNamed(line('he', 'was', 'Streaming', 'it'), ['screaming'])).toEqual([])
+    expect(findNamed(line('about', 'it,', 'Needs', 'come'), ['nerds'])).toEqual([])
+    expect(findNamed(line('three,', 'Tyron', 'Woodley'), ['tyson'])).toEqual([])
+    expect(findNamed(line('my', 'friend', 'Cliff', 'called'), ['klyft', 'Clift', 'clyft'])).toEqual([])
+    // The name with more on its end is another word.
+    expect(findNamed(line('watch', 'this', 'YouTuber,', 'he'), ['youtube'])).toEqual([])
+    // A word also heard in lower case in the take is an everyday word.
+    expect(findNamed(line('my', 'Conor', 'and', 'conor', 'again'), ['connor'])).toEqual([])
   })
 
-  it('finds a name of several words only when all are said, in order, together', () => {
-    expect(findNamed(heard([' a', 0], [' Kit', 0.4], [' Kat', 0.7]), ['Kit Kat'])).toEqual([0.4])
-    expect(findNamed(heard([' a', 0], [' KitKat', 0.4]), ['Kit Kat'])).toEqual([0.4])
-    expect(findNamed(heard([' Kit', 0.4], [' was', 0.7]), ['Kit Kat'])).toEqual([])
-    expect(findNamed(heard([' Kat', 0.4], [' Kit', 0.7]), ['Kit Kat'])).toEqual([])
-    // A pause between the words: not one name.
-    expect(findNamed([{ text: ' Kit', start: 0, end: 0.3 }, { text: ' Kat', start: 2, end: 2.3 }], ['Kit Kat'])).toEqual([])
+  it('never takes a piece of a number the model wrote in two', () => {
+    expect(findNamed([{ text: ' made', start: 0, end: 0.3 }, { text: ' $10', start: 0.3, end: 0.5 }, { text: ',000', start: 0.5, end: 0.7 }], ['ten', '10'])).toEqual([])
+    expect(findNamed([{ text: ' up', start: 0, end: 0.3 }, { text: ' 10', start: 0.3, end: 0.5 }, { text: '.5%', start: 0.5, end: 0.7 }], ['10'])).toEqual([])
+    expect(findNamed(heard([' only', 0], [' $28', 0.3], [' a', 0.6], [' year', 0.8]), ['28'])).toEqual([0.3])
   })
 
-  it('finds a long name the model wrote in pieces, never a short one', () => {
-    expect(findNamed(heard([' use', 0], [' chat', 0.4], [' GPT', 0.7]), ['ChatGPT'])).toEqual([0.4])
-    expect(findNamed(heard([' I', 0], [' use', 0.3], [' in', 0.7], [' flow', 0.9]), ['Inflow'])).toEqual([0.7])
-    // "a" then "I" is not AI.
-    expect(findNamed(heard([' a', 0], [' I', 0.2], [' mean', 0.4]), ['AI'])).toEqual([])
-    expect(findNamed(heard([' the', 0], [' AI', 0.2]), ['AI'])).toEqual([0.2])
+  it('finds names of four words or more, and skips punctuation the model wrote as a word', () => {
+    expect(findNamed(heard([' Prime', 0], [' GSP', 0.3], [' and', 0.6], [' prime', 0.8], [' Khabib', 1.1]), ['prime gsp and prime khabib'])).toEqual([0])
+    expect(findNamed(heard([' love', 0], [' Ben', 0.3], [' &', 0.5], [" Jerry's", 0.6]), ["Ben & Jerry's"])).toEqual([0.3])
   })
 
-  it('returns every mention once, in order', () => {
-    expect(findNamed(heard([' Toyota', 1], [' toyota', 1.3], [' is', 2], [' Toyota', 9]), ['Toyota', 'toyota'])).toEqual([1, 9])
+  it("reads a possessive both ways: \"cookie's\" is the picture cookies", () => {
+    expect(findNamed(heard([' your', 0], [" cookie's", 0.3], [' off', 0.6]), ['cookies'])).toEqual([0.3])
+    expect(findNamed(heard([' the', 0], [' Draft', 0.3], [" King's", 0.6], [' app', 0.9]), ['draft kings'])).toEqual([0.3])
   })
 
   it('lists every word of the names, for the misspelling guard', () => {

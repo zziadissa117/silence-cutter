@@ -5129,7 +5129,7 @@ export function CampaignApp() {
     const plan = job.day?.plan
     const campaign = campaignsRef.current.find((c) => c.id === job.campaignId)
     const angle = campaign?.angles.find((a) => a.id === job.angleId)
-    return plan && angle ? picturesHeard(angle, bankRef.current, plan.words, job.campaignId) : []
+    return plan && angle ? picturesHeard(angle, bankRef.current, plan, job.campaignId, popsFor(job).videos) : []
   }
 
   const setSkipPicture = (id: string, pictureId: string, skip: boolean) => {

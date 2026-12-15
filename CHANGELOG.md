@@ -15,25 +15,34 @@ underneath. Kept up to date with each commit.
   Toyota was added listed at least one picture he never talked about.
 - Now a picture (the angle's, the campaign's or the shared bank's) and a bank video that pops up come up only
   when its name is said (`keywords.findNamed`):
-  - the word as he typed it ("Toyota's" counts); no plurals - "characters" is not the picture "character";
-  - a name of several words said together in order ("Kit Kat"), or written as one ("KitKat");
+  - the word as he typed it ("Toyota's" counts, "cookie's" is the picture cookies); no plurals - "characters"
+    is not the picture "character";
+  - a name of several words said together in order, any length ("Kit Kat", "Prime GSP and prime Khabib" -
+    names of four words never came up before), punctuation the model wrote as a word skipped ("Ben & Jerry's");
+    or all of it written as one ("KitKat");
   - a long name the speech model wrote in pieces ("chat GPT" for ChatGPT; never a short one - "a" then "I" is
     not "AI");
-  - a name the speech model misspelled ("Conor" for connor): five letters or more, no digits, one letter off
-    (two from eight letters), the same first letter, written as a name (a capital in mid-sentence, never the
-    first word of a sentence) - and not a word another picture is named by ("Tyron" stays Tyron Woodley's).
+  - never a piece of a number the model wrote in two: "$10" of "$10,000" is not the picture "10";
+  - a misspelling of a name, only the kind the speech model makes writing a name it doesn't know: a vowel for a
+    vowel ("Sidney" Sydney), letters that sound alike ("ChatGBT"), a doubled letter or a vowel dropped or added
+    ("Conor" connor, "Poirer" Poirier) - on a word of five letters or more, written as a name (a capital in
+    mid-sentence), the same first letter, never a word another picture is named by, never the name with more on
+    its end ("YouTuber"), never a word also heard in lower case in the same take. A different consonant is
+    another word: "Linda" is not Lindt, "Identity" not identify, "Clause" not Claude.
 - One picture for one name: when the campaign's own bank has a picture by that name, the shared bank's is left
-  out (Money pilot's Apple/Siri and the shared Siri both came up) (`skipPictures.bankInScope`).
-- Measured on the same 330 videos: pictures listed per video 2.95 -> 2.15; Toyota 78 -> 1, shared Siri 65 -> 0,
-  Money pilot's Apple/Siri 60 -> 19, quiet 10 -> 0, "3 times" 7 -> 0, hacker 10 -> 2.
-- The same rule everywhere: the questions page's "Pictures in this video" (`skipPictures.picturesHeard`), the
-  edit screen's timeline, the finished video and batch talking clips (`moments.wordMoments`). The logo, the
-  brand-hit zoom, sounds and the sorting of a video into its campaign still find the brand's name by its sound,
-  as before. Cutting, captions and what the speech model is told are untouched.
+  out (Money pilot's Apple/Siri and the shared Siri both came up) (`keywords.ownOverShared`).
+- The questions page's "Pictures in this video" (`skipPictures.picturesHeard`) and the video itself
+  (`moments.wordMoments`: the edit screen's timeline, the finished video, batch talking clips) now find them the
+  same way - the exact words first, then the rough ones, and the same names held back - so what is listed is
+  what shows (`keywords.namedIn`; the whole bank's name words on the look, `VideoLook.nameWords`).
+- Measured on the same 330 videos: pictures listed per video 2.95 -> 2.16; Toyota 78 -> 1, shared Siri 65 -> 0,
+  Money pilot's Apple/Siri 60 -> 19, quiet 10 -> 0, "3 times" 7 -> 0, hacker 10 -> 2; "Conor" still found.
+- Untouched: the logo, the brand-hit zoom, sounds and the sorting of a video into its campaign (they still find
+  the brand's name by its sound), the names the speech model is told before it listens, cutting and captions.
 - Still listed when said, as named: pictures named by everyday words ("views", "ten", "this guy", "cookies",
-  "character"). Your call whether those should need the word said twice.
-- Tests: `keywords.test.ts` (today/data/dude never bring up Toyota; several words, pieces, misspellings),
-  `skipPictures.test.ts` (his real lines; campaign over shared), `moments.test.ts`.
+  "character", "history", "facetime"). His call whether those should need the word said twice.
+- Checked by a second agent trying to break it (real names, 330 transcripts, 140 made-up lines); its findings
+  fixed here. Tests: `keywords.test.ts`, `skipPictures.test.ts` (his real lines), `moments.test.ts`.
 
 ## Edit screen: no noise on Play or Pause
 - His report (2026-12-15): "Why does it make a noise whenever I press play or pause when I'm in the timeline

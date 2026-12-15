@@ -17,7 +17,8 @@
 
 import { NO_EFFECTS, type AngleEffects } from './effects'
 import { effectsFor } from './defaultEffects'
-import { bankInScope, without } from './skipPictures'
+import { nameWords } from './keywords'
+import { without } from './skipPictures'
 import type { MusicLevel } from './music'
 
 export type HeadlinePosition = 'top' | 'middle' | 'bottom'
@@ -313,6 +314,9 @@ export interface VideoLook {
   /** The brand's name, for effects that fire on it even when the logo is
    *  off. */
   brandWords: string[]
+  /** Every word the pictures and bank videos are named by, whole bank, left
+   *  out or not - findNamed's `taken` (moments.wordMoments). */
+  nameWords?: string[]
 }
 
 export const LIMITS = {
@@ -481,7 +485,16 @@ export function videoLook(
           : sound.trigger,
     })),
     pictures: without(angle.pictures, skipPictures),
-    bankPictures: without(bankInScope(bank, campaign.id, angle.bank.use), skipPictures),
+    // The campaign's own pictures always (his ask, 2026-11-27: a name on them
+    // and "it pops up whenever I say the word"); the shared bank when the
+    // angle uses it; never another campaign's.
+    bankPictures: without(
+      bank.filter((p) => (p.campaignId ? p.campaignId === campaign.id : angle.bank.use)),
+      skipPictures,
+    ),
+    // Every word any picture or bank video is named by, left out or not: a
+    // misspelling of one name never brings up another's (keywords.findNamed).
+    nameWords: [...nameWords([...angle.pictures, ...bank, ...videos].map((p) => p.words))],
     bankPlacement: { position: angle.bank.position, widthPct: angle.bank.widthPct, seconds: angle.bank.seconds },
     bankVideos: angle.bank.use ? videos.filter((v) => v.words.length > 0) : [],
     mentions: angle.mentions,

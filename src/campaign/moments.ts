@@ -9,7 +9,7 @@
 // second later, while the caption was already on the word.
 
 import type { WordChunk } from '../media/fillerWords'
-import { findMentions, findNamed, firing, nameWords } from './keywords'
+import { findMentions, firing, nameWords, namedIn, ownOverShared } from './keywords'
 import type { LogoPosition, VideoLook } from './look'
 
 /** How long before its word a picture or the logo starts to come up. Its pop
@@ -58,11 +58,8 @@ export function wordMoments(
   // clearly said (keywords.findNamed) - never a word that just sounds like it
   // ("today" is not Toyota). The logo, the brand-hit zoom and sounds keep
   // finding the brand's name by its sound, as before.
-  const taken = nameWords([...look.pictures, ...look.bankPictures, ...look.bankVideos].map((p) => p.words))
-  const named = (words: string[]) => {
-    const found = firing(findNamed(exact, words, taken), look.mentions)
-    return found.length > 0 ? found : firing(findNamed(plan.words, words, taken), look.mentions)
-  }
+  const taken = new Set(look.nameWords ?? nameWords([...look.pictures, ...look.bankPictures, ...look.bankVideos].map((p) => p.words)))
+  const named = namedIn(plan, look.mentions, taken)
   const namedHeard = (words: string[]) => {
     const found = named(words)
     if (found.length === 0) notHeard.push(...words)
@@ -76,7 +73,7 @@ export function wordMoments(
     const at = handAt.get(picture.id)
     return at !== undefined ? [at] : early(namedHeard(picture.words))
   })
-  const bank = look.bankPictures
+  const bank = ownOverShared(look.bankPictures)
     .map((picture) => ({ id: picture.id, image: picture.image, ...(picture.position ? { position: picture.position } : {}), moments: early(named(picture.words)) }))
     .filter((cue) => cue.moments.length > 0)
   const videos = look.bankVideos
