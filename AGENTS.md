@@ -51,7 +51,8 @@ it back.)
 
 - Frozen: `campaign/plan.ts` (`planCampaignCut`), `campaign/pipeline.ts`
   (`listen`), `cuts.ts`, `noiseCuts.ts`, `umFind.ts`, `voiceProfile.withProfile`,
-  `timedWords.ts`, `heardLoops.ts`, `captions.ts` word timing, `media/audio.ts`,
+  `timedWords.ts`, `heardLoops.ts`, `repeats.ts` (`findRepeats`), `retakes.ts`,
+  `captions.ts` word timing, `media/audio.ts`,
   `media/silenceMath.ts`, `media/fillerWords.ts`, `media/transcribe*.ts`,
   `media/speechLanguage.ts`, and the plain cutter (`media/silenceCut.ts`,
   `App.tsx`). Their settings and numbers too: thresholds, gaps, padding,
@@ -106,6 +107,7 @@ it back.)
 
 - Render: `src/campaign/{pipeline,plan,render,reactionRender,montageRender,joinRender}.ts`
 - Pauses under a sound that never stops (a TikTok green screen video behind him): a 6 s+ kept stretch with no pause found is cut by the gaps between his words (`backgroundCut.ts`, in `plan.planCampaignCut` - his ask 2026-12-05); a pause of 0.8 s+ the sound found is always cut at the end, whatever the words put back, 0.25 s kept each side, a sounded word inside kept (`surePauses`, `without`)
+- A phrase said again (a retake - 2, 3 or more tries): every earlier try cut by itself, only the last kept - no button, nothing asked (his ask 2026-12-15; the caption check's "Said twice" list is gone). Last of all in `plan.planCampaignCut`; found by `repeats.findRepeats` on the captions through the cut, then again on what is left (up to 4 rounds): `retakes.ts` (`cutRetakes`, `wholeParts`); the tries' words taken out of `plan.spoken` and kept in `plan.retaken`, so a try brought back with the timeline's red + is captioned again (`retakes.allHeard` in `CampaignApp.followCuts`' `withRestored`, `retakes.heardIn` in `captionWordsFor`); `check`/`retakes` report per video
 - His voice measured once per person and mic (Settings -> Your voice): `VoiceSetup.tsx`, `voiceProfile.ts` (`withProfile` in `plan.planCampaignCut`); "um"s found by their sound, heard again, cut and listed (captions `UmFlags`, CutCheck kind `um`); off with Settings -> Cutting "Find the "um"s by their sound" (`umSetting.ts`, `plan` `noUms`, orders `ums`): `umFind.ts`
 - Audio: `voice.ts`, `music.ts`, `sounds.ts`; captions `captions.ts`; headline `overlay.ts`, `look.ts`; effects `effects.ts`
 - English or French, told from each video by itself (`media/speechLanguage.ts`, `transcribe.detectLanguage`, the multilingual `whisper-tiny` in `transcribe.worker.ts`; `plan.language`, `plan.frenchWords`); French skips the English letter aligner; Claude's captions, caption check, headline and motion graphics write in the language he speaks

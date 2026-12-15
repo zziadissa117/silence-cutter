@@ -97,6 +97,7 @@ import {
   setDefaultCaptionPosition,
   setDefaultCaptionSize,
 } from './captions'
+import { allHeard, heardIn } from './retakes'
 import {
   CLIP_PLACES,
   addClip,
@@ -1032,9 +1033,10 @@ export function CampaignApp() {
 
   /** Every word still in the video once it is cut: the ones he checked, or
    *  all heard - put through the cut again, so fixing the cuts after
-   *  checking the captions takes out the words that went with them. */
+   *  checking the captions takes out the words that went with them. All
+   *  heard includes a retake he brought back on the timeline (retakes.heardIn). */
   const captionWordsFor = (job: Job, plan: CampaignPlan): CaptionWord[] =>
-    captionWords(job.day?.captions ?? plan.spoken ?? plan.words, plan.keep, { rough: !plan.aligned })
+    captionWords(job.day?.captions ?? heardIn(plan, job.day?.plan?.keep ?? plan.keep, plan.keep), plan.keep, { rough: !plan.aligned })
 
   /** The captions burned into a video: every word he checked (or, if he
    *  never opened them, every word heard) said after the headline - or none,
@@ -4838,7 +4840,7 @@ export function CampaignApp() {
   const cutsWords = useMemo(
     () =>
       cutsJob
-        ? captionWords(cutsJob.day!.plan!.spoken ?? cutsJob.day!.plan!.words, [{ start: 0, end: cutsJob.day!.plan!.duration }])
+        ? captionWords(allHeard(cutsJob.day!.plan!), [{ start: 0, end: cutsJob.day!.plan!.duration }])
         : [],
     [cutsJob?.id], // eslint-disable-line react-hooks/exhaustive-deps
   )
@@ -5382,15 +5384,15 @@ export function CampaignApp() {
   }
 
   /** The cuts changed on the edit screen: the captions follow - his fixes
-   *  kept, the words of a part brought back back with it. Kept for good
-   *  when he leaves the screen. */
+   *  kept, the words of a part brought back back with it (a retake cut by
+   *  itself too: retakes.allHeard). Kept for good when he leaves the screen. */
   const followCuts = (id: string, keep: Range[], before: Range[]) =>
     setJobs((js) =>
       js.map((j) => {
         if (j.id !== id || !j.day?.plan) return j
         const plan = j.day.plan
         const same = JSON.stringify(keep) === JSON.stringify(plan.keep)
-        const captions = j.day.captions ? withRestored(j.day.captions, plan.spoken ?? plan.words, before, keep) : undefined
+        const captions = j.day.captions ? withRestored(j.day.captions, allHeard(plan), before, keep) : undefined
         return { ...j, day: { ...j.day, keep: same ? undefined : keep, ...(captions ? { captions } : {}) } }
       }),
     )
@@ -5718,7 +5720,7 @@ export function CampaignApp() {
           checks: reviewJob.day!.plan!.checks,
           peaks: reviewJob.day!.plan!.peaks,
           noiseNote: reviewJob.day!.plan!.noiseNote,
-          words: captionWords(reviewJob.day!.plan!.spoken ?? reviewJob.day!.plan!.words, [{ start: 0, end: reviewJob.day!.plan!.duration }]),
+          words: captionWords(allHeard(reviewJob.day!.plan!), [{ start: 0, end: reviewJob.day!.plan!.duration }]),
           overlays: editorOverlays(reviewJob),
           bank: editorBank(reviewJob.campaignId),
           onPhonePicture: (image) => keepPhonePicture(reviewJob.campaignId, image),
@@ -5784,7 +5786,7 @@ export function CampaignApp() {
           let captions = review.merge(words)
           // Cuts changed in the last moment, before the captions followed them.
           if (JSON.stringify(cuts.keep) !== JSON.stringify(plan.keep)) {
-            captions = withRestored(captions, plan.spoken ?? plan.words, plan.keep, cuts.keep)
+            captions = withRestored(captions, allHeard(plan), plan.keep, cuts.keep)
           }
           if (how === 'with') reportTypedBack(reviewJob, review.shown.map((i) => review.all[i]), words)
           keepEdit(reviewJob.id, cuts, captions, how)

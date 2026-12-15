@@ -44,7 +44,6 @@ import type { LogoPosition } from './look'
 import { TOGETHER_SEC, drawLogo, drawPoppedLogo, layoutLogo, sideBySide } from './overlay'
 import { logoPop } from './effects'
 import { formatTime } from './jobs'
-import { findRepeats, type Repeat } from './repeats'
 import { POP_POSITIONS, POP_SIZE, drawPop, popLayout, type PopPosition } from './popVideo'
 import { CaptionSheet, useSheetPref } from './CaptionSheet'
 import { DeadZone } from './DeadZone'
@@ -136,8 +135,6 @@ export interface EmbeddedVideo {
   subscribe(listener: (t: number, playing: boolean) => void): () => void
   /** He is typing in a phrase: the video above is made smaller. */
   onTyping(typing: boolean): void
-  /** Cuts a stretch out (the first try of a phrase said twice). */
-  cut?(range: { start: number; end: number }): void
   /** Puts a stretch that was cut back in (an "um" that wasn't one). */
   putBack?(range: { start: number; end: number }): void
 }
@@ -366,8 +363,6 @@ export function CaptionReview({
   const phraseFor = (k: number, text: string) => (text === asHeard[k] ? heard[k] : retimePhrase(heard[k], text))
   const phrases = useMemo(() => heard.map((_, k) => phraseFor(k, texts[k])), [texts]) // eslint-disable-line react-hooks/exhaustive-deps
   const words = useMemo(() => phrases.flat(), [phrases])
-  // Phrases said twice (a retake), to watch and cut the first of.
-  const repeats = useMemo(() => findRepeats(words), [words])
   /** Which phrase each word is in. */
   const owner = useMemo(() => phrases.flatMap((p, k) => p.map(() => k)), [phrases])
   const phrasesRef = useRef(phrases)
@@ -706,20 +701,6 @@ export function CaptionReview({
     />
   )
 
-  const saidTwice = (
-    <RepeatFlags
-      repeats={repeats}
-      onWatch={(r) => {
-        if (embedded) embedded.playFrom(Math.max(0, r.first - 0.3))
-        else if (video.current) {
-          video.current.currentTime = Math.max(0, r.first - 0.3)
-          void video.current.play().catch(() => {})
-        }
-      }}
-      onCut={embedded?.cut ? (r) => embedded.cut?.(r.cut) : undefined}
-    />
-  )
-
   // The caption style and size, two short rows at the bottom of the phrases'
   // sheet (the edit screen, his ask 2026-12-15) - under the video everywhere
   // else.
@@ -757,7 +738,6 @@ export function CaptionReview({
   if (embedded && quick) {
     return (
       <>
-      {saidTwice}
       {umsCut}
       <QuickCheck
         texts={texts}
@@ -796,7 +776,6 @@ export function CaptionReview({
       aria-label={`Captions for ${name}`}
     >
       {embedded && !fitScreen ? <div className="group-title review-embedded-title">Captions</div> : null}
-      {embedded ? saidTwice : null}
       {fitScreen ? null : umsCut}
       {embedded ? null : (
       <div className="review-top">
@@ -1197,30 +1176,6 @@ function UmFlags({ ums, onListen, onPutBack }: { ums: Span[]; onListen: (u: Span
               }}
             >
               Put back
-            </button>
-          ) : null}
-        </div>
-      ))}
-    </div>
-  )
-}
-
-/** Phrases he said twice (repeats.ts): each to watch, and - on the same page
- *  as the cuts - to cut the first try of. */
-function RepeatFlags({ repeats, onWatch, onCut }: { repeats: Repeat[]; onWatch: (r: Repeat) => void; onCut?: (r: Repeat) => void }) {
-  if (repeats.length === 0) return null
-  return (
-    <div className="repeat-flags">
-      <div className="label">Said twice</div>
-      {repeats.map((r) => (
-        <div className="repeat-row" key={r.first}>
-          <button type="button" className="repeat-text" onClick={() => onWatch(r)}>
-            <span>"{r.text.split(' ').length > 8 ? `${r.text.split(' ').slice(0, 8).join(' ')}…` : r.text}"</span>
-            <span className="hint"> · {formatTime(r.first)} · watch</span>
-          </button>
-          {onCut ? (
-            <button type="button" className="btn small" onClick={() => onCut(r)}>
-              Cut the first
             </button>
           ) : null}
         </div>

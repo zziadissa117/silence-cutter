@@ -161,7 +161,6 @@ export function EditScreen({
       playFrom: (t) => control.current?.playFrom(t),
       subscribe: (listener) => control.current?.subscribe(listener) ?? (() => {}),
       onTyping: setTyping,
-      cut: (range) => control.current?.cut(range),
       putBack: (range) => control.current?.putBack(range),
     }),
     [],

@@ -41,6 +41,7 @@ import { LONG_SEC, TINY_SEC, cutNoise, cutOut, loneSounds, peakDbIn, peaksOf, pr
 import { partWindows } from './timedWords'
 import { findUms, heardOnlyFiller } from './umFind'
 import { withoutLoops } from './heardLoops'
+import { cutRetakes } from './retakes'
 import { BACKGROUND_RUN_SEC, backgroundGaps, surePauses, without } from './backgroundCut'
 import { chosenVoice, loadProfiles, percentile, withProfile, type Voices } from './voiceProfile'
 
@@ -139,6 +140,10 @@ export interface CampaignPlan {
   /** Whether `spoken` was timed by the letter model, not just the speech
    *  model. */
   aligned?: boolean
+  /** The words of every earlier try of a phrase said again, cut by itself
+   *  (retakes.ts) and so left out of `spoken`: kept for a try he brings
+   *  back on the timeline, to caption it again. Absent when none was cut. */
+  retaken?: WordChunk[]
   /** Whether "um"s and stumbles were cut too. */
   cleanSpeech: boolean
   /** With cleanSpeech: how many "um"s were heard - by the speech model, and
@@ -520,11 +525,37 @@ export async function planCampaignCut(
       report({ page: 'campaign', kind: 'check', phase: 'pause back', message: `${back.length} long pause(s) the words had put back cut again: ${back.map((p) => `${p.start.toFixed(1)}-${p.end.toFixed(1)} s`).join(', ')}` })
     }
   }
+  // A phrase said again (a retake): every earlier try cut, only the last
+  // kept - found as the caption check finds them (retakes.ts; his ask,
+  // 2026-12-15). Last, on the cut as it now is. The words of the tries cut
+  // leave the captions' words, or the captions would pull the first of them
+  // back in - kept aside in `retaken`, for a try he brings back.
+  let retaken: WordChunk[] | undefined
+  const retakes = cutRetakes(spoken ?? words, keep, !aligned)
+  if (retakes.cut.length > 0) {
+    const length = (ranges: Range[]) => ranges.reduce((n, r) => n + r.end - r.start, 0)
+    const seconds = length(keep) - length(retakes.keep)
+    keep = retakes.keep
+    const out = (w: { start: number; end: number }) => retakes.removed.some((r) => (w.start + w.end) / 2 >= r.start && (w.start + w.end) / 2 < r.end)
+    if (spoken) {
+      retaken = spoken.filter((w) => retakes.gone.has(w.start))
+      spoken = spoken.filter((w) => !retakes.gone.has(w.start))
+    }
+    words = words.filter((w) => !out(w))
+    checks = checks?.filter((c) => !retakes.removed.some((r) => c.start >= r.start && c.end <= r.end))
+    report({
+      page: 'campaign',
+      kind: 'check',
+      phase: 'retakes',
+      message: `${retakes.cut.length} earlier tr${retakes.cut.length === 1 ? 'y' : 'ies'} cut (${seconds.toFixed(1)} s): ${retakes.cut.map((r) => `"${r.text.slice(0, 40)}" ${r.first.toFixed(1)}->${r.second.toFixed(1)} s`).join(', ')}`,
+    })
+  }
   return {
     keep,
     duration,
     words,
     ...(spoken ? { spoken, aligned } : {}),
+    ...(retaken ? { retaken } : {}),
     silences: silences.length,
     fillerWords: fillerWords.length,
     stutters: stutters.length,
