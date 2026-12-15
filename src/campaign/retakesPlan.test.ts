@@ -62,6 +62,7 @@ import call from './fixtures/ums-call.json'
 import { joinParts } from './cuts'
 import { planCampaignCut } from './plan'
 import { allHeard, heardIn } from './retakes'
+import { firstLineHeadline } from './sort'
 
 /** A take: his words at these times (the sound loud while each is said,
  *  the room quiet between), heard by the speech model as late as it hears. */
@@ -327,4 +328,42 @@ describe('what is cut, and what is not', () => {
     expect(captionWords(heardIn(sent, sent.keep, back), back)).toEqual(captionWords(heardIn(plan, plan.keep, back), back))
     expect(withRestored(captionWords(sent.spoken!, sent.keep), allHeard(sent), sent.keep, back)).toEqual(withRestored(captionWords(plan.spoken!, plan.keep), allHeard(plan), plan.keep, back))
   })
+})
+
+describe('the speech model\'s own words (plan.words) lose exactly the words of the tries cut', () => {
+  // plan.words keeps the speech model's own times, rougher than the
+  // captions' (`spoken`). Taken out by those times, the try kept lost its
+  // first word ("Scrolling right now"), a cut try kept its last ("so so the
+  // best way") and a word just before the tries went with them. The headline
+  // made from his first line is read from them (pipeline.headlineFor), and
+  // the campaign it is sorted into and the pictures its names bring.
+  const takes: [string, (pause: number) => { say: string; pauseBefore?: number; tag?: string }[], number[]][] = [
+    ['the try kept keeps its first word', (p) => [{ say: 'stop scrolling right now', tag: 'cut' }, { say: 'stop scrolling right now.', pauseBefore: p }, { say: 'I will show you how.', pauseBefore: 0.8 }], [0.3, 0.45, 0.9, 1.5]],
+    ['a false start: all its words go, the try kept keeps its first', (p) => [{ say: 'here we go.' }, { say: 'this app makes', pauseBefore: p, tag: 'cut' }, { say: 'wait no', pauseBefore: 0.15, tag: 'cut' }, { say: 'this app makes videos for me.', pauseBefore: p }], [0.3, 0.45, 0.9, 1.5]],
+    ['tries said straight on: the word before them stays, no word of a cut try does', (p) => [
+      { say: 'okay so the thing nobody tells you.' },
+      { say: 'so the best way to make', pauseBefore: p, tag: 'cut' },
+      { say: 'so the best way', pauseBefore: p, tag: 'cut' },
+      { say: 'so the best way to make money is to start small.', pauseBefore: p },
+    ], [0.05, 0.2, 0.45]],
+  ]
+  for (const [name, parts, pauses] of takes) {
+    for (const align of [false, true]) {
+      it(`${name} - ${align ? 'letter model' : 'speech model only'}`, async () => {
+        for (const preset of ['balanced', 'tight', 'natural'] as const) {
+          for (const pause of pauses) {
+            for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+              const said = record(parts(pause), { scatter: 0.2, seed })
+              const kept = said.filter((w) => w.tag !== 'cut')
+              const plan = await planCampaignCut(new Blob(['take']), PRESETS[preset], { ...talk, align })
+              const where = `${preset}, pause ${pause}, seed ${seed}`
+              expect(text(plan.spoken!), where).toBe(text(kept))
+              expect(text(plan.words), where).toBe(text(kept))
+              expect(firstLineHeadline(plan.words), where).toBe(firstLineHeadline(kept))
+            }
+          }
+        }
+      }, 60_000)
+    }
+  }
 })

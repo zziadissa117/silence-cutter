@@ -5,7 +5,7 @@ import type { Range } from '../media/silenceMath'
 import { captionWords, withRestored, type CaptionWord } from './captions'
 import { joinParts } from './cuts'
 import { findRepeats } from './repeats'
-import { allHeard, cutRetakes, heardIn } from './retakes'
+import { allHeard, cutRetakes, heardIn, wordsLeft } from './retakes'
 
 /** Words as the speech model writes them, a pause before each part. */
 function speak(parts: { say: string; pauseBefore?: number }[], from = 0.5): WordChunk[] {
@@ -295,5 +295,29 @@ describe('only the tries are cut - never a word before, between or after them', 
         else expect(inVideo(r.keep, w.start, w.end), `seed ${seed}: "${w.text}" ${w.start}`).toBeCloseTo(inVideo(keep, w.start, w.end), 5)
       }
     }
+  })
+})
+
+describe('the speech model\'s own words (plan.words) go with the words of `spoken` they are', () => {
+  // A first try and the try kept, as the captions have them (`spoken`).
+  const spoken = [at('stop', 0.6), at('scrolling', 0.98), at('right', 1.36), at('now', 1.74), at('stop', 2.6), at('scrolling', 2.98), at('right', 3.36), at('now.', 3.74)]
+  const cut = { gone: new Set([0.6, 0.98, 1.36, 1.74]), removed: [{ start: 0.48, end: 2.48 }] }
+
+  it('the try kept keeps its first word heard early, a cut try loses its last heard late', () => {
+    // By their own times: the kept "stop" 0.4 s early - its middle in the
+    // cut - and the cut "now" 0.66 s late - its middle after it.
+    const words = [at('stop', 0.6), at('scrolling', 0.98), at('right', 1.36), at('now', 2.4), at('stop', 2.2), at('scrolling', 2.98), at('right', 3.36), at('now.', 3.74)]
+    expect(text(wordsLeft(words, spoken, cut))).toBe('stop scrolling right now.')
+  })
+
+  it('a piece `spoken` joins ("2", ".8", "%") and an "um" go by where their middle is, as before', () => {
+    const heard = [at('it', 0.5), at('is', 0.9), { text: ' 2.8%', start: 1.3, end: 1.6 }, at('um', 1.8), at('it', 2.6), at('is', 3.0), { text: ' 3%.', start: 3.4, end: 3.6 }]
+    const words = [at('it', 0.5), at('is', 0.9), at('2', 1.3, 0.1), { text: '.8', start: 1.4, end: 1.5 }, { text: '%', start: 1.5, end: 1.6 }, at('um', 1.8), at('it', 2.6), at('is', 3.0), at('3', 3.4, 0.1), { text: '%.', start: 3.5, end: 3.6 }]
+    expect(text(wordsLeft(words, heard, { gone: new Set([0.5, 0.9, 1.3]), removed: [{ start: 0.4, end: 2.5 }] }))).toBe('it is 3 %.')
+  })
+
+  it('no `spoken`: the tries were found on these words, gone by their own times', () => {
+    const words = [at('so', 0.5), at('the', 0.9), at('best', 1.3), at('so', 2.0), at('the', 2.4), at('best', 2.8), at('way.', 3.2)]
+    expect(text(wordsLeft(words, undefined, { gone: new Set([0.5, 0.9, 1.3]), removed: [] }))).toBe('so the best way.')
   })
 })

@@ -3,6 +3,25 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## The Cutter's retakes: the headline from his first line keeps the try kept whole (found by testing, before it shipped)
+- The speech model's own list of his words (`plan.words`) is what the headline made from his first line (Make
+  now, or when Claude's headline can't be had), the campaign a video is sorted into, Claude's headline and the
+  bank pictures and pop-up videos a name brings are read from. It lost the tries cut by its own, rougher times:
+  with a retake in his first line the headline could lose the try kept's first word ("Stop scrolling right now.
+  Stop scrolling right now." made "Scrolling right now"), keep a cut try's last word ("So so the best way...")
+  or, with the tries said straight on, lose the word just before them ("...nobody tells so the best way").
+- Now each of its words goes only when the caption word it is - the nearest said the same way, within a second -
+  went with a try (`retakes.wordsLeft`); an "um" or a piece of a word ("2", ".8", "%") by where its middle is, as
+  before. In the retakes block of `plan.planCampaignCut` - the one change to the cut he allowed; a video with
+  nothing said twice is exactly as before (tested to the byte).
+- What can show differently from the entries below: only those words. The cut, the captions and everything
+  else are unchanged.
+- Tested: `retakesPlan.test.ts` (all three pacings, the speech model's times off by up to 0.2 s, the letter model
+  or not, tries with a pause, a false start, said straight on: the headline from his first line and every word of
+  `plan.words` exactly the words kept) and `retakes.test.ts` (`wordsLeft` itself). In testing, 2,016 made-up
+  takes, "um"s cut or not: none off.
+- Ships with the entries below: ./deploy.sh.
+
 ## The Cutter's retakes: never a word outside the tries (found by testing, before it shipped)
 - Testing the retake cut below - which has not reached his phone yet - found three ways it could take what it
   must not. All fixed in `retakes.ts` (the retakes' own file); `plan.ts`, `findRepeats` and the rest of the

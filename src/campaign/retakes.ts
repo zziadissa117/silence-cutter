@@ -17,7 +17,7 @@
 // are kept aside (plan.retaken), so a try he brings back on the timeline (the
 // red +) is captioned again: `allHeard`, `heardIn`.
 
-import type { WordChunk } from '../media/fillerWords'
+import { isFillerWord, type WordChunk } from '../media/fillerWords'
 import type { Range } from '../media/silenceMath'
 import { captionWords, heardTime, type CaptionWord } from './captions'
 import { cutOut } from './noiseCuts'
@@ -28,6 +28,9 @@ const ROUNDS = 4
 /** How much may come before a try's first word in its kept part for the part
  *  to go whole: the pause's padding and a breath - never a word. */
 const PART_LEAD_SEC = 0.6
+/** How far apart the speech model's own time for a word (plan.words) and its
+ *  time in `spoken` can be and still be the same word. */
+const SAME_WORD_SEC = 1
 
 export interface Retakes {
   keep: Range[]
@@ -99,6 +102,35 @@ export function cutRetakes(heard: readonly WordChunk[], keep: readonly Range[], 
     }
   }
   return { keep: kept, cut, removed, gone }
+}
+
+/** A word as findRepeats compares them: lower case, letters, digits and '. */
+const sameWay = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}']+/gu, '')
+
+/** The speech model's own words (plan.words) without those of the tries cut.
+ *  Each goes when the word of `spoken` it is - the nearest said the same
+ *  way, within a second - went with a try (`gone`): taken out by their own,
+ *  rougher times, the try kept could lose its first word ("Stop scrolling
+ *  right now" made the headline "Scrolling right now"), a cut try keep its
+ *  last, and a word just before the tries go with them. One with no such
+ *  word - an "um", never captioned, or a piece `spoken` joins to the word
+ *  before it ("2", ".8", "%") - goes by where its middle is, as before. With
+ *  no `spoken` the tries were found on these words themselves: `gone` holds
+ *  their own times. `spoken` as it was before the cut. */
+export function wordsLeft(words: readonly WordChunk[], spoken: readonly WordChunk[] | undefined, { gone, removed }: Pick<Retakes, 'gone' | 'removed'>): WordChunk[] {
+  const middleOut = (w: WordChunk) => removed.some((r) => (w.start + w.end) / 2 >= r.start && (w.start + w.end) / 2 < r.end)
+  if (!spoken) return words.some((w) => gone.has(w.start)) ? words.filter((w) => !gone.has(w.start)) : words.filter((w) => !middleOut(w))
+  return words.filter((w) => {
+    const text = sameWay(w.text)
+    let near: WordChunk | undefined
+    if (text && !isFillerWord(w.text)) {
+      for (const s of spoken) {
+        if (sameWay(s.text) !== text || Math.abs(s.start - w.start) > SAME_WORD_SEC) continue
+        if (!near || Math.abs(s.start - w.start) < Math.abs(near.start - w.start)) near = s
+      }
+    }
+    return near ? !gone.has(near.start) : !middleOut(w)
+  })
 }
 
 /** What of a plan the words come from: the words heard for the captions
