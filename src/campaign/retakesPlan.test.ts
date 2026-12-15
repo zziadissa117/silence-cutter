@@ -3,13 +3,17 @@
 // retakes cut at its end (retakes.ts; his ask, 2026-12-15) and what the plan
 // keeps for a try he brings back.
 
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const take = vi.hoisted(() => ({
   duration: 0,
   levels: [] as { time: number; db: number }[],
   heard: [] as { text: string; start: number; end: number }[],
+  /** When each word was really said - what the letter model times. */
+  said: [] as { text: string; start: number; end: number }[],
   reports: [] as { phase?: string; message?: string }[],
+  /** The plan as it was before this step: cutRetakes finds nothing. */
+  noRetakes: false,
 }))
 
 vi.mock('mediabunny', async (real) => {
@@ -37,26 +41,37 @@ vi.mock('../media/fillerWords', async (real) => ({
   ...(await real<typeof import('../media/fillerWords')>()),
   isFillerWordDetectionSupported: () => true,
 }))
+vi.mock('./retakes', async (real) => {
+  const actual = await real<typeof import('./retakes')>()
+  return {
+    ...actual,
+    cutRetakes: (...args: Parameters<typeof actual.cutRetakes>) =>
+      take.noRetakes ? { keep: args[1].map((k) => ({ ...k })), cut: [], removed: [], gone: new Set<number>() } : actual.cutRetakes(...args),
+  }
+})
 vi.mock('../report', async (real) => ({
   ...(await real<typeof import('../report')>()),
   report: (r: { phase?: string; message?: string }) => take.reports.push(r),
 }))
 
+import { isFillerWord } from '../media/fillerWords'
 import { PRESETS, type Range } from '../media/silenceMath'
-import { HEARD_LATE_SEC, captionWords, withRestored } from './captions'
+import { ALIGNED_LATE_SEC, HEARD_LATE_SEC, captionWords, withRestored } from './captions'
+import radio from './fixtures/ums-radio.json'
+import call from './fixtures/ums-call.json'
 import { joinParts } from './cuts'
 import { planCampaignCut } from './plan'
 import { allHeard, heardIn } from './retakes'
 
 /** A take: his words at these times (the sound loud while each is said,
  *  the room quiet between), heard by the speech model as late as it hears. */
-function record(parts: { say: string; pauseBefore?: number }[]) {
-  const said: { text: string; start: number; end: number }[] = []
+function record(parts: { say: string; pauseBefore?: number; tag?: string }[], { scatter = 0, seed = 1 } = {}) {
+  const said: { text: string; start: number; end: number; tag: string }[] = []
   let t = 0.6
   for (const p of parts) {
     t += p.pauseBefore ?? 0
     for (const word of p.say.split(' ')) {
-      said.push({ text: ` ${word}`, start: +t.toFixed(3), end: +(t + 0.32).toFixed(3) })
+      said.push({ text: ` ${word}`, start: +t.toFixed(3), end: +(t + 0.32).toFixed(3), tag: p.tag ?? '' })
       t += 0.38
     }
   }
@@ -65,8 +80,45 @@ function record(parts: { say: string; pauseBefore?: number }[]) {
     const time = +(i * 0.02).toFixed(2)
     return { time, db: said.some((w) => time >= w.start && time < w.end) ? -20 : -62 }
   })
-  take.heard = said.map((w) => ({ ...w, start: w.start + HEARD_LATE_SEC, end: w.end + HEARD_LATE_SEC }))
+  take.said = said
+  // The speech model's own times: late, and a word here and there off by up
+  // to `scatter` either way (always in order, as it writes them).
+  let s = seed
+  const random = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32)
+  let last = 0
+  take.heard = said.map((w) => {
+    const off = scatter * (random() * 2 - 1)
+    const start = Math.max(last, +(w.start + HEARD_LATE_SEC + off).toFixed(3))
+    last = start
+    return { text: w.text, start, end: +(w.end + HEARD_LATE_SEC + off).toFixed(3) }
+  })
+  return said
 }
+
+/** The letter model (align.worker.ts): every word it is given timed where it
+ *  was said, as late as it marks them. */
+class LetterModel {
+  onmessage: ((event: { data: unknown }) => void) | null = null
+  onerror: (() => void) | null = null
+  postMessage(request: { windows: { words: { text: string; start: number; end: number }[] }[] }) {
+    const words = request.windows.flatMap((w) => w.words).map((w) => {
+      const near = take.said.filter((s) => s.text === w.text).sort((a, b) => Math.abs(a.start - w.start) - Math.abs(b.start - w.start))[0]
+      return near ? { text: w.text, start: +(near.start + ALIGNED_LATE_SEC).toFixed(3), end: +(near.end + ALIGNED_LATE_SEC).toFixed(3) } : { ...w, aligned: false }
+    })
+    setTimeout(() => this.onmessage?.({ data: { type: 'done', words, fillers: [] } }), 0)
+  }
+  terminate() {}
+}
+const wait = globalThis.setTimeout
+beforeAll(() => {
+  vi.stubGlobal('Worker', LetterModel)
+  // plan.ts waits 1.5 s (8 s on a retry) for the phone to take memory back
+  // before the letter model: not here.
+  vi.stubGlobal('setTimeout', ((fn: () => void, ms?: number) => wait(fn, ms === 1500 || ms === 8000 ? 0 : ms)) as typeof setTimeout)
+})
+afterAll(() => {
+  vi.unstubAllGlobals()
+})
 
 const listen = () => planCampaignCut(new Blob(['take']), PRESETS.balanced, { cleanSpeech: false, listen: true, prompt: '' })
 const text = (words: { text: string }[]) => words.map((w) => w.text.trim()).join(' ')
@@ -143,5 +195,136 @@ describe('planCampaignCut: a phrase said three times keeps only the last try', (
     expect(plan.keep).toEqual([{ start: 0, end: take.duration }])
     expect(plan.retaken).toBeUndefined()
     expect(text(plan.spoken!)).toBe(text(take.heard))
+  })
+})
+
+type Options = Parameters<typeof planCampaignCut>[2]
+const talk: Options = { cleanSpeech: false, listen: true, prompt: '' }
+
+/** The plan as it was before this step (cutRetakes finding nothing) and as it is now. */
+async function both(options: Options, preset: keyof typeof PRESETS = 'balanced') {
+  take.noRetakes = true
+  const before = await planCampaignCut(new Blob(['take']), PRESETS[preset], options)
+  take.noRetakes = false
+  take.reports.length = 0
+  const after = await planCampaignCut(new Blob(['take']), PRESETS[preset], options)
+  return { before, after }
+}
+
+/** Seconds of a word still in the video. */
+const inVideo = (keep: Range[], w: { start: number; end: number }) => keep.reduce((n, r) => n + Math.max(0, Math.min(r.end, w.end) - Math.max(r.start, w.start)), 0)
+/** Everything a plan holds but the cut and the words that go with it. */
+const rest = (plan: Awaited<ReturnType<typeof planCampaignCut>>) => ({ ...plan, keep: [], words: [], spoken: [], checks: [], retaken: undefined })
+
+describe('rule zero: nothing said twice, the plan is exactly what it was', () => {
+  const takes = [
+    [{ say: 'okay so the thing nobody tells you.' }, { say: 'the best way to make money is to start small.', pauseBefore: 0.9 }, { say: 'that is it.', pauseBefore: 0.7 }],
+    [{ say: 'so um the app does it for you.' }, { say: 'uh you just film and I I post.', pauseBefore: 0.6 }, { say: 'like that.', pauseBefore: 1.2 }],
+    [{ say: 'you know you know what I mean.' }, { say: 'the best way to grow is simple.', pauseBefore: 0.4 }, { say: 'the best way to grow is patience.', pauseBefore: 9 }],
+  ]
+  const ways: Options[] = [
+    talk,
+    { ...talk, cleanSpeech: true },
+    { ...talk, align: true },
+    { ...talk, cleanSpeech: true, align: true },
+    { ...talk, cutNoise: true },
+  ]
+  for (const [k, parts] of takes.entries()) {
+    it(`take ${k + 1}: every way of cutting, every pacing, the speech model's times exact or off`, async () => {
+      for (const options of ways) {
+        for (const preset of ['natural', 'balanced', 'tight'] as const) {
+          for (const scatter of [0, 0.15]) {
+            record(parts, { scatter, seed: 7 })
+            const { before, after } = await both(options, preset)
+            expect(JSON.stringify(after)).toBe(JSON.stringify(before))
+            expect(take.reports.some((r) => r.phase === 'retakes')).toBe(false)
+          }
+        }
+      }
+    })
+  }
+
+  it.each([
+    ['radio talk', radio],
+    ['a phone call', call],
+  ])('real recordings (%s): only the tries go, the rest of the plan the same', async (_, fixture) => {
+    const f = fixture as unknown as { duration: number; levelStep: number; levels: number[]; words: { text: string; start: number; end: number }[] }
+    take.duration = f.duration
+    take.levels = f.levels.map((db, i) => ({ time: +(i * f.levelStep).toFixed(3), db }))
+    take.heard = f.words.map((w) => ({ ...w, start: w.start + HEARD_LATE_SEC, end: w.end + HEARD_LATE_SEC }))
+    take.said = f.words
+    for (const options of [talk, { ...talk, cleanSpeech: true }, { ...talk, align: true }]) {
+      const { before, after } = await both(options)
+      expect(rest(after)).toEqual(rest(before))
+      for (const k of after.keep) expect(before.keep.some((b) => k.start >= b.start && k.end <= b.end)).toBe(true)
+    }
+  })
+})
+
+describe('the speech model\'s times a word or two off (up to 0.2 s): where a pause is cut, only the tries go', () => {
+  const shapes: [string, (pause: number) => { say: string; pauseBefore?: number; tag?: string }[]][] = [
+    ['a retake right after words with no full stop', (p) => [
+      { say: 'okay listen' },
+      { say: 'the trick is to post', pauseBefore: p, tag: 'cut' },
+      { say: 'the trick is to post every single day.', pauseBefore: p },
+    ]],
+    ['two retakes, a word between them', (p) => [
+      { say: 'first' },
+      { say: 'you have to film', pauseBefore: p, tag: 'cut' },
+      { say: 'you have to film every day.', pauseBefore: p },
+      { say: 'then.', pauseBefore: 0.8 },
+      { say: 'post it at night', pauseBefore: p, tag: 'cut' },
+      { say: 'post it at', pauseBefore: p, tag: 'cut' },
+      { say: 'post it at noon.', pauseBefore: p },
+    ]],
+  ]
+  for (const [name, parts] of shapes) {
+    for (const align of [false, true]) {
+      it(`${name} - ${align ? 'letter model' : 'speech model only'}`, async () => {
+        for (const pause of [0.45, 0.9]) {
+          for (const seed of [1, 2, 3, 4, 5, 6]) {
+            const said = record(parts(pause), { scatter: 0.2, seed })
+            const { before, after } = await both({ ...talk, align })
+            const where = `pause ${pause}, seed ${seed}`
+            for (const w of said) {
+              if (w.tag === 'cut') expect(inVideo(after.keep, w), `${where}: "${w.text}" ${w.start}`).toBeLessThan(0.01)
+              else expect(inVideo(after.keep, w), `${where}: "${w.text}" ${w.start}`).toBeCloseTo(inVideo(before.keep, w), 5)
+            }
+            const kept = said.filter((w) => w.tag !== 'cut' && !isFillerWord(w.text))
+            expect(text(captionWords(after.spoken!, after.keep, { rough: !after.aligned })), where).toBe(text(kept))
+          }
+        }
+      })
+    }
+  }
+})
+
+describe('what is cut, and what is not', () => {
+  it('a phrase said again on purpose is cut too - the detection he trusts cannot tell it from a retake', async () => {
+    record([{ say: 'you need to do this,' }, { say: 'you need to do that,', pauseBefore: 0.5 }, { say: 'and then you post.', pauseBefore: 0.5 }])
+    const plan = await listen()
+    expect(text(captionWords(plan.spoken!, plan.keep, { rough: !plan.aligned }))).toBe('you need to do that, and then you post.')
+  })
+
+  it('the same words said word for word three times: not cut - heardLoops drops the copies first, as before', async () => {
+    record([{ say: 'okay.' }, { say: 'so the best way to', pauseBefore: 0.8 }, { say: 'so the best way to', pauseBefore: 0.8 }, { say: 'so the best way to', pauseBefore: 0.8 }, { say: 'make money.', pauseBefore: 0.3 }])
+    const { before, after } = await both(talk)
+    expect(after).toEqual(before)
+    expect(take.reports.some((r) => r.phase === 'made up')).toBe(true)
+  })
+
+  it('the plan the Cutter server sends back (as JSON) brings a try back with the same captions', async () => {
+    record([
+      { say: 'okay so the thing nobody tells you.' },
+      { say: 'so the best way to make', pauseBefore: 0.9 },
+      { say: 'so the best way', pauseBefore: 0.8 },
+      { say: 'so the best way to make money is to start small.', pauseBefore: 1.0 },
+    ])
+    const plan = await listen()
+    const sent = JSON.parse(JSON.stringify(plan)) as typeof plan
+    expect(sent.retaken).toEqual(plan.retaken)
+    const back = redPlus(plan.keep, plan.keep.findIndex((k) => k.start > 3))
+    expect(captionWords(heardIn(sent, sent.keep, back), back)).toEqual(captionWords(heardIn(plan, plan.keep, back), back))
+    expect(withRestored(captionWords(sent.spoken!, sent.keep), allHeard(sent), sent.keep, back)).toEqual(withRestored(captionWords(plan.spoken!, plan.keep), allHeard(plan), plan.keep, back))
   })
 })

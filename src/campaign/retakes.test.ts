@@ -189,3 +189,111 @@ describe('a cut try he brings back with the red + gets its captions back', () =>
     expect(heardIn(old, old.keep, redPlus(old.keep, 1))).toBe(words)
   })
 })
+
+/** A word as heard, at its own time. */
+const at = (said: string, start: number, length = 0.32): WordChunk => ({ text: ` ${said}`, start, end: +(start + length).toFixed(3) })
+/** Seconds of [a, b] still in the video. */
+const inVideo = (keep: Range[], a: number, b: number) => keep.reduce((n, r) => n + Math.max(0, Math.min(r.end, b) - Math.max(r.start, a)), 0)
+const captionsOf = (words: WordChunk[], r: { keep: Range[]; gone: Set<number> }, rough = true) =>
+  text(captionWords(words.filter((w) => !r.gone.has(w.start)), r.keep, { rough }))
+
+describe('only the tries are cut - never a word before, between or after them', () => {
+  it('a word before the first try stays whole, though the try\'s first word was heard early and captioned with it', () => {
+    // The speech model heard the first try's "the" 0.04 s before its
+    // stretch: its caption sits at the end of "okay listen", and the cut
+    // started there - half of "listen" went (found by testing).
+    const words = [at('okay', 0.49), at('listen', 0.96), at('the', 2.44), at('trick', 3.04), at('is', 3.41), at('to', 3.79), at('post', 4.1), at('the', 5.65), at('trick', 6.05), at('is', 6.5), at('to', 6.88), at('post', 7.26), at('every', 7.64), at('single', 8.02), at('day.', 8.4)]
+    const keep = [{ start: 0.45, end: 1.38 }, { start: 2.48, end: 4.52 }, { start: 5.58, end: 8.84 }]
+    expect(captionWords(words, keep, { rough: true })[2].start).toBeLessThan(1.38)
+    const r = cutRetakes(words, keep, true)
+    expect(r.keep).toEqual([keep[0], keep[2]])
+    expect(captionsOf(words, r)).toBe('okay listen the trick is to post every single day.')
+  })
+
+  it('a word between two retakes, heard just before its stretch, stays whole', () => {
+    // "then." heard 0.08 s before its stretch is captioned at the end of the
+    // stretch before: the second retake's cut took its stretch back to the
+    // start and "then." with it (found by testing).
+    const words = [at('first', 0.49), at('you', 1.01), at('have', 1.39), at('to', 1.77), at('film', 2.15), at('you', 2.6), at('have', 2.98), at('to', 3.36), at('film', 3.74), at('every', 4.12), at('day.', 4.5), at('then.', 5.52), at('post', 6.14), at('it', 6.52), at('at', 6.9), at('night', 7.28), at('post', 7.7), at('it', 8.08), at('at', 8.46), at('post', 8.9), at('it', 9.28), at('at', 9.66), at('noon.', 10.04)]
+    const keep = [{ start: 0.45, end: 4.92 }, { start: 5.6, end: 10.46 }]
+    const r = cutRetakes(words, keep, true)
+    expect(r.cut).toHaveLength(3)
+    expect(inVideo(r.keep, 5.52, 5.84)).toBeCloseTo(5.84 - 5.6, 5)
+    expect(captionsOf(words, r)).toBe('first you have to film every day. then. post it at noon.')
+  })
+
+  it('the last word cut and the first kept heard at the same moment: that try is left in, nothing lost', () => {
+    const words = [at('hey.', 0.5), at('so', 1.5), at('the', 1.9), at('best', 2.3), at('way', 2.7), at('so', 2.7), at('the', 3.1), at('best', 3.5), at('way', 3.9), at('to', 4.3), at('win.', 4.7)]
+    const keep = keepOf(words)
+    const r = cutRetakes(words, keep, true)
+    expect(r.keep).toEqual(keep)
+    expect(r.gone.size).toBe(0)
+    expect(captionsOf(words, r)).toBe('hey. so the best way so the best way to win.')
+  })
+
+  it('the word before the first try and its first word heard at the same moment: that try is left in, the word whole', () => {
+    const words = [at('okay', 0.5), at('listen', 0.9), at('so', 0.9), at('the', 1.3), at('best', 1.7), at('way', 2.1), at('so', 3.0), at('the', 3.4), at('best', 3.8), at('way', 4.2), at('to', 4.6), at('win.', 5.0)]
+    const keep = keepOf(words)
+    const r = cutRetakes(words, keep, true)
+    expect(r.keep).toEqual(keep)
+    expect(captionsOf(words, r)).toBe('okay listen so the best way so the best way to win.')
+  })
+
+  it('six tries, and ten: only the last stays', () => {
+    const tries = (n: number) =>
+      speak([
+        { say: 'welcome back.' },
+        ...Array.from({ length: n - 1 }, (_, k) => ({ say: `this one app changed ${['my', 'my whole', 'my whole life'][k % 3]}`, pauseBefore: 0.7 })),
+        { say: 'this one app changed my whole business.', pauseBefore: 0.7 },
+        { say: 'here is how.', pauseBefore: 0.7 },
+      ])
+    for (const n of [6, 10]) expect(said(tries(n))).toBe('welcome back. this one app changed my whole business. here is how.')
+  })
+
+  it('two retakes in one video: both cut, the words between them kept', () => {
+    const words = speak([
+      { say: 'first' },
+      { say: 'you have to film', pauseBefore: 0.6 },
+      { say: 'you have to film every day.', pauseBefore: 0.6 },
+      { say: 'then.', pauseBefore: 0.8 },
+      { say: 'post it at night', pauseBefore: 0.6 },
+      { say: 'post it at', pauseBefore: 0.6 },
+      { say: 'post it at noon.', pauseBefore: 0.6 },
+    ])
+    expect(said(words)).toBe('first you have to film every day. then. post it at noon.')
+  })
+
+  it('said again far apart, or with more than three words between: left alone, as findRepeats says', () => {
+    const far = speak([{ say: 'the best way to grow is simple.' }, { say: 'post daily.', pauseBefore: 0.8 }, { say: 'the best way to grow is patience.', pauseBefore: 9 }])
+    expect(said(far)).toBe(text(far))
+    const between = speak([{ say: 'so the best way' }, { say: 'wait no hold on', pauseBefore: 0.6 }, { say: 'so the best way to do it.', pauseBefore: 0.6 }])
+    expect(said(between)).toBe(text(between))
+  })
+
+  it('random talk full of repeats: it only ever takes away, and never a word outside a try it cut', () => {
+    const vocab = ['so', 'the', 'best', 'way', 'to', 'post', 'is', 'daily', 'and', 'you', 'win', 'it', 'works']
+    for (let seed = 1; seed <= 200; seed++) {
+      let s = seed
+      const random = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32)
+      const words: WordChunk[] = []
+      let t = 0.4
+      const next = (said: string) => {
+        words.push(at(said, +t.toFixed(3), 0.25))
+        t += 0.3 + (random() < 0.2 ? random() * 1.2 : 0)
+      }
+      for (let k = 0, n = 10 + Math.floor(random() * 70); k < n; k++) {
+        if (words.length > 4 && random() < 0.15) {
+          const from = Math.floor(random() * (words.length - 3))
+          for (const w of words.slice(from, from + 3 + Math.floor(random() * 4))) next(w.text.trim())
+        } else next(vocab[Math.floor(random() * vocab.length)])
+      }
+      const keep = keepOf(words)
+      const r = cutRetakes(words, keep, random() < 0.5)
+      for (const k of r.keep) expect(keep.some((o) => k.start >= o.start && k.end <= o.end)).toBe(true)
+      for (const w of words) {
+        if (r.gone.has(w.start)) expect(inVideo(r.keep, w.start, w.end), `seed ${seed}: "${w.text}" ${w.start}`).toBeLessThan(0.01)
+        else expect(inVideo(r.keep, w.start, w.end), `seed ${seed}: "${w.text}" ${w.start}`).toBeCloseTo(inVideo(keep, w.start, w.end), 5)
+      }
+    }
+  })
+})

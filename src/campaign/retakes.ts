@@ -41,14 +41,37 @@ export interface Retakes {
 
 /** A cut's ends taken back to the start of the kept part each is in when
  *  nothing he said is before it there: the breath before the first try goes
- *  with it, the lead-in before the try kept stays - as a pause is cut. */
+ *  with it, the lead-in before the try kept stays - as a pause is cut. A
+ *  word counts by its caption or by when it was heard: a word heard just
+ *  before the part has its caption at the end of the part before it, while
+ *  its sound runs on into this one ("then." went with the try after it). */
 export function wholeParts(range: Range, keep: readonly Range[], words: readonly CaptionWord[]): Range {
   const head = (t: number) => {
     const part = keep.find((k) => t >= k.start && t < k.end)
     if (!part || t - part.start > PART_LEAD_SEC) return t
-    return words.some((w) => w.start >= part.start && w.start < t) ? t : part.start
+    const before = (w: CaptionWord) => (w.start >= part.start && w.start < t) || (heardTime(w).end > part.start && heardTime(w).start < t)
+    return words.some(before) ? t : part.start
   }
   return { start: head(range.start), end: head(range.end) }
+}
+
+/** A repeat's cut on the recording: from when the first try's first word
+ *  was heard to when the next try's was. findRepeats gives where their
+ *  captions show, and captionWords can show a caption away from its word
+ *  near a cut - a word heard just before a stretch at the end of the one
+ *  before it, a word crowded after another later than it is said - so cut
+ *  there, a retake took the end of the sentence before it ("okay listen"
+ *  lost half of "listen") or the start of the try kept. Two words heard at
+ *  the same moment where a cut would go - the word before the first try and
+ *  its first word, or the last word cut and the first kept - can't be told
+ *  apart: that try is not cut (nothing: an empty range), as before. */
+export function heardCut(r: Repeat, words: readonly CaptionWord[]): Range {
+  const i = words.findIndex((w) => w.start === r.cut.start)
+  const j = words.findIndex((w, k) => k > i && w.start === r.cut.end)
+  if (i < 0 || j < 0) return r.cut
+  const at = (k: number) => heardTime(words[k]).start
+  if ((i > 0 && at(i - 1) >= at(i)) || at(j - 1) >= at(j)) return { start: at(i), end: at(i) }
+  return { start: at(i), end: at(j) }
 }
 
 /** `keep` with every earlier try of each phrase said again cut out. `heard`
@@ -67,7 +90,7 @@ export function cutRetakes(heard: readonly WordChunk[], keep: readonly Range[], 
     const found = findRepeats(words)
     if (found.length === 0) break
     for (const r of found) {
-      const range = wholeParts(r.cut, kept, words)
+      const range = wholeParts(heardCut(r, words), kept, words)
       if (range.end <= range.start) continue
       kept = cutOut(kept, range)
       cut.push(r)
