@@ -156,18 +156,60 @@ describe('the headline on the video', () => {
     expect(place.scale).toBe(1)
   })
 
-  it('is sized with its slider, and put back in its spot', async () => {
+  it('tapped, opens no box over the timeline (his report, 2026-12-15): sized by pinching it, Put back in the toolbar', async () => {
     const { onPlace } = await open({ place: { x: 0.5, y: 0.7, scale: 1 } })
     // Its bar on the timeline picks it (no Headline tile since 2026-12-15).
     await act(async () => (host.querySelector('.tl-bar.headline') as HTMLElement).click())
-    expect(host.querySelector('.pic-edit')?.getAttribute('aria-label')).toBe('The headline')
-    const slider = host.querySelector('[aria-label="How big the headline is"]') as HTMLInputElement
-    await act(async () => set(slider, '150'))
-    await act(async () => slider.dispatchEvent(new MouseEvent('pointerup', { bubbles: true })))
-    expect(onPlace).toHaveBeenLastCalledWith({ x: 0.5, y: 0.7, scale: 1.5 })
+    expect(host.querySelector('.pic-edit')).toBeNull()
+    expect(host.querySelector('[aria-label="How big the headline is"]')).toBeNull()
+    const tools = () => [...host.querySelectorAll('nav.tl-tools button')].map((b) => b.getAttribute('aria-label'))
+    expect(tools()).toEqual(['Done', 'Put back'])
+    // Two fingers on the video, spread apart: bigger.
+    const frame = host.querySelector('.review-frame') as HTMLElement
+    frame.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 400, right: 200, bottom: 400, x: 0, y: 0, toJSON: () => ({}) })
+    const hold = host.querySelector('.cuts-text-hold[aria-label^="The headline"]')!
+    await act(async () => pointer(hold, 'pointerdown', 90, 280, 1))
+    await act(async () => pointer(frame, 'pointerdown', 110, 280, 2))
+    await act(async () => pointer(frame, 'pointermove', 130, 280, 2))
+    await act(async () => pointer(frame, 'pointerup', 130, 280, 2))
+    await act(async () => pointer(hold, 'pointerup', 90, 280, 1))
+    const place = onPlace.mock.calls.at(-1)![0] as HeadlinePlace
+    expect(place.scale).toBeGreaterThan(1.5)
+    expect(place.y).toBeCloseTo(0.7, 2)
     await act(async () => button('Put back').click())
     expect(onPlace).toHaveBeenLastCalledWith(null)
-    expect(button('Put back')).toBeUndefined()
+    expect(tools()).toEqual(['Done'])
+  })
+
+  it("keeps its bar's end free to drag while it is picked: longer, kept when the finger lets go", async () => {
+    const onSeconds = vi.fn()
+    await act(async () =>
+      root.render(
+        <CutsEditor
+          name="take.mov"
+          file={null}
+          duration={10}
+          initial={[{ start: 0, end: 10 }]}
+          words={[]}
+          headline={{ look: headlineLook, seconds: 4, place: null, onPlace: () => {}, onSeconds }}
+          onDone={() => {}}
+          onCancel={() => {}}
+          fitScreen
+        />,
+      ),
+    )
+    await act(async () => {})
+    await act(async () => (host.querySelector('.tl-bar.headline') as HTMLElement).click())
+    // Nothing floats over the timeline; its end's arrow is there to take hold of.
+    expect(host.querySelector('.tl-float')).toBeNull()
+    const end = host.querySelector('.tl-bar.headline.on .tl-bar-end.end')!
+    expect(end).not.toBeNull()
+    await act(async () => pointer(end, 'pointerdown', 440, 10))
+    await act(async () => pointer(end, 'pointermove', 480, 10))
+    await act(async () => pointer(end, 'pointermove', 550, 10))
+    await act(async () => pointer(end, 'pointerup', 550, 10))
+    // 110 px a second at first: 110 px more is a second longer.
+    expect(onSeconds).toHaveBeenCalledWith(5)
   })
 })
 

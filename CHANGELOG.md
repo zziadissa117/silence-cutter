@@ -3,6 +3,33 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Edit screen: the headline tapped opens no box - its bar's end drags again
+- His report (2026-12-15): "whenever I click, let's say, headline ... it opens up the little box. Even if I
+  wanted to, I can't drag the thing to make it longer or shorter. It doesn't let me because it opens the box on
+  top of it."
+- Tap the headline (on the video or its purple bar): nothing opens over the timeline any more. Its bar stays in
+  sight with its arrow; drag the arrow to make it stay up longer or shorter. Drag the headline on the video to
+  move it, pinch it to make it bigger or smaller.
+- Its buttons are in the row at the bottom: Done, Edit (type its words on the video), and Put back once you have
+  moved or sized it (back in its usual spot, its own size).
+- The Size slider is gone with the box: pinch the headline on the video instead. The next videos of the angle
+  still start with it where you left it.
+- While something on the video is picked, the round captions arrow at the bottom right steps aside - it sat on
+  the right end of the timeline's bars. Done brings it back.
+- Checked in Chrome at 390x844 (demo video) with a real drag on the arrow at the bar's end: before, the box was
+  on top of it and the drag did nothing; now the arrow is free, and an 88 px drag made the headline 0.8 s longer.
+  Screenshots: before `/tmp/claude-0/s/041028874274/scratchpad/shots/ovl/before/390x844/h1-headline-picked.png`,
+  after `/tmp/claude-0/s/041028874274/scratchpad/shots/ovl/after/390x844/` (`h1` to `h4`).
+- Not tried on an iPhone.
+- Underneath: `CutsEditor` `picEdit` is null for the headline (its `.pic-edit` - the Size slider, the hint, Put
+  back - is gone); the toolbar's headline row is Done / Edit (`onText`) / Put back (`headlinePlace`,
+  `headlineBack`). On one screen the section gets `picked` while `selectedPic` is set, and
+  `.cuts.tiktok.fits.picked .caption-sheet-open` is hidden. Pinching (`onItemDown`, `onFrameDown`, `onItemMove`)
+  is unchanged. Nothing that cuts or captions changed.
+- Tested: `editorOverlays.test.tsx` (picked: no box, pinched bigger, Put back from the toolbar; its bar's end
+  dragged while picked, kept with `onSeconds`), `editToolbar.test.tsx` (the headline tapped floats nothing,
+  `picked` on and off).
+
 ## "Captions on the hook" on the edit screen goes for all the videos checked together
 - Asked "Editing several videos at once: when you switch 'Captions on the hook' in the edit screen, should it
   switch for all of them or only the video on screen?", his answer (2026-12-15): "All of them".

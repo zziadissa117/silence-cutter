@@ -2497,43 +2497,11 @@ export function CutsEditor({
       </div>
     </form>
   ) : null
-  // While its words are typed, the headline's panel steps aside for the box.
-  const picEdit = selectedPic === HEADLINE && headline && editingHeadline ? null : selectedPic === HEADLINE && headline ? (
-    <div className="pic-edit" aria-label="The headline">
-      <div className="pic-edit-head">
-        <span className="pic-row-title">Headline</span>
-        <button type="button" className="linkbtn" onClick={() => setSelectedPic(null)}>
-          Done
-        </button>
-      </div>
-      <label className="slider">
-        <span>Size</span>
-        <input
-          type="range"
-          min={Math.round(HEADLINE_SCALE.min * 100)}
-          max={Math.round(HEADLINE_SCALE.max * 100)}
-          step={5}
-          value={Math.round((headlinePlace?.scale ?? 1) * 100)}
-          aria-label="How big the headline is"
-          onChange={(e) => {
-            const hold = holdOf(HEADLINE)
-            if (hold) moveTo(HEADLINE, hold.center, Number(e.target.value) / 100)
-          }}
-          onPointerUp={() => headline.onPlace(headlinePlaceRef.current)}
-          onBlur={() => headline.onPlace(headlinePlaceRef.current)}
-        />
-        <output>{Math.round((headlinePlace?.scale ?? 1) * 100)}%</output>
-      </label>
-      <p className="hint">Drag it on the video to move it, pinch it to make it bigger or smaller. The next videos of this angle start with it here too.</p>
-      {headlinePlace ? (
-        <div className="actions-row">
-          <button type="button" className="btn small" onClick={headlineBack}>
-            Put back
-          </button>
-        </div>
-      ) : null}
-    </div>
-  ) : selectedPicture ? (
+  // The headline tapped opens nothing over the timeline (his report,
+  // 2026-12-15: "it opens the box on top of it" - its bar's end couldn't be
+  // dragged): Done, Edit and Put back are in the toolbar's row, and it is
+  // sized by pinching it on the video.
+  const picEdit = selectedPic === HEADLINE ? null : selectedPicture ? (
     <div className="pic-edit" aria-label={`The ${kindOf(selectedPicture).toLowerCase()} you picked`}>
       <div className="pic-edit-head">
         {isText(selectedPicture) ? null : <Thumb o={selectedPicture} url={urls[selectedPicture.id]} />}
@@ -2777,7 +2745,7 @@ export function CutsEditor({
 
   return (
     <section
-      className={`screen cuts tiktok${typing ? ' typing' : ''}${quick ? ' quick' : ''}${full ? ' full' : ''}${fits ? ' fits' : ''}${floating ? ' panel-open' : ''}`}
+      className={`screen cuts tiktok${typing ? ' typing' : ''}${quick ? ' quick' : ''}${full ? ' full' : ''}${fits ? ' fits' : ''}${floating ? ' panel-open' : ''}${fits && selectedPic !== null ? ' picked' : ''}`}
       // On one screen, three rows of things put on show; more slide up and
       // down inside the timeline.
       style={fits ? ({ '--strip-max': `${ROWS_TOP + 3 * ROW_H + 8}px` } as CSSProperties) : undefined}
@@ -3236,11 +3204,16 @@ export function CutsEditor({
               ) : null}
               {selectedPic !== HEADLINE ? (
                 <ToolButton label="Delete" onClick={() => removePicture(selectedPic)} icon={<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" />} />
-              ) : headline?.onText && !editingHeadline ? (
-                // Its words typed right on the video (his ask, 2026-12-15);
-                // while he types, Done is the way out.
-                <ToolButton label="Edit" onClick={editHeadline} icon={<path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" />} />
-              ) : null}
+              ) : editingHeadline ? null : (
+                <>
+                  {/* Its words typed right on the video (his ask, 2026-12-15);
+                      while he types, Done is the way out. */}
+                  {headline?.onText ? <ToolButton label="Edit" onClick={editHeadline} icon={<path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" />} /> : null}
+                  {/* Moved or sized on the video: back in its angle's spot, its
+                      own size - here, so nothing opens over the timeline. */}
+                  {headlinePlace ? <ToolButton label="Put back" onClick={headlineBack} icon={<path d="M4 12a8 8 0 1 0 2.4-5.7M4 4.5V9h4.5" />} /> : null}
+                </>
+              )}
             </>
           ) : cutsOnly ? (
             <p className="hint tl-cuts-only">Tap a part, then drag its arrows to make it longer or shorter. The arrow at the top makes the clip again.</p>

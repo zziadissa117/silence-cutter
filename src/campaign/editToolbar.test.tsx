@@ -207,7 +207,9 @@ describe('one panel at a time (his ask, 2026-12-15)', () => {
     await tap(tool('Sound'))
     await tap(host.querySelector('.tl-bar.headline'))
     expect(soundPicker()).toBeNull()
-    expect(host.querySelector('.pic-edit')?.getAttribute('aria-label')).toBe('The headline')
+    // The headline's own tools - no box over the timeline (his report, 2026-12-15).
+    expect(host.querySelector('.pic-edit')).toBeNull()
+    expect(tools()).toEqual(['Done'])
   })
 
   it("a clip's speeds close with Back and don't come back on the next clip", async () => {
@@ -241,9 +243,17 @@ describe('one screen, nothing to scroll (his ask, 2026-12-15)', () => {
     await tap(tool('Sound'))
     expect(host.querySelector('.tl-float')).toBeNull()
     expect(section().classList.contains('panel-open')).toBe(false)
-    // What he tapped and a clip's speeds float there too.
+    // The headline tapped floats nothing: its bar stays free to drag (his
+    // report, 2026-12-15: "it opens the box on top of it").
     await tap(host.querySelector('.tl-bar.headline'))
-    expect(host.querySelector('.tl-float .pic-edit')).not.toBeNull()
+    expect(host.querySelector('.tl-float')).toBeNull()
+    expect(section().classList.contains('panel-open')).toBe(false)
+    expect(host.querySelector('.tl-bar.headline.on')).not.toBeNull()
+    // The captions' arrow steps aside while it is picked (no bar's end under it).
+    expect(section().classList.contains('picked')).toBe(true)
+    await tap(tool('Done'))
+    expect(section().classList.contains('picked')).toBe(false)
+    // A clip's speeds float there.
     await tap(host.querySelector('.tl-clip'))
     await tap(tool('Speed'))
     expect(host.querySelector('.tl-float .tl-speeds')).not.toBeNull()

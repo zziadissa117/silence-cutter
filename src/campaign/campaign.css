@@ -2754,6 +2754,9 @@ html.caption-sheet-up .cuts.tiktok.fits:not(.full):not(.typing) .review-frame { 
    sheet and its arrow. */
 .cuts.tiktok.fits .cuts-below { position: absolute; width: 0; height: 0; overflow: hidden; }
 .cuts.tiktok.fits.panel-open .caption-sheet-open, .cuts.tiktok.full .caption-sheet-open { display: none; }
+/* Something on the video picked (his report, 2026-12-15: its bar couldn't be
+   dragged): the captions' arrow steps aside, so no bar's end is under it. */
+.cuts.tiktok.fits.picked .caption-sheet-open { display: none; }
 /* The caption on the video, dragged up or down by itself. */
 .caption-hold { position: absolute; left: 7%; width: 86%; z-index: 1; touch-action: none; cursor: ns-resize; -webkit-user-select: none; user-select: none; }
 /* The edit screen's Approve and "Make it without captions" in the captions'

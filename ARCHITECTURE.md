@@ -1041,7 +1041,8 @@ engine/                        the engine on Railway (Python): engine/ its code,
   (outward brings cut footage back; a start being dragged holds the clips still - `ClipShift` - until the finger
   lets go). Bars (`Bars`) under it for the headline and each thing put on: its middle moves it, its ends change
   when it comes up and how long it stays (`onGrip`). The toolbar along the bottom (`ToolButton`) changes with what
-  is tapped: clip -> Back/Split/Delete/Speed; a bar -> Done/Delete; nothing -> Overlay (its first choice Words:
+  is tapped: clip -> Back/Split/Delete/Speed; the headline -> Done/Edit/Put back (nothing opens over the timeline -
+  its bar's end stays free to drag; sized by pinching; his report 2026-12-15); a bar -> Done/Delete; nothing -> Overlay (its first choice Words:
   his own words), Sound, Extra edits (the row becomes Back/Pop-in/Zooms), Check N. One panel at a time: one
   `panel` state ('overlay' | 'sound' | 'speed' | 'extra'), so opening one closes the other; a clip, a bar or a
   thing on the video tapped closes it (its own tools come up), sliding the timeline doesn't (his ask 2026-12-15).
