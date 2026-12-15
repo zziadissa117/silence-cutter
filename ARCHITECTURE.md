@@ -605,12 +605,26 @@ Play (since 2026-12-07) is the Cutter's own, not the phone's video player: `prev
 the recording with mediabunny (`VideoSampleSink`, `AudioBufferSink`), decodes the clips coming up
 (`Feed`, at most 3 at once, 3 frames ahead) and draws each frame on `canvas.play-canvas` over the
 `<video>` (under what he put on and the captions' canvas); his sound is read in pieces of at most
-1.5 s (`playClock.soundPieces`, stretched by `timeStretch.ts` at a clip's speed, 4 ms fades at
-cuts) and laid on one `AudioContext` clock. `playClock.momentAt` maps that clock to the moment of
-the recording; `CutsEditor.playDrawn` moves the timeline, timer and overlays with it each frame.
+1.5 s (`playClock.soundPieces`, stretched at a clip's speed by `timeStretch.ts` in a worker of its own -
+`previewPlayer.Stretcher`, `stretch.worker.ts`, on the page where no worker runs - 4 ms fades at
+cuts) and laid on one `AudioContext` clock. The picture follows that clock through
+`playClock.FrameClock`: each refresh's own timestamp, locked to the sound's clock (read in steps of
+the phone's sound buffer) and drawn towards it by at most 0.5 ms a refresh, re-locked on a jump of
+50 ms or a hold. `playClock.momentAt` maps the clock to the moment of the recording;
+`CutsEditor.playDrawn` moves the timeline, timer and overlays with it each frame: `followTime` writes
+the timer, repaints the captions' canvas and calls the listeners (CaptionReview) itself, and sets
+React's `t` only where what React draws changes (`playClock.redrawMoments`/`momentsPassed`: a thing
+put on coming up or going, the headline going; the clip; the timeline's half screen) and once a
+second - every frame while a bar or a picker is open. While playing the timeline is slid by a
+transform on `.cuts-track` (`scrollTo`), its scroll set once at Stop (`ownScroll` keeps that scroll
+from being taken for his finger). The filmstrip waits while Play runs (`useFilmstrip` `paused`).
 The clock is held (`ctx.suspend`) while the next clip's first frame or sound isn't ready. Stop
-seeks the `<video>` to the frame stopped on and hides the canvas once it is there. Where it fails
-the old element Play (`editPlay.ts`) takes over for the page (`ownPlayFailed`).
+seeks the `<video>` to the frame stopped on and hides the canvas once it is there. A clip whose
+decoder gives up is decoded again once (`Run.retryFailed`); a Play that fails still opens the
+player again for the next Play (`playerTry`); after two failed Plays in a row the old element Play
+(`editPlay.ts`) plays that video (`ownPlayOff`). The first 3 drawn Plays of a page are reported
+(`playLine`: first frame, holds, frames up over 50/100 ms once moving, draw time, the sound
+clock's steps, latency, clips at another speed, the recording's size).
 
 Everything he puts on a talking video in the edit screen is a `ManualPicture` in `day.overlays`,
 told apart by `source.kind`: `bank`/`phone` image (a picture, as above), `phone` with a `video/*`

@@ -121,16 +121,24 @@ export function EditScreen({
 
   /** The captions' height while their grip is dragged (CutsEditor captionGrip). */
   const dragY = useRef<number | null>(null)
+  /** The words' starts and phrases, worked out again only when the words or
+   *  the style change - not on each of Play's frames. */
+  const laid = useRef<{ words: CaptionWord[]; style: string; starts: number[]; ranges: [number, number][] } | null>(null)
   const paintOver = useCallback((ctx: CanvasRenderingContext2D, w: number, h: number, t: number, playing: boolean) => {
     const r = look.current
     paintPictures(ctx, w, h, t, r.pictures, pictureImages.current)
     paintPopBox(ctx, w, h, t, r.pops, stills.current, false)
     const all = words.current
-    const starts = all.map((x) => x.start)
     const style = r.captionStyle ?? 'word'
+    let ready = laid.current
+    if (!ready || ready.words !== all || ready.style !== style) {
+      ready = { words: all, style, starts: all.map((x) => x.start), ranges: captionRanges(all, style) }
+      laid.current = ready
+    }
+    const { starts, ranges } = ready
     const at = captionAt(starts, all, t, style === 'word' ? undefined : PHRASE_HOLD_SEC)
     if (at < 0) return
-    drawStyledCaption(ctx, w, h, all, captionRanges(all, style), at, playing ? t + CAPTION_LEAD - starts[at] : 1, r.bare ?? false, dragY.current ?? r.position ?? 'usual', r.size ?? 'normal', style)
+    drawStyledCaption(ctx, w, h, all, ranges, at, playing ? t + CAPTION_LEAD - starts[at] : 1, r.bare ?? false, dragY.current ?? r.position ?? 'usual', r.size ?? 'normal', style)
   }, [])
 
   // A new look, the hook switched, or the stills arriving: drawn again.

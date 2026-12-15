@@ -31,8 +31,8 @@
 
 import { report } from '../report'
 import { afterClip, clockLeft, playingAt } from './editPlay'
-import { segmentsFrom } from './playClock'
-import { PreviewPlayer } from './previewPlayer'
+import { momentsPassed, redrawMoments, segmentsFrom } from './playClock'
+import { PreviewPlayer, playLine } from './previewPlayer'
 import { DeadZone } from './DeadZone'
 import { LinesInput } from './LinesInput'
 import {
@@ -147,11 +147,17 @@ let playReported = false
  *  Play jumps while playing, as it used to, until the page is opened again. */
 let jumpWhilePlaying = false
 
-/** The Cutter's own Play (previewPlayer.ts) failed on this phone: the phone's
- *  player plays, as before, until the page is opened again. */
-let ownPlayFailed = false
-/** How the first drawn Play went was sent (once a page). */
-let drawnReported = false
+/** How the first drawn Plays went: sent for this many a page. */
+const PLAY_REPORTS = 3
+let drawnReports = 0
+/** The Cutter's own Play failing this many times in a row on one video: the
+ *  phone's player plays it, until another video is opened. Once, it is opened
+ *  again: one decoder error used to send every Play of the visit back to the
+ *  phone's player, standing still at each cut (his reports, 2026-12-10/14). */
+const PLAY_FAILS = 2
+/** While playing, React draws the screen again at least this often (ms); in
+ *  between, only when something it draws comes up or goes. */
+const PLAY_REDRAW_MS = 1000
 
 export function edgeScroll(strip: HTMLElement | null, onScrolled: () => void) {
   const scroll0 = strip?.scrollLeft ?? 0
@@ -194,6 +200,9 @@ export function edgeScroll(strip: HTMLElement | null, onScrolled: () => void) {
  *  again on every render. */
 const NO_PICTURES: BankPicture[] = []
 const NO_VIDEOS: { id: string; name: string; seconds: number; loadStill: () => Promise<Blob | null> }[] = []
+/** No checks, the same every time: a new empty list on each render drew the
+ *  clips (Track) again each time. */
+const NO_CHECKS: CutCheck[] = []
 
 /** The headline's id among the things on the video he can move. */
 const HEADLINE = 'headline'
@@ -731,7 +740,7 @@ export function CutsEditor({
   duration,
   initial,
   words,
-  checks = [],
+  checks = NO_CHECKS,
   noiseNote,
   overlays: initialOverlays = [],
   bank = NO_PICTURES,
@@ -961,6 +970,9 @@ export function CutsEditor({
   /** The frame's size on screen, the words are laid out at; and the
    *  headline's font, once it is here. */
   const [frameSize, setFrameSize] = useState({ width: 0, height: 0 })
+  /** The same, to the fraction of a pixel: the canvas over the video is
+   *  sized from it, not measured again on every frame drawn. */
+  const frameRect = useRef({ width: 0, height: 0 })
   const [fontReady, setFontReady] = useState(false)
   /** Words just put on: their box takes the keyboard. */
   const [newText, setNewText] = useState<string | null>(null)
@@ -1006,7 +1018,10 @@ export function CutsEditor({
     const c = overCanvas.current
     const paint = paintRef.current
     if (!c) return
-    const rect = c.getBoundingClientRect()
+    // The frame's size, kept as it changes: measured here on every frame it
+    // made the phone lay the page out again each frame while playing.
+    const known = frameRect.current
+    const rect = known.width > 0 && known.height > 0 ? known : c.getBoundingClientRect()
     const scale = window.devicePixelRatio || 1
     const w = Math.round(rect.width * scale)
     const h = Math.round(rect.height * scale)
@@ -1038,11 +1053,16 @@ export function CutsEditor({
   useEffect(() => {
     const el = frameBox.current
     if (!el) return
-    const measure = () =>
+    const measure = (exact?: { width: number; height: number }) => {
+      frameRect.current = exact ?? { width: el.clientWidth, height: el.clientHeight }
       setFrameSize((s) => (s.width === el.clientWidth && s.height === el.clientHeight ? s : { width: el.clientWidth, height: el.clientHeight }))
+    }
     measure()
     if (typeof ResizeObserver === 'undefined') return
-    const watch = new ResizeObserver(measure)
+    const watch = new ResizeObserver((entries) => {
+      const box = entries[entries.length - 1]?.contentRect
+      measure(box && box.width > 0 && box.height > 0 ? { width: box.width, height: box.height } : undefined)
+    })
     watch.observe(el)
     return () => watch.disconnect()
   }, [])
@@ -1085,7 +1105,9 @@ export function CutsEditor({
   }, [])
 
   const edges = useMemo(() => words.flatMap((w) => [w.start, w.end]), [words])
-  const film = useFilmstrip(file, duration)
+  // Its small pictures wait while Play runs: decoding them, and the editor
+  // drawn again for each dozen, competed with Play for the phone.
+  const film = useFilmstrip(file, duration, playing)
   // Which half screen of the timeline his finger is on (onScroll).
   const scrolledChunk = useRef<number | null>(null)
   const [scrollChunk, setScrollChunk] = useState<number | null>(null)
@@ -1146,8 +1168,40 @@ export function CutsEditor({
   const showTime = useRef(0)
   const idleTime = useRef(0)
   const timer = useRef<HTMLSpanElement>(null)
+  /** What React drew while playing last (redrawMoments passed, the clip, the
+   *  stretch of timeline laid out) and when. */
+  const lastRedraw = useRef({ at: 0, passed: -1, clip: -2, chunk: -1 })
+  /** Where, while playing, React has to draw again: set as it draws. With a
+   *  thing he tapped or a picker open (they show the playhead's time, "Start
+   *  here" takes it), every frame, as before. */
+  const playFollow = useRef<{ moments: number[]; chunk: number; everyFrame: boolean }>({ moments: [], chunk: 1, everyFrame: false })
   const followTime = useCallback((to: number) => {
     tRef.current = to
+    if (playingRef.current) {
+      // Playing: drawn right here, in the frame the picture is drawn in -
+      // the timer, the canvas over the video, whoever follows (the captions).
+      // The whole editor drawn again by React on every frame took about half
+      // the phone's time while playing (2026-12-15); now only when something
+      // it draws comes up or goes - a picture, words, a video or a sound he
+      // put on, the headline's end, the next clip, the next stretch of
+      // timeline - and once a second.
+      const k = keepRef.current
+      const out = outputTime(k, to)
+      if (timer.current) timer.current.textContent = `${formatPrecise(out)} / ${formatPrecise(keptLength(k))}`
+      repaintRef.current()
+      for (const listener of listeners.current) listener(to, true)
+      const { moments, chunk, everyFrame } = playFollow.current
+      const last = lastRedraw.current
+      const now = performance.now()
+      const passed = momentsPassed(moments, out)
+      const clip = partAt(k, to)
+      const stretch = Math.floor(out / chunk)
+      if (everyFrame || passed !== last.passed || clip !== last.clip || stretch !== last.chunk || now - last.at >= PLAY_REDRAW_MS) {
+        lastRedraw.current = { at: now, passed, clip, chunk: stretch }
+        setT(to)
+      }
+      return
+    }
     if (showTime.current) return
     showTime.current = requestAnimationFrame(() => {
       showTime.current = 0
@@ -1171,21 +1225,45 @@ export function CutsEditor({
     [],
   )
 
-  // The captions over the video, and whoever follows the playhead.
+  // The captions over the video, and whoever follows the playhead - at where
+  // it is now (playing, it has gone on since React was told).
   useEffect(() => {
     repaint()
-    for (const listener of listeners.current) listener(t, playingRef.current)
+    for (const listener of listeners.current) listener(tRef.current, playingRef.current)
   }, [t, playing, repaint, aspect, typing])
 
   useEffect(() => {
     onState?.(keep, withWords(overlays), newFiles.current)
   }, [keep, overlays]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** While playing, the timeline is slid by the phone's graphics (a
+   *  transform, to the fraction of a pixel) from where it was scrolled: its
+   *  scroll, set every frame, kept whole pixels - 0 to 6 a frame where it
+   *  moves 1.8 (2026-12-15). Its scroll is set once, at Stop. */
+  const slid = useRef(false)
+  /** Where Stop scrolled it to, putting it back from its slide: that scroll
+   *  isn't his finger. */
+  const ownScroll = useRef<number | null>(null)
   /** Puts raw moment `to` under the playhead by scrolling the timeline
    *  there - the timeline shows only what plays, so where it is in the video. */
   const scrollTo = useCallback((to: number) => {
     const s = strip.current
-    if (s) s.scrollLeft = outputTime(keepRef.current, to) * pxRef.current
+    if (!s) return
+    const x = outputTime(keepRef.current, to) * pxRef.current
+    const slide = track.current
+    if (playingRef.current && slide) {
+      slide.style.transform = `translate3d(${s.scrollLeft - x}px, 0, 0)`
+      slid.current = true
+      return
+    }
+    if (slid.current && slide) {
+      slide.style.transform = ''
+      slid.current = false
+      s.scrollLeft = x
+      ownScroll.current = s.scrollLeft
+      return
+    }
+    s.scrollLeft = x
   }, [])
 
   // Where the timeline starts: the first kept part under the playhead.
@@ -1206,18 +1284,40 @@ export function CutsEditor({
     drawnUp.current = false
     playCanvas.current?.classList.remove('on')
   }
-  // The Cutter's own Play for this recording, when this phone can decode it.
+  /** The sound's clock of the Cutter's own Play, one for this recording. */
+  const audio = useRef<AudioContext | null>(null)
+  /** Its Plays that failed in a row on this recording; and the recording it
+   *  failed on PLAY_FAILS times, which the phone's player plays from then on. */
+  const drawnFails = useRef(0)
+  const failing = useRef(false)
+  const [ownPlayOff, setOwnPlayOff] = useState<Blob | null>(null)
+  const ownOff = ownPlayOff !== null && ownPlayOff === file
+  /** Counts the times it was opened again after failing. */
+  const [playerTry, setPlayerTry] = useState(0)
   useEffect(() => {
-    if (!file || ownPlayFailed || typeof AudioContext === 'undefined') return
-    let gone = false
-    let ctx: AudioContext | null = null
+    if (!file || typeof AudioContext === 'undefined') return
+    let ctx: AudioContext
     try {
       ctx = new AudioContext()
     } catch {
       return
     }
-    const made = ctx
-    void PreviewPlayer.open(file, made).then((p) => {
+    audio.current = ctx
+    drawnFails.current = 0
+    return () => {
+      preview.current?.close()
+      preview.current = null
+      audio.current = null
+      void ctx.close().catch(() => {})
+    }
+  }, [file])
+  // The Cutter's own Play for this recording, when this phone can decode it -
+  // and opened again, fresh, after it failed.
+  useEffect(() => {
+    const ctx = audio.current
+    if (!file || !ctx || ownOff) return
+    let gone = false
+    void PreviewPlayer.open(file, ctx).then((p) => {
       if (gone) p?.close()
       else preview.current = p
     })
@@ -1225,9 +1325,8 @@ export function CutsEditor({
       gone = true
       preview.current?.close()
       preview.current = null
-      void made.close().catch(() => {})
     }
-  }, [file])
+  }, [file, playerTry, ownOff])
   const stop = useCallback(() => {
     playRun.current += 1
     cancelAnimationFrame(frame.current)
@@ -1242,16 +1341,19 @@ export function CutsEditor({
       seek(at)
       const v = video.current
       if (v && !v.seeking && !seeking.current.busy && Math.abs(v.currentTime - at) < 0.0005) hideDrawn()
-      if (numbers && numbers.drawn > 30 && !drawnReported) {
-        drawnReported = true
-        report({
-          kind: 'check',
-          phase: 'play',
-          message: `drawn · first frame ${Math.round(numbers.firstMs)}ms · held ${numbers.holds}x ${Math.round(numbers.heldMs)}ms · ${numbers.drawn} frames, longest gap ${Math.round(numbers.longestGapMs)}ms · sound late ${numbers.soundLate}`,
-        })
+      // Played without failing: its failures are no longer in a row.
+      if (!failing.current) drawnFails.current = 0
+      // How the page's first few Plays went (playLine): what still stutters
+      // on his phone, and where.
+      if (numbers && numbers.drawn > 30 && drawnReports < PLAY_REPORTS) {
+        drawnReports += 1
+        report({ kind: 'check', phase: 'play', message: playLine(numbers, drawnReports) })
       }
     } else hideDrawn()
     playingRef.current = false
+    // The timeline back from its slide, scrolled to where it stopped.
+    if (slid.current) scrollTo(tRef.current)
+    lastRedraw.current = { at: 0, passed: -1, clip: -2, chunk: -1 }
     setPlaying(false)
     setT(tRef.current)
   }, [seek]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -1261,6 +1363,11 @@ export function CutsEditor({
     if (playingRef.current) return
     const s = strip.current
     if (!s) return
+    // Stop putting it back from its slide: already where it stopped (taken
+    // for his finger, it sent the video to a key frame near it first).
+    const own = ownScroll.current
+    ownScroll.current = null
+    if (own !== null && Math.abs(s.scrollLeft - own) < 1) return
     // The frames and marks follow his finger at once, half a screen at a
     // time - not only once he stops: scrolled fast, the bar was left grey
     // under the moving picture (his report, 2026-11-30).
@@ -1848,6 +1955,14 @@ export function CutsEditor({
     followTime(c.start)
     seek(c.start)
   }
+  // The same every render, so the clips (Track) aren't drawn again for it.
+  const goToRef = useRef(goTo)
+  goToRef.current = goTo
+  const onFlag = useCallback((i: number) => goToRef.current(i), [])
+  const onClipTap = useCallback((i: number | null) => {
+    setSelectedPic(null)
+    setSelected(i)
+  }, [])
 
   const change = (next: Range[]) => {
     record({ keep, overlays: overlaysRef.current })
@@ -1938,9 +2053,22 @@ export function CutsEditor({
         if (mine()) stop()
       },
       onFail: (why) => {
-        ownPlayFailed = true
-        report({ kind: 'fallback', phase: 'play', message: `the Cutter's own Play stopped: ${why} - the phone's player from now on` })
+        const fails = ++drawnFails.current
+        failing.current = true
         if (mine()) stop()
+        failing.current = false
+        // Let go of (once its sound has faded out); opened again, fresh, for
+        // the next Play - the phone's player plays this video only after
+        // PLAY_FAILS in a row.
+        if (preview.current === p) preview.current = null
+        window.setTimeout(() => p.close(), 200)
+        if (fails >= PLAY_FAILS) {
+          report({ kind: 'fallback', phase: 'play', message: `the Cutter's own Play stopped ${fails} times in a row: ${why} - the phone's player for this video` })
+          setOwnPlayOff(file)
+        } else {
+          report({ kind: 'retried', phase: 'play', message: `the Cutter's own Play stopped: ${why} - opened again (${fails} of ${PLAY_FAILS})` })
+          setPlayerTry((n) => n + 1)
+        }
       },
     })
   }
@@ -1957,7 +2085,7 @@ export function CutsEditor({
       stop()
       return
     }
-    if (preview.current && !ownPlayFailed && playCanvas.current) {
+    if (preview.current && !ownOff && playCanvas.current) {
       playDrawn(preview.current, playCanvas.current)
       return
     }
@@ -2394,6 +2522,10 @@ export function CutsEditor({
   // screen, so they are laid out again only as he moves on - not on every
   // scroll. In seconds of the video, as the timeline shows it.
   const chunk = Math.max(viewWidth / 2 / px, 0.01)
+  // While playing, React draws again only where what it draws changes
+  // (followTime): these moments, and each stretch of timeline.
+  const redrawAt = useMemo(() => redrawMoments(keep, overlays, headline ? headlineSecs : null), [keep, overlays, headline, headlineSecs])
+  playFollow.current = { moments: redrawAt, chunk, everyFrame: selectedPic !== null || picking || panel === 'sound' }
   // Playing, the playhead's place; scrolled by hand, where his finger has
   // taken it (which runs ahead of the time shown, set when he stops).
   const around = playing || scrollChunk === null ? Math.floor(outT / chunk) : scrollChunk
@@ -3057,11 +3189,8 @@ export function CutsEditor({
                 from={marksFrom}
                 to={marksTo}
                 focus={focus}
-                onFlag={goTo}
-                onSelect={(i) => {
-                  setSelectedPic(null)
-                  setSelected(i)
-                }}
+                onFlag={onFlag}
+                onSelect={onClipTap}
                 onHandleDown={onHandleDown}
                 onBringBack={bringBack}
               />

@@ -4,7 +4,7 @@
 // time, so the bar fills while he already works; one the phone can't read
 // leaves its tile dark.
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ALL_FORMATS, BlobSource, CanvasSink, Input } from 'mediabunny'
 
 /** A frame's size: tall and narrow, like the tiles they fill. */
@@ -56,10 +56,21 @@ export function readOrder(count: number): number[][] {
   })
 }
 
-export function useFilmstrip(file: Blob | null, duration: number): Filmstrip {
+/** The frames of `file`, read in the background - waiting while `paused`
+ *  (the edit screen's Play: reading them competed with it for the phone). */
+export function useFilmstrip(file: Blob | null, duration: number, paused = false): Filmstrip {
   const step = stepFor(duration)
   const count = Math.max(1, Math.floor(duration / step) + 1)
   const [frames, setFrames] = useState<(string | null)[]>(() => Array.from({ length: count }, () => null))
+  const pausedRef = useRef(paused)
+  /** Lets the reading go on, while it waits. */
+  const resume = useRef<(() => void) | null>(null)
+  useEffect(() => {
+    pausedRef.current = paused
+    if (paused) return
+    resume.current?.()
+    resume.current = null
+  }, [paused])
   useEffect(() => {
     setFrames(Array.from({ length: count }, () => null))
     if (!file || typeof document === 'undefined') return
@@ -94,6 +105,9 @@ export function useFilmstrip(file: Blob | null, duration: number): Filmstrip {
             setFrames(got)
             got = [...got]
           }
+          // Not while Play runs: the next frames once it stops.
+          while (pausedRef.current && alive) await new Promise<void>((go) => (resume.current = go))
+          if (!alive) return
         }
       }
     })()
@@ -103,7 +117,11 @@ export function useFilmstrip(file: Blob | null, duration: number): Filmstrip {
       .finally(() => input.dispose())
     return () => {
       alive = false
+      // A reading waiting for Play to stop ends.
+      resume.current?.()
+      resume.current = null
     }
   }, [file, count, step])
-  return { step, frames }
+  // The same strip until a frame comes: the clips aren't drawn again for nothing.
+  return useMemo(() => ({ step, frames }), [step, frames])
 }

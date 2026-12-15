@@ -3,6 +3,82 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Edit screen: Play is smooth - the picture, the timeline and the captions move evenly
+- His ask (2026-12-15): "Smooth Play. Read the git log of CutsEditor.tsx, previewPlayer.ts, playClock.ts,
+  editPlay.ts; find what still stutters; fix it without starting over."
+- What still stuttered (Play timed frame by frame, at iPhone size, in demo mode):
+  - The whole edit screen was drawn again on every frame while it played - about half of the phone's time -
+    so now and then a frame came late.
+  - The picture followed his sound's clock, which the page only sees in steps (9 to 29 ms here): a frame of
+    a 30 fps video stayed on screen 1, 2 or 3 screen refreshes by chance, and the timeline moved 0 to 6 pixels
+    a refresh where it should move 1.8 every time.
+  - The timeline was scrolled on every frame, and a scroll moves in whole pixels.
+  - A clip at another speed (Speed): its sound, made faster or slower with his pitch kept, was worked out on
+    the page itself - 35 to 260 ms for each 1.5 s of sound - and the picture stood still meanwhile: up to
+    0.7 s in 7 s of Play at 1.5x.
+  - One decoder error (his phone 2026-12-10, another login's 2026-12-14) sent every Play of the visit back to
+    the phone's own player, which stands still at every cut.
+- Now:
+  - While it plays, only the timer, the captions and what is drawn over the video move each frame; the rest
+    of the screen is drawn again only when something on it changes - a picture, words, a video or a sound you
+    put on coming up or going, the headline going, the next clip, the next half screen of timeline - and once
+    a second.
+  - The picture keeps time by the screen itself, locked to his sound: every frame stays up the same time. His
+    sound is laid exactly as before.
+  - The timeline glides under the playhead, to a fraction of a pixel; Pause leaves it exactly where it stopped.
+  - The sound of a clip at another speed is worked out off the page, by the same code as the finished video,
+    so it sounds the same.
+  - A decoder that gives up: that clip is read again and Play goes on. If Play still stops, the next Play
+    starts fresh; only after two Plays in a row stop does that video (only that one) go to the phone's player.
+  - The timeline's small pictures wait while it plays.
+- Measured, before -> after (demo video, Chrome at iPhone size, 7 s of Play, runs taken in turn):
+  - 1x (4 and 5 runs): frames up exactly two refreshes, as a 30 fps video should be, 68-84% -> 96-99%; frames
+    up three refreshes or more 16-30 -> 1-3; late screen refreshes 5-30 -> 0-6; timeline moving 1.5-2.2 px a
+    refresh 45-55% -> 92-94% of the time; the screen drawn again 56-60 times a second -> 2.4, its work 2.7-3.0 s
+    -> 0.1-0.2 s of every 7 s.
+  - Every clip at 1.5x (3 runs each): the picture stood still up to 67-733 ms and the clock was held up to
+    218 ms -> no frame up longer than 33 ms, no hold; every frame up 1 or 2 refreshes in turn, as a 45 fps
+    picture is on a 60 Hz screen.
+  - A 4K copy (2 runs each; this computer draws a 4K frame in about 37 ms, so it can't keep up either way):
+    frames shown 106-122 -> 150-169, held 285-807 ms -> 71-109 ms, longest gap 180-706 ms -> 87-105 ms.
+  - Unchanged: how soon Play starts after the tap (median 153 ms both, 36 Plays each here; about half a second
+    on his 4K recordings, because the clips after the first are read at the same time so the first cut never
+    stands still), what plays and what is heard, how sharp the picture is, the cut, the captions and the
+    finished video.
+- His phone now reports its first 3 Plays of each visit (not 1), saying where it still stutters: frames up
+  over 50 and 100 ms once it moves, how long a frame takes to draw, the sound clock's steps, the sound's
+  latency, clips at another speed, the recording's size. Numbers only.
+- **Not tried on an iPhone.** One test: open a 4K talking video's timeline editor, Play about 10 s across a
+  few cuts, Pause, Play twice more; then set one clip to 1.5x and Play over it.
+- Underneath:
+  - `CutsEditor.followTime` while playing writes the timer, repaints the captions' canvas and calls the
+    listeners itself, in the frame the picture is drawn in, and sets `t` only when
+    `playClock.momentsPassed(redrawMoments(...))`, the clip (`partAt`) or the timeline's half screen changes,
+    or after `PLAY_REDRAW_MS` (1 s) - every frame while a bar is tapped or a picker is open (they read the
+    playhead). `repaint` sizes the canvas from the frame's size the ResizeObserver keeps (`frameRect`), not
+    `getBoundingClientRect` on each frame. `Track` keeps its props (`NO_CHECKS`, `onFlag`, `onClipTap`, the
+    memoised strip); `EditScreen.paintOver` keeps the words' starts and ranges, `CaptionReview` the phrases'
+    starts, until they change.
+  - `playClock.FrameClock`: each refresh's rAF timestamp locked to the `AudioContext` clock, nudged towards
+    it by at most 0.5 ms a refresh, re-locked on 50 ms or a hold; `Run.step` uses it once the sound's clock
+    moves.
+  - `scrollTo` while playing sets `translate3d` on `.cuts-track`; Stop clears it and scrolls once
+    (`ownScroll`: that scroll isn't taken for his finger).
+  - `previewPlayer.Stretcher` + new `stretch.worker.ts`: `timeStretch.stretch` in a module worker (copied
+    in, handed back), on the page when no worker starts, it fails, or 2.5 s pass; `timeStretch.ts` untouched.
+  - `Run.retryFailed` (each clip once, from where it was); `CutsEditor` `drawnFails`/`playerTry`/`ownPlayOff`
+    in place of the page-wide `ownPlayFailed`; reports `retried`/`fallback`.
+  - `useFilmstrip(file, duration, paused)`; `PlayNumbers` + `playLine` (the report, `PLAY_REPORTS` = 3).
+  - No frozen file is touched: `cuts.ts`, `captions.ts` and `timeStretch.ts` are only called.
+- Tested: `playClock.test.ts` (the picture's clock even whatever the sound clock's steps - 30 fps frames up
+  exactly two refreshes 97-100% against 44-83% on the sound's clock - drift, jumps, reset; the redraw moments),
+  `previewPlayerStretch.test.ts` (the worker gives exactly `stretch`'s sound; the page without a worker, on an
+  error, after 2.5 s; nothing after the screen closes; the worker file; the report line),
+  `filmstripPause.test.tsx`. In demo mode at iPhone size (Chrome): Play and Pause, ten quick taps, scrubbing
+  paused and while playing, through the cuts, to the end, full screen - Stop leaves the timeline exactly where
+  the timer says; screenshots unchanged; a decoder forced to fail - the clip read again, then Play opened
+  again, then the phone's player after two in a row.
+
 ## Claude's headlines: short, concrete, in his words - never corny
 - His report (2026-12-15): "The headline it writes is almost always too long or too corny, and I rewrite it every
   time." His ask: research what stops the scroll, then rewrite the rules - short, punchy, never corny, in his

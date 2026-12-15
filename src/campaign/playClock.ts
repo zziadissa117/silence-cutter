@@ -7,7 +7,7 @@
 // and where Play starts, which moment of the recording is showing at each
 // instant of playing, and the sound in short pieces.
 
-import { speedOf } from './cuts'
+import { outputTime, speedOf } from './cuts'
 import type { Range } from '../media/silenceMath'
 
 /** One kept clip as Play goes through it: its stretch of the recording, its
@@ -77,4 +77,84 @@ export function soundPieces(segs: readonly PlaySegment[], longest = 1.5): SoundP
     }
   })
   return out
+}
+
+/** How far the picture's clock is moved towards the sound's in one frame, at
+ *  most: half a millisecond, never seen. */
+const NUDGE_SEC = 0.0005
+/** The share of the difference taken back each frame. */
+const NUDGE_SHARE = 0.05
+/** Further apart than this - Play starting, a hold, the sound's clock
+ *  jumping - the picture takes the sound's clock as it is. */
+const RELOCK_SEC = 0.05
+
+/** The picture's clock while Play runs (his ask, 2026-12-15: "Play is
+ *  smoother than before, but it still isn't as smooth as it should be").
+ *  The sound's clock, read from the page, moves in steps of the phone's sound
+ *  buffer - 9, 12, 20, 29 ms here - so a frame of his 30 fps video stayed up
+ *  1, 2 or 3 screen refreshes by chance (a quarter of them not 2), and the
+ *  timeline moved 0 to 6 pixels a refresh. Here the clock runs on the
+ *  screen's own time - each refresh's timestamp - locked to the sound's
+ *  clock and drawn towards it by at most half a millisecond a refresh: even,
+ *  and still with his voice. The sound itself is laid exactly as before. */
+export class FrameClock {
+  private lock: { clock: number; at: number } | null = null
+
+  /** Forgets the lock: the next frame takes the sound's clock as it is
+   *  (Play starting, a hold). */
+  reset(): void {
+    this.lock = null
+  }
+
+  /** Play's clock (seconds) for the refresh drawn at `frameMs` (its
+   *  timestamp, ms), given the sound's clock `sound` as read now. */
+  at(frameMs: number, sound: number): number {
+    if (!Number.isFinite(frameMs) || !Number.isFinite(sound)) {
+      this.lock = null
+      return sound
+    }
+    const lock = this.lock
+    if (!lock) {
+      this.lock = { clock: sound, at: frameMs }
+      return sound
+    }
+    const expected = lock.clock + (frameMs - lock.at) / 1000
+    const off = sound - expected
+    if (Math.abs(off) > RELOCK_SEC) {
+      this.lock = { clock: sound, at: frameMs }
+      return sound
+    }
+    const clock = expected + Math.max(-NUDGE_SEC, Math.min(NUDGE_SEC, off * NUDGE_SHARE))
+    this.lock = { clock, at: frameMs }
+    return clock
+  }
+}
+
+/** The moments of the finished video (seconds, sorted) at which something the
+ *  edit screen draws with React changes while Play runs: each thing he put on
+ *  (a picture, a video, words, a sound) coming up and going, and the headline
+ *  going. Between two of them only the timer, the canvas over the video and
+ *  the captions move - drawn each frame without React (CutsEditor.followTime). */
+export function redrawMoments(keep: readonly Range[], items: readonly { at: number; seconds: number }[], headlineSecs: number | null): number[] {
+  const out: number[] = []
+  for (const o of items) {
+    const from = outputTime(keep, o.at)
+    out.push(from, from + o.seconds)
+  }
+  if (headlineSecs !== null && Number.isFinite(headlineSecs)) out.push(headlineSecs)
+  return [...new Set(out.filter((x) => Number.isFinite(x)))].sort((a, b) => a - b)
+}
+
+/** How many of `moments` (sorted) moment `out` has reached: it changes exactly
+ *  when one is crossed - a thing comes up at its first moment (`out >= from`)
+ *  and is gone at its last (`out >= from + seconds`). */
+export function momentsPassed(moments: readonly number[], out: number): number {
+  let lo = 0
+  let hi = moments.length
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (moments[mid] <= out) lo = mid + 1
+    else hi = mid
+  }
+  return lo
 }

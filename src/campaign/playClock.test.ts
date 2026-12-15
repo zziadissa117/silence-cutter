@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Part } from './cuts'
-import { momentAt, playLength, segmentsFrom, soundPieces } from './playClock'
+import { FrameClock, momentAt, momentsPassed, playLength, redrawMoments, segmentsFrom, soundPieces } from './playClock'
 
 const keep: Part[] = [
   { start: 0.5, end: 2 },
@@ -45,5 +45,123 @@ describe("the edit screen's Play clock", () => {
       [8 / 3, 4, 8 / 3, false, true],
       [5, 6, 4, true, true],
     ])
+  })
+})
+
+/** The screen's refreshes (60 a second) from `fromMs`, and the sound's clock
+ *  as the page reads it at each: the time since the start (plus `skew` a
+ *  second), seen only in steps of `step` seconds - the phone's sound buffer. */
+function refreshes(count: number, step: number, { fromMs = 1000, skew = 0, start = 0 } = {}) {
+  return Array.from({ length: count }, (_, i) => {
+    const frameMs = fromMs + (i * 1000) / 60
+    // Read a moment into the refresh, a little later each time and back.
+    const readAt = (frameMs - fromMs + ((i * 7) % 5)) / 1000
+    const truth = start + readAt * (1 + skew)
+    return { frameMs, truth, sound: Math.floor(truth / step) * step }
+  })
+}
+
+/** How many of a 30 fps video's frames stay up exactly two refreshes. */
+function heldTwo(clocks: readonly number[]): number {
+  const shown = clocks.map((c) => Math.floor(c * 30 + 1e-9))
+  const runs: number[] = []
+  let run = 1
+  for (let i = 1; i < shown.length; i++) {
+    if (shown[i] === shown[i - 1]) run++
+    else {
+      runs.push(run)
+      run = 1
+    }
+  }
+  // The first and last are cut short by where the count starts and ends.
+  const whole = runs.slice(1)
+  return whole.filter((r) => r === 2).length / whole.length
+}
+
+describe("the picture's clock while Play runs (FrameClock)", () => {
+  it('starts on the sound\'s clock as it is', () => {
+    const clock = new FrameClock()
+    expect(clock.at(500, 0.25)).toBe(0.25)
+  })
+
+  it('moves by the screen\'s own time, evenly, while the sound\'s clock moves in steps', () => {
+    for (const step of [0.0053, 0.0107, 0.0213, 0.0427]) {
+      const clock = new FrameClock()
+      const frames = refreshes(600, step)
+      const out = frames.map((f) => clock.at(f.frameMs, f.sound))
+      for (let i = 2; i < out.length; i++) {
+        // A refresh's worth, give or take the half millisecond it is drawn by.
+        expect(Math.abs(out[i] - out[i - 1] - 1 / 60)).toBeLessThanOrEqual(0.0005 + 1e-9)
+      }
+      // Never further from the sound than its steps.
+      for (let i = 60; i < out.length; i++) expect(Math.abs(out[i] - frames[i].truth)).toBeLessThan(step + 0.003)
+    }
+  })
+
+  it('keeps each frame of a 30 fps video up exactly two refreshes, where the sound\'s clock alone did not', () => {
+    const frames = refreshes(600, 0.0213)
+    const clock = new FrameClock()
+    const smooth = heldTwo(frames.map((f) => clock.at(f.frameMs, f.sound)))
+    const raw = heldTwo(frames.map((f) => f.sound))
+    expect(smooth).toBeGreaterThanOrEqual(0.97)
+    expect(raw).toBeLessThan(0.8)
+  })
+
+  it('follows a sound clock that runs a little fast, without jumping', () => {
+    const clock = new FrameClock()
+    // A tenth of a percent fast, for ten seconds.
+    const frames = refreshes(600, 0.0107, { skew: 0.001 })
+    const out = frames.map((f) => clock.at(f.frameMs, f.sound))
+    for (let i = 2; i < out.length; i++) expect(Math.abs(out[i] - out[i - 1] - 1 / 60)).toBeLessThanOrEqual(0.0005 + 1e-9)
+    expect(Math.abs(out[out.length - 1] - frames[frames.length - 1].truth)).toBeLessThan(0.015)
+  })
+
+  it('takes the sound\'s clock as it is when it jumps, and after a reset (a hold)', () => {
+    const clock = new FrameClock()
+    for (const f of refreshes(30, 0.0107)) clock.at(f.frameMs, f.sound)
+    // Played on 60 ms further than the screen says: no slow catching up.
+    expect(clock.at(1500, 0.56)).toBe(0.56)
+    clock.reset()
+    expect(clock.at(1600, 0.3)).toBe(0.3)
+    expect(clock.at(1600 + 1000 / 60, 0.3)).toBeCloseTo(0.3 + 1 / 60 - 0.0005, 6)
+  })
+
+  it('gives the sound\'s clock back when a time is missing', () => {
+    const clock = new FrameClock()
+    clock.at(1000, 0.1)
+    expect(clock.at(Number.NaN, 0.2)).toBe(0.2)
+    // The lock was let go: the next refresh starts again from the sound.
+    expect(clock.at(1100, 0.21)).toBe(0.21)
+  })
+})
+
+describe('where the edit screen is drawn again while Play runs (redrawMoments)', () => {
+  const keep: Part[] = [
+    { start: 0.5, end: 2 },
+    { start: 3, end: 5, speed: 2 },
+    { start: 6, end: 7 },
+  ]
+
+  it('is each thing put on coming up and going, and the headline going, on the finished video\'s clock', () => {
+    const items = [
+      { at: 1, seconds: 0.5 },
+      { at: 3.5, seconds: 1 },
+    ]
+    // At 1 s of the recording: 0.5 s into the video; at 3.5 s: 1.5 + 0.5 / 2.
+    expect(redrawMoments(keep, items, 1)).toEqual([0.5, 1, 1.75, 2.75])
+    expect(redrawMoments(keep, items, null)).toEqual([0.5, 1, 1.75, 2.75])
+    expect(redrawMoments(keep, [], 2)).toEqual([2])
+    expect(redrawMoments(keep, [{ at: 1, seconds: Number.NaN }], Number.POSITIVE_INFINITY)).toEqual([0.5])
+  })
+
+  it('counts the moments reached: a thing is up from its first moment and gone at its last', () => {
+    const moments = [0.5, 1, 1.75]
+    expect(momentsPassed(moments, 0)).toBe(0)
+    expect(momentsPassed(moments, 0.4999)).toBe(0)
+    expect(momentsPassed(moments, 0.5)).toBe(1)
+    expect(momentsPassed(moments, 0.99)).toBe(1)
+    expect(momentsPassed(moments, 1)).toBe(2)
+    expect(momentsPassed(moments, 9)).toBe(3)
+    expect(momentsPassed([], 3)).toBe(0)
   })
 })
