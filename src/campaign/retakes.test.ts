@@ -121,7 +121,7 @@ describe('every earlier try of a phrase said again is cut (his ask, 2026-12-15)'
   })
 
   it('found exactly as the caption check finds them: findRepeats is unchanged', () => {
-    const words = speak([{ say: 'so the best way to so the best way to do it is simple' }])
+    const words = speak([{ say: 'so the best way to' }, { say: 'so the best way to do it is simple', pauseBefore: 0.6 }])
     const keep = keepOf(words)
     expect(cutRetakes(words, keep, false).cut).toEqual(findRepeats(captionWords(words, keep)))
   })
@@ -214,11 +214,12 @@ describe('only the tries are cut - never a word before, between or after them', 
     // "then." heard 0.08 s before its stretch is captioned at the end of the
     // stretch before: the second retake's cut took its stretch back to the
     // start and "then." with it (found by testing).
-    const words = [at('first', 0.49), at('you', 1.01), at('have', 1.39), at('to', 1.77), at('film', 2.15), at('you', 2.6), at('have', 2.98), at('to', 3.36), at('film', 3.74), at('every', 4.12), at('day.', 4.5), at('then.', 5.52), at('post', 6.14), at('it', 6.52), at('at', 6.9), at('night', 7.28), at('post', 7.7), at('it', 8.08), at('at', 8.46), at('post', 8.9), at('it', 9.28), at('at', 9.66), at('noon.', 10.04)]
-    const keep = [{ start: 0.45, end: 4.92 }, { start: 5.6, end: 10.46 }]
+    const words = [at('first', 0.49), at('you', 1.01), at('have', 1.39), at('to', 1.77), at('film', 2.15), at('you', 3.0), at('have', 3.38), at('to', 3.76), at('film', 4.14), at('every', 4.52), at('day.', 4.9), at('then.', 5.92), at('post', 6.54), at('it', 6.92), at('at', 7.3), at('night', 7.68), at('post', 8.5), at('it', 8.88), at('at', 9.26), at('post', 10.1), at('it', 10.48), at('at', 10.86), at('noon.', 11.24)]
+    const keep = [{ start: 0.45, end: 2.55 }, { start: 2.9, end: 5.3 }, { start: 6.0, end: 8.1 }, { start: 8.4, end: 9.7 }, { start: 10.0, end: 11.66 }]
+    expect(captionWords(words, keep, { rough: true })[11].start).toBeLessThan(5.3)
     const r = cutRetakes(words, keep, true)
     expect(r.cut).toHaveLength(3)
-    expect(inVideo(r.keep, 5.52, 5.84)).toBeCloseTo(5.84 - 5.6, 5)
+    expect(inVideo(r.keep, 5.92, 6.24)).toBeCloseTo(6.24 - 6.0, 5)
     expect(captionsOf(words, r)).toBe('first you have to film every day. then. post it at noon.')
   })
 
@@ -319,5 +320,69 @@ describe('the speech model\'s own words (plan.words) go with the words of `spoke
   it('no `spoken`: the tries were found on these words, gone by their own times', () => {
     const words = [at('so', 0.5), at('the', 0.9), at('best', 1.3), at('so', 2.0), at('the', 2.4), at('best', 2.8), at('way.', 3.2)]
     expect(text(wordsLeft(words, undefined, { gone: new Set([0.5, 0.9, 1.3]), removed: [] }))).toBe('so the best way.')
+  })
+})
+
+describe('only after a pause (his answer, 2026-12-15: "Only cut after a pause")', () => {
+  // His own lines, from the videos he posted: phrases said again on purpose,
+  // kept in what he posted, and real retakes. Said straight through, both
+  // tries stay; with a pause cut between them, the first goes - the pause
+  // decides, never the words.
+  const lines: [string, { say: string; again: string; before?: string }, string][] = [
+    ['said on purpose', { say: 'you can be good at making study type videos,', again: 'you can be good at making reaction videos.' }, 'you can be good at making reaction videos.'],
+    ['said on purpose', { before: 'she did two ads,', say: 'one with the jeans,', again: 'one with the sports betting.' }, 'she did two ads, one with the sports betting.'],
+    ['said on purpose', { before: 'this is', say: 'not for you,', again: 'not for you.' }, 'this is not for you.'],
+    ['said on purpose', { before: 'take a risk and lose', say: 'a little bit of time or', again: 'a little bit of money.' }, 'take a risk and lose a little bit of money.'],
+    ['said on purpose', { before: "and no, that's not", say: "how much I made today, that's", again: 'how much I made while I was sleeping.' }, "and no, that's not how much I made while I was sleeping."],
+    ['a retake', { before: "it's called moneypilot.com, and", say: 'automatically matches me with campaigns. It', again: 'automatically matches me with settlements.' }, "it's called moneypilot.com, and automatically matches me with settlements."],
+    ['a retake', { say: 'a lot of people see,', again: 'a lot of people have ai agencies.' }, 'a lot of people have ai agencies.'],
+    ['a retake', { say: 'If you want.', again: 'If you want about vertus, comment.' }, 'If you want about vertus, comment.'],
+  ]
+  const take = (l: { say: string; again: string; before?: string }, pause: number) =>
+    speak([...(l.before ? [{ say: l.before }] : []), { say: l.say, pauseBefore: l.before ? 0.05 : 0 }, { say: l.again, pauseBefore: pause }])
+
+  for (const [kind, line, cut] of lines) {
+    it(`${kind}, straight through: both stay - "${line.say} ${line.again}"`, () => {
+      const words = take(line, 0.05)
+      const keep = keepOf(words)
+      expect(findRepeats(captionWords(words, keep))).toHaveLength(1)
+      const r = cutRetakes(words, keep, true)
+      expect(r.keep).toEqual(keep)
+      expect(r.gone.size).toBe(0)
+    })
+    it(`${kind}, a pause before saying it again: the first goes - "${line.say} ${line.again}"`, () => {
+      expect(said(take(line, 0.7))).toBe(cut)
+    })
+  }
+
+  it('three tries, a pause only after the first: the first goes, the last two said straight through stay', () => {
+    const words = speak([{ say: 'so the best way to make' }, { say: 'so the best way', pauseBefore: 0.7 }, { say: 'so the best way to make money.', pauseBefore: 0.05 }])
+    expect(said(words)).toBe('so the best way so the best way to make money.')
+  })
+
+  it('three tries, a pause only before the last: both earlier ones go - the pause comes after each, before the try kept', () => {
+    const words = speak([{ say: 'so the best way to make' }, { say: 'so the best way', pauseBefore: 0.05 }, { say: 'so the best way to make money.', pauseBefore: 0.7 }])
+    expect(said(words)).toBe('so the best way to make money.')
+  })
+
+  it('a phrase the speech model loops on ("what is this guy, what is this guy, ...") over sound that never stops: nothing cut', () => {
+    const words = speak([{ say: "I've been doing his cars" }, { say: Array.from({ length: 12 }, () => 'what is this guy,').join(' '), pauseBefore: 0.05 }])
+    const keep = keepOf(words)
+    expect(findRepeats(captionWords(words, keep)).length).toBeGreaterThan(1)
+    const r = cutRetakes(words, keep, true)
+    expect(r.keep).toEqual(keep)
+    expect(r.cut).toEqual([])
+  })
+
+  it('a pause in the false start after the first try still counts - he stopped before saying it again', () => {
+    const words = speak([{ say: 'this app makes' }, { say: 'wait no', pauseBefore: 0.7 }, { say: 'this app makes videos for me.', pauseBefore: 0.05 }])
+    expect(said(words)).toBe('this app makes videos for me.')
+  })
+
+  it('a pause before the first try, or inside it, is not one between the tries: both stay', () => {
+    const words = speak([{ say: 'okay.' }, { say: 'so the', pauseBefore: 0.7 }, { say: 'best way so the best way to win.', pauseBefore: 0.7 }])
+    const keep = keepOf(words)
+    expect(findRepeats(captionWords(words, keep))).toHaveLength(1)
+    expect(cutRetakes(words, keep, true).keep).toEqual(keep)
   })
 })

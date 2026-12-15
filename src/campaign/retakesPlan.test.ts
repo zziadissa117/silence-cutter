@@ -301,10 +301,17 @@ describe('the speech model\'s times a word or two off (up to 0.2 s): where a pau
 })
 
 describe('what is cut, and what is not', () => {
-  it('a phrase said again on purpose is cut too - the detection he trusts cannot tell it from a retake', async () => {
+  it('a phrase said again on purpose, with a pause before it, is cut too - the detection cannot tell it from a retake', async () => {
     record([{ say: 'you need to do this,' }, { say: 'you need to do that,', pauseBefore: 0.5 }, { say: 'and then you post.', pauseBefore: 0.5 }])
     const plan = await listen()
     expect(text(captionWords(plan.spoken!, plan.keep, { rough: !plan.aligned }))).toBe('you need to do that, and then you post.')
+  })
+
+  it('the same said straight through: nothing cut, the plan exactly as before (his answer: "Only cut after a pause")', async () => {
+    record([{ say: 'you need to do this,' }, { say: 'you need to do that,' }, { say: 'and then you post.', pauseBefore: 0.5 }])
+    const { before, after } = await both(talk)
+    expect(JSON.stringify(after)).toBe(JSON.stringify(before))
+    expect(take.reports.some((r) => r.phase === 'retakes')).toBe(false)
   })
 
   it('the same words said word for word three times: not cut - heardLoops drops the copies first, as before', async () => {
@@ -338,14 +345,20 @@ describe('the speech model\'s own words (plan.words) lose exactly the words of t
   // made from his first line is read from them (pipeline.headlineFor), and
   // the campaign it is sorted into and the pictures its names bring.
   const takes: [string, (pause: number) => { say: string; pauseBefore?: number; tag?: string }[], number[]][] = [
-    ['the try kept keeps its first word', (p) => [{ say: 'stop scrolling right now', tag: 'cut' }, { say: 'stop scrolling right now.', pauseBefore: p }, { say: 'I will show you how.', pauseBefore: 0.8 }], [0.3, 0.45, 0.9, 1.5]],
-    ['a false start: all its words go, the try kept keeps its first', (p) => [{ say: 'here we go.' }, { say: 'this app makes', pauseBefore: p, tag: 'cut' }, { say: 'wait no', pauseBefore: 0.15, tag: 'cut' }, { say: 'this app makes videos for me.', pauseBefore: p }], [0.3, 0.45, 0.9, 1.5]],
-    ['tries said straight on: the word before them stays, no word of a cut try does', (p) => [
+    ['the try kept keeps its first word', (p) => [
+      { say: 'stop scrolling right now', tag: 'cut' },
+      { say: 'stop scrolling right now.', pauseBefore: p },
+      { say: 'I will show you how.', pauseBefore: 0.8 },
+      { say: 'link in my', pauseBefore: 0.8, tag: 'cut' },
+      { say: 'link in my bio.', pauseBefore: p },
+    ], [0.6, 0.9, 1.5]],
+    ['a false start: all its words go, the try kept keeps its first', (p) => [{ say: 'here we go.' }, { say: 'this app makes', pauseBefore: p, tag: 'cut' }, { say: 'wait no', pauseBefore: 0.15, tag: 'cut' }, { say: 'this app makes videos for me.', pauseBefore: p }], [0.6, 0.9, 1.5]],
+    ['the first try said straight on from the sentence before: that sentence keeps every word, no word of a cut try stays', (p) => [
       { say: 'okay so the thing nobody tells you.' },
       { say: 'so the best way to make', pauseBefore: p, tag: 'cut' },
-      { say: 'so the best way', pauseBefore: p, tag: 'cut' },
-      { say: 'so the best way to make money is to start small.', pauseBefore: p },
-    ], [0.05, 0.2, 0.45]],
+      { say: 'so the best way', pauseBefore: 0.9, tag: 'cut' },
+      { say: 'so the best way to make money is to start small.', pauseBefore: 0.9 },
+    ], [0.05, 0.2]],
   ]
   for (const [name, parts, pauses] of takes) {
     for (const align of [false, true]) {
@@ -366,4 +379,48 @@ describe('the speech model\'s own words (plan.words) lose exactly the words of t
       }, 60_000)
     }
   }
+})
+
+describe('only after a pause, through planCampaignCut (his answer, 2026-12-15)', () => {
+  // His own lines from his posted videos: said straight through, nothing is
+  // cut - the plan exactly as without this step; with a pause the pacing
+  // cuts before he says it again, the first try goes.
+  const lines: [string, { say: string; pauseBefore?: number; tag?: string }[], string][] = [
+    ['one with the jeans, one with the sports betting', [{ say: 'she did two ads,' }, { say: 'one with the jeans,', tag: 'cut' }, { say: 'one with the sports betting.' }], 'she did two ads, one with the sports betting.'],
+    ['not for you, not for you', [{ say: 'go away, this is' }, { say: 'not for you,', tag: 'cut' }, { say: 'not for you.' }], 'go away, this is not for you.'],
+    ['automatically matches me with campaigns. It automatically matches me with settlements', [{ say: "it's called moneypilot.com, and" }, { say: 'automatically matches me with campaigns. It', tag: 'cut' }, { say: 'automatically matches me with settlements.' }], "it's called moneypilot.com, and automatically matches me with settlements."],
+  ]
+  for (const [name, parts, cut] of lines) {
+    it(`"${name}": straight through both stay, after a pause the first goes`, async () => {
+      for (const preset of ['natural', 'balanced', 'tight'] as const) {
+        for (const align of [false, true]) {
+          const where = `${preset}, ${align ? 'letter model' : 'speech model only'}`
+          record(parts.map((p, k) => (k === parts.length - 1 ? { ...p, pauseBefore: 0.05 } : p)), { scatter: 0.15, seed: 3 })
+          const straight = await both({ ...talk, align }, preset)
+          expect(JSON.stringify(straight.after), where).toBe(JSON.stringify(straight.before))
+          record(parts.map((p, k) => (k === parts.length - 1 ? { ...p, pauseBefore: 0.8 } : p)), { scatter: 0.15, seed: 3 })
+          const paused = await both({ ...talk, align }, preset)
+          expect(text(captionWords(paused.after.spoken!, paused.after.keep, { rough: !paused.after.aligned })), where).toBe(cut)
+        }
+      }
+    }, 60_000)
+  }
+
+  it('three tries, a pause only after the first: the first goes, the last two said straight through stay', async () => {
+    record([{ say: 'so the best way to make' }, { say: 'so the best way', pauseBefore: 0.8 }, { say: 'so the best way to make money.', pauseBefore: 0.05 }])
+    const plan = await listen()
+    expect(text(captionWords(plan.spoken!, plan.keep, { rough: !plan.aligned }))).toBe('so the best way so the best way to make money.')
+  })
+
+  it('three tries, a pause only before the last: both earlier ones go', async () => {
+    record([{ say: 'so the best way to make' }, { say: 'so the best way', pauseBefore: 0.05 }, { say: 'so the best way to make money.', pauseBefore: 0.8 }])
+    const plan = await listen()
+    expect(text(captionWords(plan.spoken!, plan.keep, { rough: !plan.aligned }))).toBe('so the best way to make money.')
+  })
+
+  it('a phrase heard over and over with no pause ("what is this guy, what is this guy, ..."): nothing cut, the plan as before', async () => {
+    record([{ say: "I've been doing his cars" }, { say: Array.from({ length: 12 }, () => 'what is this guy,').join(' ') }, { say: 'make 100 million.' }])
+    const { before, after } = await both(talk)
+    expect(JSON.stringify(after)).toBe(JSON.stringify(before))
+  })
 })
