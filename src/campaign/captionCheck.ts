@@ -117,9 +117,10 @@ const fixKey = (before: string, after: string) => `${oneLine(before)}\u0000${one
 
 /** Claude's answers (newest first) put on the phrases as they are now: a
  *  phrase still as Claude read it gets its fix - unless he has had that fix
- *  in front of him already (`presented`: an Undo stays undone); a phrase
- *  Claude wrote is marked as changed, from what it said before. Null when no
- *  answer covers any phrase; `covered` counts the phrases one does. */
+ *  in front of him already (`presented`: an Undo stays undone, and that
+ *  phrase is his, not counted as Claude's); a phrase Claude wrote is marked
+ *  as changed, from what it said before. Null when no answer covers any
+ *  phrase; `covered` counts the phrases one does. */
 export function marksFrom(
   texts: string[],
   answers: { asked: string[]; result: RecheckResult }[],
@@ -140,6 +141,7 @@ export function marksFrom(
     // The newest answer that read this phrase says what it is now; an
     // older one may still have written it.
     let decided = false
+    let undone = false
     for (const [n, { asked, result }] of answers.entries()) {
       const j = placeOf(asked, text, i)
       if (j >= 0) {
@@ -148,7 +150,11 @@ export function marksFrom(
         if (n === 0) byNewest = true
         if (result.unsure?.includes(j)) marks.unsure?.push(i)
         const fix = result.changed.includes(j) ? result.phrases[j] : undefined
-        if (fix !== undefined && fix !== text && !presented.has(fixKey(text, fix))) {
+        if (fix !== undefined && fix !== text) {
+          if (presented.has(fixKey(text, fix))) {
+            undone = true
+            continue
+          }
           marks.texts[i] = fix
           marks.changed.push(i)
           break
@@ -166,7 +172,7 @@ export function marksFrom(
       marks.before[i] = asked[k]
       break
     }
-    if (decided) marks.covered++
+    if (decided && !undone) marks.covered++
   })
   if (marks.covered === 0) return null
   if (byNewest && newest.error) marks.error = newest.error

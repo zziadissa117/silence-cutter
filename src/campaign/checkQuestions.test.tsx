@@ -23,6 +23,7 @@ let host: HTMLElement
 let root: Root
 
 beforeEach(() => {
+  window.scrollTo = vi.fn() as never
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
@@ -103,6 +104,42 @@ describe('the questions Captions asks', () => {
     expect(tick.checked).toBe(true)
     await act(async () => tick.click())
     expect(calls.onSkipPicture).toHaveBeenCalledWith('j1', 'p1', true)
+  })
+
+  it('after Back from the edit screen: ticked as they are on its timeline, and opened at the top', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:picture')
+    URL.revokeObjectURL = vi.fn()
+    const image = new Blob(['png'], { type: 'image/png' })
+    const onSkipPicture = vi.fn()
+    const none = () => {}
+    await act(async () =>
+      root.render(
+        <CheckQuestions
+          videos={[sorted()]}
+          campaigns={[campaign]}
+          hasHook={() => false}
+          pictures={() => [
+            { id: 'p1', words: 'toyota', image },
+            { id: 'p2', words: 'siri', image },
+          ]}
+          skipped={() => ['p2']}
+          onSkipPicture={onSkipPicture}
+          onChoose={none}
+          onHeadline={none}
+          onHeadlineDone={none}
+          onHeadlineStyle={none}
+          onMusic={none}
+          onNext={none}
+          onCancel={none}
+        />,
+      ),
+    )
+    expect(window.scrollTo).toHaveBeenCalledWith(0, 0)
+    expect(host.textContent).not.toContain('No pictures come up')
+    const ticks = [...host.querySelectorAll('.toggle input[type=checkbox]')] as HTMLInputElement[]
+    expect(ticks.map((t) => t.checked)).toEqual([true, false])
+    await act(async () => ticks[1].click())
+    expect(onSkipPicture).toHaveBeenCalledWith('j1', 'p2', false)
   })
 
   it('says so when no picture comes up', async () => {
