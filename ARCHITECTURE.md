@@ -198,12 +198,16 @@ attempt before it starts (a video that kills the tab cannot loop).
   to when the next try's was heard - then looks again on what is left, up to 4 rounds. Two
   words heard at the same moment where a cut would go leave that try in. The tries' words
   leave `plan.spoken` (else the captions' late-word rescue pulls them back in) and
-  `plan.words` - each of its words with the `spoken` word it is, never by its own rougher time
-  (`wordsLeft`: the headline from his first line is read from it); `spoken`'s are kept in
+  `plan.words` - each of its words with the `spoken` word it is (said the same way, starting
+  within a second - or ending within one, for a word the speech model pulled back over the
+  pause before it), never by its own rougher time (`wordsLeft`: the headline from his first
+  line is read from it); `spoken`'s are kept in
   `plan.retaken`: a try brought back on the timeline gets its captions from there
   (`retakes.allHeard` / `heardIn`). Reported as `check`/`retakes`. Not for a clip kept as
   filmed (`keepWhole` returns first).
-  `retakes.test.ts`, `retakesPlan.test.ts` (planCampaignCut on a made-up take).
+  `retakes.test.ts`, `retakesPlan.test.ts` (planCampaignCut on a made-up take),
+  `retakesSound.test.ts` (with and without the sound's pauses: nothing said twice to the byte,
+  his lines said on purpose with a breath between, odd places, random takes).
 - "Um"s and stumbles (Settings, `cleanSpeech`): whisper leaves fillers out unless told they were just said, so the
   listening prompt gets `keywords.FILLER_PROMPT` after the names (`listeningPrompt(names, { fillers })`); a window
   the model loops on - a phrase (`timedWords.stuckOn`) or a piece inside one word, "chagitititi..." for ChatGPT

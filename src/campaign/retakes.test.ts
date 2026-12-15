@@ -451,6 +451,18 @@ describe('a pause the sound found counts too, though the cut kept it (his answer
     expect(cutRetakes(words, keep, true, balanced([{ start: so.end + 0.03, end: words[7].start - 0.03 }])).cut).toEqual([])
   })
 
+  it('IMG_2935: the speech model\'s second "And", 1.75 s before the letter model\'s, stays in plan.words with the try kept', () => {
+    // Cut by the letter model's times, the first try's words gone: the speech
+    // model's "And" (39.26-41.0 s, pulled back over the pause) is the
+    // captions' "And" at 41.01 s by its end. By its start it matched none and
+    // went by its middle (40.13 s, in the cut) - the headline's "Stop
+    // scrolling right now" lost its "Stop" the same way.
+    const gone = new Set(timed.slice(0, 8).map((w) => w.start))
+    const left = wordsLeft(heard, timed, { gone, removed: [{ start: 36.92, end: 41.01 }] })
+    expect(text(left)).toBe(`And you probably already tried to fix it. ${after}`)
+    expect(left[0].start).toBe(39.26)
+  })
+
   it('three tries in one kept part: each goes by the pause the sound found after it', () => {
     const tries = (first: number, second: number) => speak([{ say: 'so the best way to make' }, { say: 'so the best way', pauseBefore: first }, { say: 'so the best way to make money.', pauseBefore: second }])
     const run = (words: WordChunk[]) => {

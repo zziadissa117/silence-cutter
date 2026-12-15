@@ -164,14 +164,17 @@ export function cutRetakes(heard: readonly WordChunk[], keep: readonly Range[], 
 
 /** The speech model's own words (plan.words) without those of the tries cut.
  *  Each goes when the word of `spoken` it is - the nearest said the same
- *  way, within a second - went with a try (`gone`): taken out by their own,
- *  rougher times, the try kept could lose its first word ("Stop scrolling
- *  right now" made the headline "Scrolling right now"), a cut try keep its
- *  last, and a word just before the tries go with them. One with no such
- *  word - an "um", never captioned, or a piece `spoken` joins to the word
- *  before it ("2", ".8", "%") - goes by where its middle is, as before. With
- *  no `spoken` the tries were found on these words themselves: `gone` holds
- *  their own times. `spoken` as it was before the cut. */
+ *  way, starting within a second, or ending within one for a word the
+ *  speech model timed starting long before it is said (pulled back over a
+ *  pause of a second or more before it) - went with a try (`gone`): taken
+ *  out by their own, rougher times, the try kept could lose its first word
+ *  ("Stop scrolling right now" made the headline "Scrolling right now"), a
+ *  cut try keep its last, and a word just before the tries go with them.
+ *  One with no such word - an "um", never captioned, or a piece `spoken`
+ *  joins to the word before it ("2", ".8", "%") - goes by where its middle
+ *  is, as before. With no `spoken` the tries were found on these words
+ *  themselves: `gone` holds their own times. `spoken` as it was before the
+ *  cut. */
 export function wordsLeft(words: readonly WordChunk[], spoken: readonly WordChunk[] | undefined, { gone, removed }: Pick<Retakes, 'gone' | 'removed'>): WordChunk[] {
   const middleOut = (w: WordChunk) => removed.some((r) => (w.start + w.end) / 2 >= r.start && (w.start + w.end) / 2 < r.end)
   if (!spoken) return words.some((w) => gone.has(w.start)) ? words.filter((w) => !gone.has(w.start)) : words.filter((w) => !middleOut(w))
@@ -180,7 +183,9 @@ export function wordsLeft(words: readonly WordChunk[], spoken: readonly WordChun
     let near: WordChunk | undefined
     if (text && !isFillerWord(w.text)) {
       for (const s of spoken) {
-        if (sameWay(s.text) !== text || Math.abs(s.start - w.start) > SAME_WORD_SEC) continue
+        // By its start, or by its end when the speech model timed it starting
+        // long before it is said - pulled back over the pause before it.
+        if (sameWay(s.text) !== text || (Math.abs(s.start - w.start) > SAME_WORD_SEC && Math.abs(s.end - w.end) > SAME_WORD_SEC)) continue
         if (!near || Math.abs(s.start - w.start) < Math.abs(near.start - w.start)) near = s
       }
     }

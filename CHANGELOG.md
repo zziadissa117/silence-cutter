@@ -3,35 +3,93 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## The Cutter's retakes: the headline keeps the try kept's first word; the pause the sound found, tried hard
+- Fixed: when the speech model timed the try kept's first word starting a second or more before it is said -
+  pulled back over the pause before it, as it timed IMG_2935's second "And" (39.26 s, the letter model 41.01 s)
+  - that word was not known as the captions' same word and went with the cut try out of the speech model's own
+  words (`plan.words`): "Stop scrolling right now" made the headline "Scrolling right now" again, and a name said
+  there brought no picture. It happened with a pause the pacing cut of a second or more (the letter model on),
+  and the pause the sound found (the entry below) makes it happen with one the cut kept too. A word is now also
+  known by its end, within a second (`retakes.wordsLeft`). Measured on 1,332 retakes cut (pauses 0.4-1.8 s, the
+  speech model's times as it really writes them): 44 lost that word, now none.
+- What can now cut or caption differently, exactly: nothing in the cut or the captions. Only `plan.words` - the
+  headline written from his first line, the campaign it is sorted into, the pictures its names bring - keeps
+  the try kept's first word in that case. A word matched by its start goes exactly as before; one matched by
+  neither its start nor its end goes by its middle, as before.
+- Tried hard (`retakesSound.test.ts`, `planCampaignCut` with and without the sound's pauses):
+  - nothing said twice: 2,000 random takes (every pacing, "um"s cut or not, noise cutting, the letter model on,
+    off or stopping, French, pauses of room, breath or noise everywhere, the speech model's times stretched
+    either way) - the plan exactly as before, to the byte (300 of them kept as a test);
+  - his lines said on purpose ("you can be good at making study type videos, you can be good at making reaction
+    videos", "one with the jeans, one with the sports betting", "not for you, not for you", "a little bit of
+    time or a little bit of money") with a breath between the tries: with the letter model's own times, exactly
+    as before on every pacing - kept while the breath is under his pacing's shortest pause, the first try cut
+    from it (about 0.2-0.3 s Tight, 0.35-0.45 s Balanced, 0.5 s Natural, as the word ends fade) - so a natural
+    breath at the comma already cut them on Tight, and on Balanced from about 0.4 s. Now cut from the same
+    lengths where they were kept: in French, and where the letter model times the first try's last word over
+    the breath.
+  - random talk full of repeats with random pauses (1,500 takes): never a throw, only taken away, never a word
+    outside a try cut; a try at the very start or end of the video, five tries in a row, an "um" between - only
+    the last try, whole; the plan sent back by the Cutter server (JSON) the same.
+- Found and left as it is (the entry below says each exactly): with no pause cut between the tries, the cut ends
+  where the next try's first word is timed to start, so a start timed a little late takes that much of the word
+  with the cut try - a few hundredths of a second with the letter model, up to about 0.2 s in French. Ending the
+  cut at the pause's end instead was tried and dropped: where the speech model times the first try's last word
+  back over a pause inside it, it left that whole word in the video.
+
 ## The Cutter's retakes: a pause the sound heard counts too, though the cut kept it (his answer)
 - On his iPhone (IMG_2935, 2026-12-15) "And you probably already tried to fix it." was said twice in a row and
-  both tries stayed: one kept part covered both (36.84-42.77 s). A word timed over the pause - the speech model
-  had the second "And" 1.74 s long - held the pause in the cut, so no pause was cut between the tries. Asked
-  "For retakes, also count a pause heard in the sound when the cut kept it?", his answer (2026-12-15): "Yes count
-  it".
+  both tries stayed: one kept part covered both (36.84-42.77 s), no pause cut between the tries; the speech
+  model had the second "And" 1.74 s long (39.26-41.0 s). Asked "For retakes, also count a pause heard in the
+  sound when the cut kept it?", his answer (2026-12-15): "Yes count it".
 - Now an earlier try also goes when the sound itself found a pause between the tries that the cut kept: the
   Cutter's own silence finding (`findSilentRanges`, before any word puts a pause back - the plan's `silences`,
   handed to `retakes.cutRetakes`), at least as long as the pause his pacing cuts (0.5 s Natural, 0.35 s Balanced,
-  0.2 s Tight). It is looked for from the middle of the first try's last word to the END of the next try's
-  first word, since that word can be the one stretched over the pause (`retakes.pausedBetween`).
+  0.2 s Tight). It is looked for from the middle of the last word both tries share to the END of the next
+  try's first word, since that word can be the one stretched over the pause (`retakes.pausedBetween`).
 - What can now cut differently, exactly: a phrase said again where the cut kept the pause between the tries - a
   word timed over it - when the sound found that pause at least as long as his pacing's shortest, from the
-  middle of the first try's last word to the end of the next try's first word: the earlier try now goes, as one
-  with a pause the cut took out already did. Everything else stays as it was:
+  middle of the last word both tries share (findRepeats' match - "making" in "you can be good at making study
+  type videos, you can be good at making reaction videos") to the end of the next try's first word as timed:
+  the earlier try now goes, as one with a pause the cut took out already did. The cut keeps such a pause only
+  where a word's time holds it in: the letter model timing a word over it, the speech model's own word ends in
+  French (no letter model there), noise cutting bringing back the start of a word in a breath. So:
+  - English with the letter model's own times: nothing changes (his lines said on purpose, every pacing - the
+    plan as before, to the byte);
+  - French, or the letter model timing the first try's last word over the pause: his lines said on purpose with
+    a breath between the tries are now cut from his pacing's shortest pause (before: kept - in French up to
+    about 0.5 s, the speech model's late word ends holding the pause in);
+  - a pause in the first try's own words after the part both share counts ("making... study type videos,"), as
+    it did when the cut took it out;
+  - a pause after the next try's first word counts when that word is timed over it (the letter model, or in
+    French the speech model, stretching it);
+  - in French, or with noise cutting when the letter model didn't time the words (captions off, or it
+    stopped), a pause inside the part both share can count when the speech model times the first try's last
+    shared word back over it ("not for... you, not for you") - as it did when the cut took that pause out.
+  Everything else stays as it was:
   - no pause in the sound between the tries (said straight through: "not for you, not for you", "you can be
     good at making study type videos, you can be good at making reaction videos") - both stay;
-  - a pause the sound found only inside the first try, or only after the next try's first word ends - both stay;
+  - a pause the sound found only inside the part both tries share, or only after the next try's first word as
+    timed - both stay;
   - a pause shorter than his pacing cuts - no pause;
   - a video with nothing said twice - exactly as before, to the byte; how repeats are found (`findRepeats`) and
-    where each cut starts and ends (`heardCut`, `wholeParts`), and the words taken out (`wordsLeft`) - unchanged.
-- IMG_2935 itself: cut if the sound found its pause where the speech model heard it (after "it." ends at
-  39.18 s, before the second "And" at about 40.9 s). The letter model, whose times the cut reads, put the first
-  try's "to fix it." at 39.5-40.7 s and the second "And" at 41.01 s: by those times a pause the sound found that
-  ends before 40.6 s is inside the first try, and both stay. His audio isn't on this machine - the next run's
-  `check`/`retakes` report on that clip will tell.
+    where each cut starts and ends (`heardCut`, `wholeParts`) - unchanged; the words taken out (`wordsLeft`) - see
+    the entry above.
+- IMG_2935 itself, on his iPhone with this change (BrowserStack, 2026-12-15): both tries still stay - the same
+  cut, no `retakes` report. The letter model, whose times the captions and this rule read, puts only 0.30 s
+  between the tries (40.71-41.01 s, under Balanced's 0.35 s) and the extra time inside the first try ("tried"
+  37.94-39.46 s, "to fix it." 39.52-40.71 s). A pause the sound found where the speech model heard one
+  (39.2-40.9 s) would have been cut - the letter model's "fix" and "it." start inside it and hold nothing in -
+  and his cut has none there; a pause after "tried", inside the first try by the letter model's times, leaves
+  the cut as his phone made it and doesn't count. Counting a pause by the speech model's times too would cut
+  this clip if its pause is that one, and also his lines said on purpose with a pause inside the first try
+  wherever the speech model times a word over it - his call.
 - Where the word timed over the pause is the next try's first word, stretched back into it, the cut ends where
   that word is timed to start: the part of the pause it covers stays at the start of the try kept - it was in
-  the video before too. (On IMG_2935 the letter model times that "And" at 41.01 s, past the pause.)
+  the video before too. (On IMG_2935 the letter model times that "And" at 41.01 s, past the pause.) Timed a
+  little late, that much of its start goes with the cut try (a few hundredths of a second with the letter
+  model, up to about 0.2 s in French): with no pause cut between the tries, there is no gap for the cut to end
+  in.
 - Tested: `retakes.test.ts` (IMG_2935 with the speech model's times and with the letter model's - the first
   try goes; a pause by the letter model's times inside the first try - both stay; a pause shorter than his
   pacing cuts; his lines said straight through with pauses before and after them - both stay; a pause after the
