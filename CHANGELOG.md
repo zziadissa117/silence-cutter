@@ -28,6 +28,8 @@ underneath. Kept up to date with each commit.
     arrow stayed away. Now nothing stays picked.
   - Undo after changing the look of your words took the words away, with all you had typed. The look is now a
     step of its own: Undo puts the look back.
+  - A picture (or video) from your phone deleted, then brought back with Undo: back on the edit screen, but left
+    out of the finished video (its file was let go at Delete). Its file is now kept until you are done.
   - Undo, Redo, a clip's speed or a cut brought back while Play played: the picture and your voice went on with
     the old cut while the timeline and the timer showed the new one, and Play ended where the old cut did. Play
     now stops, as it does when your finger touches the timeline; Play again plays the new cut. (Changing what
@@ -48,15 +50,17 @@ underneath. Kept up to date with each commit.
     the hundredth (was rounded: `upAt` then said it wasn't up yet at the playhead once unpicked). A moment in a
     cut lands at the next clip's start, as `outputTime`, `cutTime` and `MomentPlacer` all place it.
   - `restore` (Undo/Redo) unpicks a `selectedPic` the snapshot no longer has.
+  - `removePicture` no longer drops the thing's file from `newFiles`: `CampaignApp.keepCuts` saves only the files
+    of what is still on the video, so a deleted one's file is not kept, and one brought back by Undo has it.
   - The words' Style row `record`s before a new look.
   - `drawnKeep`: the `keep` a drawn Play started with (`playDrawn`, cleared in `stop`); a `useEffect` on `keep`
     stops a drawn Play when it changes. The element Play (`editPlay`) follows cut changes itself and is left be.
   - The element Play's `jump` sets `clockOn` false and `clockFrom` to where it goes, so `followOverlays` rests
     what is put on until its clock moves on from there (as `onHold` does for the drawn Play).
 - Tested: `editPicked.test.tsx` (put on then Done with the playhead between two hundredths; Undo right after;
-  the words' look undone), new `playCutChange.test.tsx` (a pretend drawn Play stopped by a cut brought back
-  and by Undo, not by Whole video on a picture). In demo mode (Chrome, 390x844 and 375x667): the cases above,
-  each fix before and after.
+  Delete then Undo keeps the phone file; the words' look undone), new `playCutChange.test.tsx` (a pretend
+  drawn Play stopped by a cut brought back and by Undo, not by Whole video on a picture). In demo mode
+  (Chrome, 390x844 and 375x667): the cases above, each fix before and after.
 
 ## Edit screen: a video you put on plays the moment it comes up
 - His report (2026-12-15): "Overlay video sometimes doesn't play when I press Play."

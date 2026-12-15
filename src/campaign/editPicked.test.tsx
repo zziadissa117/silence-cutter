@@ -305,6 +305,18 @@ describe('a thing just put on', () => {
     expect(kept(onDone)[0].at).toBe(6)
   })
 
+  it('deleted and brought back by Undo keeps its file from the phone: it is still in the finished video', async () => {
+    const onDone = await open()
+    await putOnPhonePicture()
+    await tap(tool('Delete'))
+    expect(host.querySelectorAll('.tl-bar.picture')).toHaveLength(0)
+    await tap(host.querySelector('button[aria-label="Undo"]'))
+    const [picture] = kept(onDone)
+    const files = onDone.mock.calls.at(-1)![2] as Map<string, Blob>
+    expect(picture.source).toMatchObject({ kind: 'phone', name: 'logo.png' })
+    expect(files.get(picture.id)).toBeInstanceOf(Blob)
+  })
+
   it('taken away by Undo is no longer picked: the tools and the captions\' arrow come back', async () => {
     await open()
     await putOnPhonePicture()

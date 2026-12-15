@@ -1704,7 +1704,9 @@ export function CutsEditor({
     setOverlays((list) => list.map((o) => (o.id === id && o.source.kind === 'text' ? { ...o, source: { ...o.source, ...patch } } : o)))
   const removePicture = (id: string) => {
     record(now())
-    newFiles.current.delete(id)
+    // Its file from the phone is kept until he is done: Undo brings it back,
+    // and without its file it was left out of the finished video. Only the
+    // files of what is still on the video are saved (CampaignApp.keepCuts).
     setOverlays((list) => list.filter((o) => o.id !== id))
     setSelectedPic((s) => (s === id ? null : s))
   }
