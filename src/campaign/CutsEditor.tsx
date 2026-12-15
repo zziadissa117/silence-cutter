@@ -43,6 +43,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type MutableRefObject,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -93,6 +94,7 @@ import {
 } from './manualPictures'
 import { drawHeadline, layoutHeadline, type HeadlineLayout } from './overlay'
 import { effectFile, SoundPicker, type PickedSound } from './SoundPicker'
+import { useKeyboard } from './CaptionSheet'
 import type { MotionSound } from './motion/sfx'
 
 /** How much timeline a second takes at first: room enough to read the words. */
@@ -199,8 +201,9 @@ const HEADLINE = 'headline'
  *  "Only one panel open at a time: opening Sound closes Overlay, and the
  *  other way round"): the Overlay picker (his words, a picture or a video),
  *  the Sound picker, a tapped clip's speeds, and Extra edits - Pop-in and
- *  Zooms in the toolbar's row, behind a Back. */
-type Panel = 'overlay' | 'sound' | 'speed' | 'extra' | null
+ *  Zooms in the toolbar's row, behind a Back - and, on the edit screen that
+ *  never scrolls, Check N's list. */
+type Panel = 'overlay' | 'sound' | 'speed' | 'extra' | 'checks' | null
 /** How small and big words can be pinched: a headline's range. */
 const TEXT_WIDTH = { min: TEXT_BASE_PCT * HEADLINE_SCALE.min, max: TEXT_BASE_PCT * HEADLINE_SCALE.max } as const
 
@@ -304,6 +307,22 @@ function HeadlineTyping({
       onPointerMove={stay}
       onPointerUp={stay}
     />
+  )
+}
+
+/** A panel over the timeline, just above the toolbar (the edit screen on one
+ *  screen, his ask 2026-12-15: "The edit screen must never scroll"): the
+ *  Overlay or Sound picker, what he tapped, a clip's speeds, Check N's list -
+ *  with its own scroll, the page never moving. While the keyboard is up (his
+ *  words, a picture's name), just above the keyboard, as the captions' sheet
+ *  sits on it - low enough that the video shows above it. */
+function FloatPanel({ children }: { children: ReactNode }) {
+  const { inset, room } = useKeyboard()
+  const typing = inset > 40
+  return (
+    <div className={`tl-float${typing ? ' over-keyboard' : ''}`} style={typing ? { bottom: inset, maxHeight: Math.max(140, Math.min(room * 0.45, room - 72)) } : undefined}>
+      {children}
+    </div>
   )
 }
 
@@ -743,6 +762,8 @@ export function CutsEditor({
   quick = false,
   muteOwn = false,
   cutsOnly = false,
+  fitScreen = false,
+  approve,
 }: {
   name: string
   /** The recording, or null while it is being fetched from storage. */
@@ -813,7 +834,16 @@ export function CutsEditor({
    *  2026-11-25: "under my face ... set the height how we want"): `y` the
    *  caption's centre as a share of the height; `onMove` while dragging,
    *  `onDone` when let go. */
-  captionGrip?: { y: number; onMove: (y: number) => void; onDone: (y: number) => void }
+  captionGrip?: {
+    y: number
+    onMove: (y: number) => void
+    onDone: (y: number) => void
+    /** The caption on the video at moment `t` of the recording - its middle
+     *  (a share of the height), its lines and size - or null when none is up:
+     *  it is dragged up or down by itself, not only by the grip (his ask,
+     *  2026-12-15: "I place captions by dragging them on the video"). */
+    at?: (t: number) => { y: number; lines: number; scale: number } | null
+  }
   /** Shown under the cuts' buttons: the captions, on the same page (their
    *  sheet opens from its own up arrow over the toolbar). */
   below?: ReactNode
@@ -842,8 +872,18 @@ export function CutsEditor({
   /** A reaction (no talking): the finished video has only its music, so
    *  its own sound isn't played here either. */
   muteOwn?: boolean
+  /** One screen, nothing to scroll (EditScreen's timeline editor, his ask
+   *  2026-12-15: "It shows the video, the timeline and the bottom toolbar,
+   *  and that's it"): the video takes what the timeline and the toolbar
+   *  leave, the panels float over the timeline, Check N's list too. */
+  fitScreen?: boolean
+  /** Approve, at the right of the toolbar's row (his ask, 2026-12-15: "Put
+   *  the Approve button in the bottom toolbar row"). */
+  approve?: { label: string; onApprove: () => void }
 }) {
   const [keep, setKeep] = useState(initial)
+  /** On one screen (fitScreen): the timeline editor, not the quick check. */
+  const fits = fitScreen && !quick
   // Undo and redo (the arrows at the top): the cuts and what is over the
   // video, as they were before each change.
   const [past, setPast] = useState<Snapshot[]>([])
@@ -1346,13 +1386,15 @@ export function CutsEditor({
   // below the bottom of the screen: + Overlay looked as if it did nothing.
   // Brought up to just under the video held at the top.
   useEffect(() => {
+    // On one screen nothing scrolls: the panel floats over the timeline.
+    if (fits) return
     const panel = notePanel.current ?? picPanel.current
     if (!panel) return
     const held = top.current?.getBoundingClientRect().bottom ?? 0
     const box = panel.getBoundingClientRect()
     if (box.top >= held && box.bottom <= window.innerHeight) return
     window.scrollBy({ top: box.top - held - 12, behavior: 'smooth' })
-  }, [picking, picNote])
+  }, [picking, picNote, fits])
 
   /** Puts a picture or a video on the video at the playhead: it comes up
    *  there, so the playhead has to be on a part of the video that is kept.
@@ -1627,6 +1669,9 @@ export function CutsEditor({
   const [zoneShown, setZoneShown] = useState(false)
   /** Where the captions' grip is while it is dragged. */
   const [gripY, setGripY] = useState<number | null>(null)
+  /** A finger on the caption itself: where it came down, and from where the
+   *  caption is being moved. */
+  const captionDrag = useRef<{ startY: number; from: number; moved: boolean } | null>(null)
   const gripAt = (e: ReactPointerEvent) => {
     const r = frameBox.current!.getBoundingClientRect()
     return captionY((e.clientY - r.top) / r.height)
@@ -2402,8 +2447,345 @@ export function CutsEditor({
   const toView = (el: HTMLElement | null) => el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   const asking = checks.filter((c) => c.kind !== 'noise').length
 
+  // The panels: under the toolbar on a screen that scrolls; floating over the
+  // timeline, above the toolbar, on the edit screen that never scrolls (his
+  // ask, 2026-12-15) - one at a time (`panel`).
+  const speedsPanel = clipTapped !== null && panel === 'speed' ? (
+    <div className="tl-speeds" role="radiogroup" aria-label="This clip's speed">
+      {SPEEDS.map((sp) => (
+        <button
+          key={sp}
+          type="button"
+          role="radio"
+          aria-checked={speedOf(keep[clipTapped]) === sp}
+          className={speedOf(keep[clipTapped]) === sp ? 'on' : ''}
+          onClick={() => {
+            if (speedOf(keep[clipTapped]) === sp) return
+            record({ keep, overlays: overlaysRef.current })
+            setKeep(withSpeed(keep, clipTapped, sp))
+          }}
+        >
+          {speedLabel(sp)}
+        </button>
+      ))}
+    </div>
+  ) : null
+  const namingCard = naming && (naming.video ? onNameVideo : onNamePicture) ? (
+    <form
+      className="pic-name-card"
+      onSubmit={(e) => {
+        e.preventDefault()
+        const words = parseWordList(naming.text)
+        if (words.length > 0) (naming.video ? onNameVideo : onNamePicture)?.(naming.id, words)
+        setNaming(null)
+      }}
+    >
+      <span className="hint">Saved to this campaign&rsquo;s {naming.video ? 'videos' : 'pictures'}. Name it and it pops up when you say it:</span>
+      <div className="pic-name-row">
+        <input
+          type="text"
+          value={naming.text}
+          placeholder="e.g. Claude"
+          aria-label={naming.video ? 'Video name' : 'Picture name'}
+          autoCapitalize="off"
+          enterKeyHint="done"
+          onChange={(e) => setNaming({ ...naming, text: e.target.value })}
+        />
+        <button type="submit" className="btn small primary" disabled={!naming.text.trim()}>
+          Save
+        </button>
+        <button type="button" className="btn small" onClick={() => setNaming(null)}>
+          Later
+        </button>
+      </div>
+    </form>
+  ) : null
+  // While its words are typed, the headline's panel steps aside for the box.
+  const picEdit = selectedPic === HEADLINE && headline && editingHeadline ? null : selectedPic === HEADLINE && headline ? (
+    <div className="pic-edit" aria-label="The headline">
+      <div className="pic-edit-head">
+        <span className="pic-row-title">Headline</span>
+        <button type="button" className="linkbtn" onClick={() => setSelectedPic(null)}>
+          Done
+        </button>
+      </div>
+      <label className="slider">
+        <span>Size</span>
+        <input
+          type="range"
+          min={Math.round(HEADLINE_SCALE.min * 100)}
+          max={Math.round(HEADLINE_SCALE.max * 100)}
+          step={5}
+          value={Math.round((headlinePlace?.scale ?? 1) * 100)}
+          aria-label="How big the headline is"
+          onChange={(e) => {
+            const hold = holdOf(HEADLINE)
+            if (hold) moveTo(HEADLINE, hold.center, Number(e.target.value) / 100)
+          }}
+          onPointerUp={() => headline.onPlace(headlinePlaceRef.current)}
+          onBlur={() => headline.onPlace(headlinePlaceRef.current)}
+        />
+        <output>{Math.round((headlinePlace?.scale ?? 1) * 100)}%</output>
+      </label>
+      <p className="hint">Drag it on the video to move it, pinch it to make it bigger or smaller. The next videos of this angle start with it here too.</p>
+      {headlinePlace ? (
+        <div className="actions-row">
+          <button type="button" className="btn small" onClick={headlineBack}>
+            Put back
+          </button>
+        </div>
+      ) : null}
+    </div>
+  ) : selectedPicture ? (
+    <div className="pic-edit" aria-label={`The ${kindOf(selectedPicture).toLowerCase()} you picked`}>
+      <div className="pic-edit-head">
+        {isText(selectedPicture) ? null : <Thumb o={selectedPicture} url={urls[selectedPicture.id]} />}
+        <span className="pic-row-title">
+          {kindOf(selectedPicture)} at {formatPrecise(outputTime(keep, selectedPicture.at))}
+        </span>
+        <button type="button" className="linkbtn" onClick={() => setSelectedPic(null)}>
+          Done
+        </button>
+      </div>
+      {selectedPicture.source.kind === 'text' ? (
+        <>
+          <LinesInput
+            className="words-input"
+            value={selectedPicture.source.text}
+            maxLength={LIMITS.headlineChars}
+            placeholder="Type your words"
+            aria-label="Your words"
+            autoFocus={newText === selectedPicture.id}
+            onFocus={() => setNewText(null)}
+            onChange={(text) => setWords(selectedPicture.id, { text })}
+          />
+          <HeadlineLook value={selectedPicture.source.style} onPick={(style) => setWords(selectedPicture.id, { style })} />
+        </>
+      ) : null}
+      {isSound(selectedPicture) ? (
+        <>
+          <label className="slider">
+            <span>Volume</span>
+            <input
+              type="range"
+              min={SOUND_DB.min}
+              max={SOUND_DB.max}
+              step={1}
+              value={selectedPicture.source.volumeDb}
+              aria-label="How loud the sound is"
+              onChange={(e) => {
+                const volumeDb = Number(e.target.value)
+                const source = selectedPicture.source
+                if (source.kind === 'sound') updatePicture(selectedPicture.id, { source: { ...source, volumeDb } })
+              }}
+            />
+            <output>{selectedPicture.source.volumeDb > 0 ? '+' : ''}{selectedPicture.source.volumeDb} dB</output>
+          </label>
+          <p className="hint">Plays over your voice from where its bar starts. Drag the bar to move it, its ends to make it shorter or longer.</p>
+        </>
+      ) : (
+        <p className="hint">
+          Drag its bar to move it, its arrows to make it longer or shorter. {isText(selectedPicture) ? 'Drag them' : 'Drag it'} on the
+          video to move {isText(selectedPicture) ? 'them' : 'it'}, pinch to make {isText(selectedPicture) ? 'them' : 'it'} bigger or smaller.
+          {isVideo(selectedPicture) ? (selectedPicture.withSound ? ' Plays with its own sound - Muted below turns it off.' : ' Plays muted - Muted below turns its sound on.') : ''}
+        </p>
+      )}
+      {/* Exact timing, without dragging (his ask, 2026-11-30: "I can't do
+          these micro adjustments"): from or to the playhead, the whole
+          video, and a frame at a time. */}
+      <TimingRow
+        o={selectedPicture}
+        keep={keep}
+        playhead={outT}
+        longest={longestFor(selectedPicture)}
+        onChange={(patch) => updatePicture(selectedPicture.id, patch)}
+      />
+      <div className="actions-row">
+        <button type="button" className="btn small danger" onClick={() => removePicture(selectedPicture.id)}>
+          Delete {kindOf(selectedPicture).toLowerCase()}
+        </button>
+      </div>
+    </div>
+  ) : null
+  const soundPanel = panel === 'sound' ? <SoundPicker at={formatPrecise(outT)} onPick={addSound} onClose={() => setPanel(null)} /> : null
+  const noteCard = picNote ? (
+    <p className="hint warn-text" ref={notePanel}>
+      {picNote}
+    </p>
+  ) : null
+  const pickerPanel = picking ? (
+    <div className="pic-picker" ref={picPanel}>
+      <div className="group-title">Put on at {formatPrecise(outT)}</div>
+      {/* Words first, next to the campaign's own videos and pictures (his
+          ask, 2026-12-15: "Overlay offers Words next to pictures and
+          videos"); its own on top, not down in the shared bank (his ask,
+          2026-12-05). */}
+      <div className="pic-grid">
+        <button type="button" className="pic-cell pic-words" onClick={addText}>
+          <span className="pic-glyph words" aria-hidden>
+            Aa
+          </span>
+          <span>Words</span>
+        </button>
+        {videoBank
+          .filter((v) => v.campaignId)
+          .map((v) => (
+            <button key={v.id} type="button" className="pic-cell" onClick={() => addOverlay({ kind: 'video', videoId: v.id }, undefined, v.seconds)}>
+              {bankUrls[`video:${v.id}`] ? <img alt="" src={bankUrls[`video:${v.id}`]} /> : <span className="pic-glyph">▶</span>}
+              <span>{v.name}</span>
+            </button>
+          ))}
+        {bank
+          .filter((b) => b.campaignId)
+          .map((b) => (
+            <button key={b.id} type="button" className="pic-cell" onClick={() => addOverlay({ kind: 'bank', pictureId: b.id })}>
+              {bankUrls[b.id] ? <img alt="" src={bankUrls[b.id]} /> : null}
+            </button>
+          ))}
+      </div>
+      <button type="button" className="btn wide pic-phone" onClick={() => phonePicker.current?.click()}>
+        A photo or video from my phone
+      </button>
+      <input
+        ref={phonePicker}
+        type="file"
+        accept="image/*,video/*"
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0]
+          e.target.value = ''
+          if (!file) return
+          const type = file.type || (/\.(mov|mp4|m4v)$/i.test(file.name) ? 'video/mp4' : 'image/png')
+          if (type.startsWith('video/')) {
+            void lengthOf(file).then((length) => {
+              const id = addOverlay({ kind: 'phone', name: file.name, type }, file, length)
+              // Kept in the campaign's videos straight away too (his ask,
+              // 2026-12-05), then named right here like a picture - and
+              // the video on the timeline is that bank video from then
+              // on: its file kept with the campaign, never lost with an
+              // edit (his report, 2026-12-06: on Edit again it was on the
+              // timeline but not on the video).
+              void onPhoneVideo?.(file)
+                .then((video) => {
+                  if (!video) return
+                  if (id) setOverlays((list) => list.map((o) => (o.id === id ? { ...o, source: { kind: 'video', videoId: video.id } } : o)))
+                  if (video.words.length === 0) setNaming({ id: video.id, text: '', video: true })
+                })
+                .catch(() => undefined)
+            })
+          } else {
+            addOverlay({ kind: 'phone', name: file.name, type }, file)
+            // Kept in the campaign's pictures straight away, then named
+            // right here (his ask, 2026-11-28).
+            void onPhonePicture?.(file)
+              .then((picture) => {
+                if (picture && picture.words.length === 0) setNaming({ id: picture.id, text: '' })
+              })
+              .catch(() => undefined)
+          }
+        }}
+      />
+      {bank.some((b) => !b.campaignId) ? (
+        <>
+          <span className="hint">Or from the picture bank:</span>
+          <div className="pic-grid">
+            {bank.filter((b) => !b.campaignId).map((b) => (
+              <button key={b.id} type="button" className="pic-cell" onClick={() => addOverlay({ kind: 'bank', pictureId: b.id })}>
+                {bankUrls[b.id] ? <img alt="" src={bankUrls[b.id]} /> : null}
+                <span>{b.words[0] ?? ''}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      ) : null}
+      {videoBank.some((v) => !v.campaignId) ? (
+        <>
+          <span className="hint">Or from the video bank:</span>
+          <div className="pic-grid">
+            {videoBank.filter((v) => !v.campaignId).map((v) => (
+              <button key={v.id} type="button" className="pic-cell" onClick={() => addOverlay({ kind: 'video', videoId: v.id }, undefined, v.seconds)}>
+                {bankUrls[`video:${v.id}`] ? <img alt="" src={bankUrls[`video:${v.id}`]} /> : <span className="pic-glyph">▶</span>}
+                <span>{v.name}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      ) : null}
+      {bank.length === 0 && videoBank.length === 0 ? (
+        <p className="hint">The banks are empty. Pictures and videos kept in the Bank tab can be picked here too.</p>
+      ) : null}
+      <button type="button" className="linkbtn" onClick={() => setPanel(null)}>
+        Cancel
+      </button>
+    </div>
+  ) : null
+  const checksPanel = checks.length > 0 ? (
+    <div className="cuts-checks" ref={checksRef}>
+      <div className="group-title">
+        Check these <span className="bank-count">{checks.filter((c) => c.kind !== 'noise').length}</span>
+      </div>
+      <p className="hint tip">
+        Sounds with no words in them that the cutter took out, or left in. Tap one to go there, listen, and put it back if it was you talking.
+      </p>
+      {checks.map((c, i) => ({ c, i }))
+        .filter(({ c }) => c.kind !== 'noise')
+        .map(({ c, i }) => (
+          <CheckRow
+            key={i}
+            check={c}
+            isCut={partAt(keep, (c.start + c.end) / 2) < 0}
+            focused={focus === i}
+            onGo={() => goTo(i)}
+            onListen={() => listenTo(c)}
+            onPutBack={() => change(putBack(keep, { start: c.start, end: c.end }))}
+            onCutIt={() => change(cutOut(keep, { start: c.start, end: c.end }))}
+          />
+        ))}
+      {checks.some((c) => c.kind === 'noise') ? (
+        <details className="cuts-noises">
+          <summary className="linkbtn">Short noises cut ({checks.filter((c) => c.kind === 'noise').length})</summary>
+          {checks.map((c, i) => ({ c, i }))
+            .filter(({ c }) => c.kind === 'noise')
+            .map(({ c, i }) => (
+              <CheckRow
+                key={i}
+                check={c}
+                isCut={partAt(keep, (c.start + c.end) / 2) < 0}
+                focused={focus === i}
+                onGo={() => goTo(i)}
+                onListen={() => listenTo(c)}
+                onPutBack={() => change(putBack(keep, { start: c.start, end: c.end }))}
+                onCutIt={() => change(cutOut(keep, { start: c.start, end: c.end }))}
+              />
+            ))}
+        </details>
+      ) : null}
+    </div>
+  ) : null
+  // The caption on the video while it stands still: a band over it, to drag
+  // it up or down by itself (the grip stays for moments with no caption).
+  const captionUp = captionGrip?.at && !playing && !full && frameSize.height > 0 ? captionGrip.at(t) : null
+  const captionBand = captionUp
+    ? (() => {
+        // About as tall as the caption is drawn (captions.ts), a fingertip at least.
+        const fontPx = Math.min(frameSize.width, frameSize.height * (9 / 16)) * 0.088 * captionUp.scale
+        const tall = Math.max(44, (captionUp.lines * 1.3 + 0.7) * fontPx) / frameSize.height
+        const y = gripY ?? captionUp.y
+        return { y, top: y - tall / 2, height: tall }
+      })()
+    : null
+  const floating = fits
+    ? [namingCard, noteCard, speedsPanel, picEdit, soundPanel, pickerPanel, panel === 'checks' ? checksPanel : null].some((p) => p !== null)
+    : false
+
   return (
-    <section className={`screen cuts tiktok${typing ? ' typing' : ''}${quick ? ' quick' : ''}${full ? ' full' : ''}`} aria-label={`Cuts for ${name}`}>
+    <section
+      className={`screen cuts tiktok${typing ? ' typing' : ''}${quick ? ' quick' : ''}${full ? ' full' : ''}${fits ? ' fits' : ''}${floating ? ' panel-open' : ''}`}
+      // On one screen, three rows of things put on show; more slide up and
+      // down inside the timeline.
+      style={fits ? ({ '--strip-max': `${ROWS_TOP + 3 * ROW_H + 8}px` } as CSSProperties) : undefined}
+      aria-label={`Cuts for ${name}`}
+    >
       <div className="review-top" ref={top}>
         <div className="review-head">
           <button type="button" className="tl-round" aria-label="Back" onClick={onCancel}>
@@ -2440,7 +2822,7 @@ export function CutsEditor({
         <div
           className="review-frame"
           ref={frameBox}
-          style={{ aspectRatio: String(aspect) }}
+          style={{ aspectRatio: String(aspect), '--ar': String(aspect) } as CSSProperties}
           onClick={() => {
             // Typing the headline's words: a tap off them is Done, not Play.
             if (editingHeadline) return endHeadlineEdit()
@@ -2484,6 +2866,47 @@ export function CutsEditor({
             >
               <span className="caption-grip-label" aria-hidden="true">↕</span>
             </span>
+          ) : null}
+          {captionBand && captionGrip ? (
+            // The caption itself dragged up or down (his ask, 2026-12-15: "I
+            // place captions by dragging them on the video"), like the grip;
+            // a tap on it plays, as anywhere on the video.
+            <span
+              className="caption-hold"
+              role="slider"
+              aria-label="The captions: drag them up or down"
+              aria-valuenow={Math.round(captionBand.y * 100)}
+              style={{ top: `${captionBand.top * 100}%`, height: `${captionBand.height * 100}%` }}
+              onPointerDown={(e) => {
+                e.stopPropagation()
+                captionDrag.current = { startY: e.clientY, from: captionBand.y, moved: false }
+              }}
+              onPointerMove={(e) => {
+                const d = captionDrag.current
+                const box = frameBox.current
+                if (!d || !box) return
+                e.stopPropagation()
+                if (!d.moved && Math.abs(e.clientY - d.startY) < 6) return
+                if (!d.moved) e.currentTarget.setPointerCapture?.(e.pointerId)
+                d.moved = true
+                const y = captionY(d.from + (e.clientY - d.startY) / box.getBoundingClientRect().height)
+                setGripY(y)
+                captionGrip.onMove(y)
+              }}
+              onPointerUp={(e) => {
+                const d = captionDrag.current
+                captionDrag.current = null
+                if (!d?.moved || gripY === null) return
+                e.stopPropagation()
+                lastGesture.current = performance.now()
+                captionGrip.onDone(Math.round(gripY * 1000) / 1000)
+                setGripY(null)
+              }}
+              onPointerCancel={() => {
+                captionDrag.current = null
+                setGripY(null)
+              }}
+            />
           ) : null}
           {url ? (
             <video
@@ -2734,321 +3157,196 @@ export function CutsEditor({
         </span>
       </div>
 
-      {clipTapped !== null && panel === 'speed' ? (
-        <div className="tl-speeds" role="radiogroup" aria-label="This clip's speed">
-          {SPEEDS.map((sp) => (
-            <button
-              key={sp}
-              type="button"
-              role="radio"
-              aria-checked={speedOf(keep[clipTapped]) === sp}
-              className={speedOf(keep[clipTapped]) === sp ? 'on' : ''}
-              onClick={() => {
-                if (speedOf(keep[clipTapped]) === sp) return
-                record({ keep, overlays: overlaysRef.current })
-                setKeep(withSpeed(keep, clipTapped, sp))
-              }}
-            >
-              {speedLabel(sp)}
-            </button>
-          ))}
-        </div>
-      ) : null}
-      {naming && (naming.video ? onNameVideo : onNamePicture) ? (
-        <form
-          className="pic-name-card"
-          onSubmit={(e) => {
-            e.preventDefault()
-            const words = parseWordList(naming.text)
-            if (words.length > 0) (naming.video ? onNameVideo : onNamePicture)?.(naming.id, words)
-            setNaming(null)
-          }}
-        >
-          <span className="hint">Saved to this campaign&rsquo;s {naming.video ? 'videos' : 'pictures'}. Name it and it pops up when you say it:</span>
-          <div className="pic-name-row">
-            <input
-              type="text"
-              value={naming.text}
-              placeholder="e.g. Claude"
-              aria-label={naming.video ? 'Video name' : 'Picture name'}
-              autoCapitalize="off"
-              enterKeyHint="done"
-              onChange={(e) => setNaming({ ...naming, text: e.target.value })}
-            />
-            <button type="submit" className="btn small primary" disabled={!naming.text.trim()}>
-              Save
-            </button>
-            <button type="button" className="btn small" onClick={() => setNaming(null)}>
-              Later
-            </button>
-          </div>
-        </form>
-      ) : null}
-      <nav className="tl-tools" aria-label={clipTapped !== null ? 'This clip' : selectedPic ? 'What you tapped' : extraOpen ? 'Extra edits' : 'Add to the video'}>
-        {clipTapped !== null ? (
-          <>
-            <ToolButton label="Back" onClick={() => setSelected(null)} icon={<path d="M15 5l-7 7 7 7" />} />
-            <ToolButton
-              label="Split"
-              // At the playhead, which has to be on the clip he tapped - lit
-              // up when it is, so the cut is plain to see.
-              active={partAt(keep, t) === clipTapped}
-              disabled={partAt(keep, t) !== clipTapped}
-              onClick={() => change(splitAt(keep, tRef.current))}
-              icon={
-                <>
-                  <circle cx="6" cy="18" r="2.5" />
-                  <circle cx="6" cy="6" r="2.5" />
-                  <path d="M8 7.5 20 17M8 16.5 20 7" />
-                </>
-              }
-            />
-            <ToolButton
-              label="Delete"
-              disabled={keep.length === 1}
-              onClick={() => change(keep.filter((_, k) => k !== clipTapped))}
-              icon={<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" />}
-            />
-            {/* His pick with Split and Delete (2026-11-10): the clip faster or
-                slower - its picture, his voice (its pitch kept) and all that
-                is timed in it (cuts.Part). */}
-            <ToolButton
-              label="Speed"
-              active={panel === 'speed'}
-              onClick={() => togglePanel('speed')}
-              icon={
-                <>
-                  <path d="M4 15a8 8 0 1 1 16 0" />
-                  <path d="M12 15l4-5" />
-                </>
-              }
-            />
-          </>
-        ) : selectedPic ? (
-          <>
-            <ToolButton label="Done" onClick={() => setSelectedPic(null)} icon={<path d="M5 12l5 5 9-10" />} />
-            {selectedPicture && isVideo(selectedPicture) ? (
-              // Its own sound on or off (his ask, 2026-12-05: muted unless he
-              // turns it on).
-              <ToolButton
-                label={selectedPicture.withSound ? 'Sound on' : 'Muted'}
-                active={selectedPicture.withSound === true}
-                onClick={() => updatePicture(selectedPicture.id, { withSound: selectedPicture.withSound ? undefined : true })}
-                icon={
-                  selectedPicture.withSound ? (
-                    <path d="M4 10v4h4l5 4V6L8 10H4zM16 9a4 4 0 010 6M18.5 6.5a7.5 7.5 0 010 11" />
-                  ) : (
-                    <path d="M4 10v4h4l5 4V6L8 10H4zM16 9l6 6M22 9l-6 6" />
-                  )
-                }
-              />
+      {fits ? null : speedsPanel}
+      {fits ? null : namingCard}
+      {/* The toolbar, and on one screen the panel floating over the timeline
+          just above it. */}
+      <div className="tl-dock">
+        {floating ? (
+          <FloatPanel>
+            {namingCard}
+            {noteCard}
+            {speedsPanel}
+            {picEdit}
+            {soundPanel}
+            {pickerPanel}
+            {panel === 'checks' ? (
+              <>
+                {noiseNote ? <p className="hint warn-text">{noiseNote}</p> : null}
+                {checksPanel}
+              </>
             ) : null}
-            {selectedPic !== HEADLINE ? (
-              <ToolButton label="Delete" onClick={() => removePicture(selectedPic)} icon={<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" />} />
-            ) : headline?.onText && !editingHeadline ? (
-              // Its words typed right on the video (his ask, 2026-12-15);
-              // while he types, Done is the way out.
-              <ToolButton label="Edit" onClick={editHeadline} icon={<path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" />} />
-            ) : null}
-          </>
-        ) : cutsOnly ? (
-          <p className="hint tl-cuts-only">Tap a part, then drag its arrows to make it longer or shorter. The arrow at the top makes the clip again.</p>
-        ) : extraOpen ? (
-          // Extra edits: its switches in the toolbar's own row, behind a Back
-          // (his ask, 2026-12-15) - no panel pushing the screen.
-          <>
-            <ToolButton label="Back" onClick={() => setPanel(null)} icon={<path d="M15 5l-7 7 7 7" />} />
-            {pops ? (
-              <ToolButton
-                label={pops.on ? 'Pop-in on' : 'Pop-in off'}
-                active={pops.on}
-                onClick={() => pops.onChange(!pops.on)}
-                icon={
-                  <>
-                    <rect x="5" y="5" width="14" height="14" rx="2" />
-                    {pops.on ? <path d="M2 9V2h7M22 15v7h-7" /> : <path d="M4 4l16 16" />}
-                  </>
-                }
-              />
-            ) : null}
-            {zooms ? (
-              <ToolButton
-                label={zooms.on ? 'Zooms on' : 'Zooms off'}
-                active={zooms.on}
-                onClick={() => zooms.onChange(!zooms.on)}
-                icon={
-                  <>
-                    <circle cx="10.5" cy="10.5" r="6" />
-                    <path d="M15 15l5 5" />
-                    {zooms.on ? <path d="M8 10.5h5M10.5 8v5" /> : <path d="M5 5l15 15" />}
-                  </>
-                }
-              />
-            ) : null}
-          </>
-        ) : (
-          <>
-            {/* His words on the video are in Overlay (Words), the captions
-                behind the up arrow, the headline tapped on the video or its
-                bar (his ask, 2026-12-15: a simpler toolbar). */}
-            <ToolButton
-              label="Overlay"
-              active={picking}
-              onClick={togglePicker}
-              icon={
-                <>
-                  <rect x="4" y="4" width="12" height="12" rx="2" />
-                  <path d="M20 9v9a2 2 0 0 1-2 2H9" />
-                </>
-              }
-            />
-            <ToolButton
-              label="Sound"
-              active={panel === 'sound'}
-              onClick={openSounds}
-              icon={
-                <>
-                  <path d="M9 18V6l10-2v12" />
-                  <circle cx="6.5" cy="18" r="2.5" />
-                  <circle cx="16.5" cy="16" r="2.5" />
-                </>
-              }
-            />
-            {pops || zooms ? (
-              <ToolButton
-                label="Extra edits"
-                onClick={openExtra}
-                icon={
-                  <>
-                    <path d="M4 20 15 9" />
-                    <path d="M17 3v4M15 5h4M19.5 10v3M18 11.5h3M9 3v2M8 4h2" />
-                  </>
-                }
-              />
-            ) : null}
-            {asking > 0 ? (
-              <ToolButton
-                label={`Check ${asking}`}
-                onClick={() => toView(checksRef.current)}
-                icon={
-                  <>
-                    <circle cx="12" cy="12" r="9" />
-                    <path d="M12 7v6M12 16.5v.5" />
-                  </>
-                }
-              />
-            ) : null}
-          </>
-        )}
-      </nav>
-
-      {selectedPic === HEADLINE && headline ? (
-        <div className="pic-edit" aria-label="The headline">
-          <div className="pic-edit-head">
-            <span className="pic-row-title">Headline</span>
-            <button type="button" className="linkbtn" onClick={() => setSelectedPic(null)}>
-              Done
-            </button>
-          </div>
-          <label className="slider">
-            <span>Size</span>
-            <input
-              type="range"
-              min={Math.round(HEADLINE_SCALE.min * 100)}
-              max={Math.round(HEADLINE_SCALE.max * 100)}
-              step={5}
-              value={Math.round((headlinePlace?.scale ?? 1) * 100)}
-              aria-label="How big the headline is"
-              onChange={(e) => {
-                const hold = holdOf(HEADLINE)
-                if (hold) moveTo(HEADLINE, hold.center, Number(e.target.value) / 100)
-              }}
-              onPointerUp={() => headline.onPlace(headlinePlaceRef.current)}
-              onBlur={() => headline.onPlace(headlinePlaceRef.current)}
-            />
-            <output>{Math.round((headlinePlace?.scale ?? 1) * 100)}%</output>
-          </label>
-          <p className="hint">Drag it on the video to move it, pinch it to make it bigger or smaller. The next videos of this angle start with it here too.</p>
-          {headlinePlace ? (
-            <div className="actions-row">
-              <button type="button" className="btn small" onClick={headlineBack}>
-                Put back
-              </button>
-            </div>
-          ) : null}
-        </div>
-      ) : selectedPicture ? (
-        <div className="pic-edit" aria-label={`The ${kindOf(selectedPicture).toLowerCase()} you picked`}>
-          <div className="pic-edit-head">
-            {isText(selectedPicture) ? null : <Thumb o={selectedPicture} url={urls[selectedPicture.id]} />}
-            <span className="pic-row-title">
-              {kindOf(selectedPicture)} at {formatPrecise(outputTime(keep, selectedPicture.at))}
-            </span>
-            <button type="button" className="linkbtn" onClick={() => setSelectedPic(null)}>
-              Done
-            </button>
-          </div>
-          {selectedPicture.source.kind === 'text' ? (
+          </FloatPanel>
+        ) : null}
+        <nav className="tl-tools" aria-label={clipTapped !== null ? 'This clip' : selectedPic ? 'What you tapped' : extraOpen ? 'Extra edits' : 'Add to the video'}>
+          {clipTapped !== null ? (
             <>
-              <LinesInput
-                className="words-input"
-                value={selectedPicture.source.text}
-                maxLength={LIMITS.headlineChars}
-                placeholder="Type your words"
-                aria-label="Your words"
-                autoFocus={newText === selectedPicture.id}
-                onFocus={() => setNewText(null)}
-                onChange={(text) => setWords(selectedPicture.id, { text })}
+              <ToolButton label="Back" onClick={() => setSelected(null)} icon={<path d="M15 5l-7 7 7 7" />} />
+              <ToolButton
+                label="Split"
+                // At the playhead, which has to be on the clip he tapped - lit
+                // up when it is, so the cut is plain to see.
+                active={partAt(keep, t) === clipTapped}
+                disabled={partAt(keep, t) !== clipTapped}
+                onClick={() => change(splitAt(keep, tRef.current))}
+                icon={
+                  <>
+                    <circle cx="6" cy="18" r="2.5" />
+                    <circle cx="6" cy="6" r="2.5" />
+                    <path d="M8 7.5 20 17M8 16.5 20 7" />
+                  </>
+                }
               />
-              <HeadlineLook value={selectedPicture.source.style} onPick={(style) => setWords(selectedPicture.id, { style })} />
+              <ToolButton
+                label="Delete"
+                disabled={keep.length === 1}
+                onClick={() => change(keep.filter((_, k) => k !== clipTapped))}
+                icon={<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" />}
+              />
+              {/* His pick with Split and Delete (2026-11-10): the clip faster or
+                  slower - its picture, his voice (its pitch kept) and all that
+                  is timed in it (cuts.Part). */}
+              <ToolButton
+                label="Speed"
+                active={panel === 'speed'}
+                onClick={() => togglePanel('speed')}
+                icon={
+                  <>
+                    <path d="M4 15a8 8 0 1 1 16 0" />
+                    <path d="M12 15l4-5" />
+                  </>
+                }
+              />
             </>
-          ) : null}
-          {isSound(selectedPicture) ? (
+          ) : selectedPic ? (
             <>
-              <label className="slider">
-                <span>Volume</span>
-                <input
-                  type="range"
-                  min={SOUND_DB.min}
-                  max={SOUND_DB.max}
-                  step={1}
-                  value={selectedPicture.source.volumeDb}
-                  aria-label="How loud the sound is"
-                  onChange={(e) => {
-                    const volumeDb = Number(e.target.value)
-                    const source = selectedPicture.source
-                    if (source.kind === 'sound') updatePicture(selectedPicture.id, { source: { ...source, volumeDb } })
-                  }}
+              <ToolButton label="Done" onClick={() => setSelectedPic(null)} icon={<path d="M5 12l5 5 9-10" />} />
+              {selectedPicture && isVideo(selectedPicture) ? (
+                // Its own sound on or off (his ask, 2026-12-05: muted unless he
+                // turns it on).
+                <ToolButton
+                  label={selectedPicture.withSound ? 'Sound on' : 'Muted'}
+                  active={selectedPicture.withSound === true}
+                  onClick={() => updatePicture(selectedPicture.id, { withSound: selectedPicture.withSound ? undefined : true })}
+                  icon={
+                    selectedPicture.withSound ? (
+                      <path d="M4 10v4h4l5 4V6L8 10H4zM16 9a4 4 0 010 6M18.5 6.5a7.5 7.5 0 010 11" />
+                    ) : (
+                      <path d="M4 10v4h4l5 4V6L8 10H4zM16 9l6 6M22 9l-6 6" />
+                    )
+                  }
                 />
-                <output>{selectedPicture.source.volumeDb > 0 ? '+' : ''}{selectedPicture.source.volumeDb} dB</output>
-              </label>
-              <p className="hint">Plays over your voice from where its bar starts. Drag the bar to move it, its ends to make it shorter or longer.</p>
+              ) : null}
+              {selectedPic !== HEADLINE ? (
+                <ToolButton label="Delete" onClick={() => removePicture(selectedPic)} icon={<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" />} />
+              ) : headline?.onText && !editingHeadline ? (
+                // Its words typed right on the video (his ask, 2026-12-15);
+                // while he types, Done is the way out.
+                <ToolButton label="Edit" onClick={editHeadline} icon={<path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" />} />
+              ) : null}
+            </>
+          ) : cutsOnly ? (
+            <p className="hint tl-cuts-only">Tap a part, then drag its arrows to make it longer or shorter. The arrow at the top makes the clip again.</p>
+          ) : extraOpen ? (
+            // Extra edits: its switches in the toolbar's own row, behind a Back
+            // (his ask, 2026-12-15) - no panel pushing the screen.
+            <>
+              <ToolButton label="Back" onClick={() => setPanel(null)} icon={<path d="M15 5l-7 7 7 7" />} />
+              {pops ? (
+                <ToolButton
+                  label={pops.on ? 'Pop-in on' : 'Pop-in off'}
+                  active={pops.on}
+                  onClick={() => pops.onChange(!pops.on)}
+                  icon={
+                    <>
+                      <rect x="5" y="5" width="14" height="14" rx="2" />
+                      {pops.on ? <path d="M2 9V2h7M22 15v7h-7" /> : <path d="M4 4l16 16" />}
+                    </>
+                  }
+                />
+              ) : null}
+              {zooms ? (
+                <ToolButton
+                  label={zooms.on ? 'Zooms on' : 'Zooms off'}
+                  active={zooms.on}
+                  onClick={() => zooms.onChange(!zooms.on)}
+                  icon={
+                    <>
+                      <circle cx="10.5" cy="10.5" r="6" />
+                      <path d="M15 15l5 5" />
+                      {zooms.on ? <path d="M8 10.5h5M10.5 8v5" /> : <path d="M5 5l15 15" />}
+                    </>
+                  }
+                />
+              ) : null}
             </>
           ) : (
-            <p className="hint">
-              Drag its bar to move it, its arrows to make it longer or shorter. {isText(selectedPicture) ? 'Drag them' : 'Drag it'} on the
-              video to move {isText(selectedPicture) ? 'them' : 'it'}, pinch to make {isText(selectedPicture) ? 'them' : 'it'} bigger or smaller.
-              {isVideo(selectedPicture) ? (selectedPicture.withSound ? ' Plays with its own sound - Muted below turns it off.' : ' Plays muted - Muted below turns its sound on.') : ''}
-            </p>
+            <>
+              {/* His words on the video are in Overlay (Words), the captions
+                  behind the up arrow, the headline tapped on the video or its
+                  bar (his ask, 2026-12-15: a simpler toolbar). */}
+              <ToolButton
+                label="Overlay"
+                active={picking}
+                onClick={togglePicker}
+                icon={
+                  <>
+                    <rect x="4" y="4" width="12" height="12" rx="2" />
+                    <path d="M20 9v9a2 2 0 0 1-2 2H9" />
+                  </>
+                }
+              />
+              <ToolButton
+                label="Sound"
+                active={panel === 'sound'}
+                onClick={openSounds}
+                icon={
+                  <>
+                    <path d="M9 18V6l10-2v12" />
+                    <circle cx="6.5" cy="18" r="2.5" />
+                    <circle cx="16.5" cy="16" r="2.5" />
+                  </>
+                }
+              />
+              {pops || zooms ? (
+                <ToolButton
+                  label="Extra edits"
+                  onClick={openExtra}
+                  icon={
+                    <>
+                      <path d="M4 20 15 9" />
+                      <path d="M17 3v4M15 5h4M19.5 10v3M18 11.5h3M9 3v2M8 4h2" />
+                    </>
+                  }
+                />
+              ) : null}
+              {asking > 0 ? (
+                <ToolButton
+                  label={`Check ${asking}`}
+                  // On one screen its list floats over the timeline.
+                  active={fits && panel === 'checks'}
+                  onClick={fits ? () => togglePanel('checks') : () => toView(checksRef.current)}
+                  icon={
+                    <>
+                      <circle cx="12" cy="12" r="9" />
+                      <path d="M12 7v6M12 16.5v.5" />
+                    </>
+                  }
+                />
+              ) : null}
+              {fits && approve ? (
+                // Approve in the toolbar's row, at its right (his ask, 2026-12-15).
+                <button type="button" className="btn primary tl-approve" onClick={approve.onApprove}>
+                  {approve.label}
+                </button>
+              ) : null}
+            </>
           )}
-          {/* Exact timing, without dragging (his ask, 2026-11-30: "I can't do
-              these micro adjustments"): from or to the playhead, the whole
-              video, and a frame at a time. */}
-          <TimingRow
-            o={selectedPicture}
-            keep={keep}
-            playhead={outT}
-            longest={longestFor(selectedPicture)}
-            onChange={(patch) => updatePicture(selectedPicture.id, patch)}
-          />
-          <div className="actions-row">
-            <button type="button" className="btn small danger" onClick={() => removePicture(selectedPicture.id)}>
-              Delete {kindOf(selectedPicture).toLowerCase()}
-            </button>
-          </div>
-        </div>
-      ) : null}
-      {panel === 'sound' ? <SoundPicker at={formatPrecise(outT)} onPick={addSound} onClose={() => setPanel(null)} /> : null}
+        </nav>
+      </div>
+
+      {fits ? null : picEdit}
+      {fits ? null : soundPanel}
       {overlays.filter(isSound).map((o) =>
         urls[o.id] ? (
           <audio
@@ -3063,167 +3361,20 @@ export function CutsEditor({
           />
         ) : null,
       )}
-      {picNote ? (
-        <p className="hint warn-text" ref={notePanel}>
-          {picNote}
-        </p>
-      ) : null}
-      {picking ? (
-        <div className="pic-picker" ref={picPanel}>
-          <div className="group-title">Put on at {formatPrecise(outT)}</div>
-          {/* Words first, next to the campaign's own videos and pictures (his
-              ask, 2026-12-15: "Overlay offers Words next to pictures and
-              videos"); its own on top, not down in the shared bank (his ask,
-              2026-12-05). */}
-          <div className="pic-grid">
-            <button type="button" className="pic-cell pic-words" onClick={addText}>
-              <span className="pic-glyph words" aria-hidden>
-                Aa
-              </span>
-              <span>Words</span>
-            </button>
-            {videoBank
-              .filter((v) => v.campaignId)
-              .map((v) => (
-                <button key={v.id} type="button" className="pic-cell" onClick={() => addOverlay({ kind: 'video', videoId: v.id }, undefined, v.seconds)}>
-                  {bankUrls[`video:${v.id}`] ? <img alt="" src={bankUrls[`video:${v.id}`]} /> : <span className="pic-glyph">▶</span>}
-                  <span>{v.name}</span>
-                </button>
-              ))}
-            {bank
-              .filter((b) => b.campaignId)
-              .map((b) => (
-                <button key={b.id} type="button" className="pic-cell" onClick={() => addOverlay({ kind: 'bank', pictureId: b.id })}>
-                  {bankUrls[b.id] ? <img alt="" src={bankUrls[b.id]} /> : null}
-                </button>
-              ))}
-          </div>
-          <button type="button" className="btn wide pic-phone" onClick={() => phonePicker.current?.click()}>
-            A photo or video from my phone
-          </button>
-          <input
-            ref={phonePicker}
-            type="file"
-            accept="image/*,video/*"
-            hidden
-            onChange={(e) => {
-              const file = e.target.files?.[0]
-              e.target.value = ''
-              if (!file) return
-              const type = file.type || (/\.(mov|mp4|m4v)$/i.test(file.name) ? 'video/mp4' : 'image/png')
-              if (type.startsWith('video/')) {
-                void lengthOf(file).then((length) => {
-                  const id = addOverlay({ kind: 'phone', name: file.name, type }, file, length)
-                  // Kept in the campaign's videos straight away too (his ask,
-                  // 2026-12-05), then named right here like a picture - and
-                  // the video on the timeline is that bank video from then
-                  // on: its file kept with the campaign, never lost with an
-                  // edit (his report, 2026-12-06: on Edit again it was on the
-                  // timeline but not on the video).
-                  void onPhoneVideo?.(file)
-                    .then((video) => {
-                      if (!video) return
-                      if (id) setOverlays((list) => list.map((o) => (o.id === id ? { ...o, source: { kind: 'video', videoId: video.id } } : o)))
-                      if (video.words.length === 0) setNaming({ id: video.id, text: '', video: true })
-                    })
-                    .catch(() => undefined)
-                })
-              } else {
-                addOverlay({ kind: 'phone', name: file.name, type }, file)
-                // Kept in the campaign's pictures straight away, then named
-                // right here (his ask, 2026-11-28).
-                void onPhonePicture?.(file)
-                  .then((picture) => {
-                    if (picture && picture.words.length === 0) setNaming({ id: picture.id, text: '' })
-                  })
-                  .catch(() => undefined)
-              }
-            }}
-          />
-          {bank.some((b) => !b.campaignId) ? (
-            <>
-              <span className="hint">Or from the picture bank:</span>
-              <div className="pic-grid">
-                {bank.filter((b) => !b.campaignId).map((b) => (
-                  <button key={b.id} type="button" className="pic-cell" onClick={() => addOverlay({ kind: 'bank', pictureId: b.id })}>
-                    {bankUrls[b.id] ? <img alt="" src={bankUrls[b.id]} /> : null}
-                    <span>{b.words[0] ?? ''}</span>
-                  </button>
-                ))}
-              </div>
-            </>
-          ) : null}
-          {videoBank.some((v) => !v.campaignId) ? (
-            <>
-              <span className="hint">Or from the video bank:</span>
-              <div className="pic-grid">
-                {videoBank.filter((v) => !v.campaignId).map((v) => (
-                  <button key={v.id} type="button" className="pic-cell" onClick={() => addOverlay({ kind: 'video', videoId: v.id }, undefined, v.seconds)}>
-                    {bankUrls[`video:${v.id}`] ? <img alt="" src={bankUrls[`video:${v.id}`]} /> : <span className="pic-glyph">▶</span>}
-                    <span>{v.name}</span>
-                  </button>
-                ))}
-              </div>
-            </>
-          ) : null}
-          {bank.length === 0 && videoBank.length === 0 ? (
-            <p className="hint">The banks are empty. Pictures and videos kept in the Bank tab can be picked here too.</p>
-          ) : null}
-          <button type="button" className="linkbtn" onClick={() => setPanel(null)}>
-            Cancel
-          </button>
-        </div>
-      ) : null}
+      {fits ? null : noteCard}
+      {fits ? null : pickerPanel}
 
-      {below ? <div>{below}</div> : null}
+      {below ? <div className={fits ? 'cuts-below' : undefined}>{below}</div> : null}
 
-      <p className="hint cuts-hint tip">
-        Slide the timeline to move through the video, pinch it to zoom. Tap a clip, then drag its arrows: inward to trim, outward to bring back what was cut.
-      </p>
-      {noiseNote ? <p className="hint warn-text">{noiseNote}</p> : null}
-      {checks.length > 0 ? (
-        <div className="cuts-checks" ref={checksRef}>
-          <div className="group-title">
-            Check these <span className="bank-count">{checks.filter((c) => c.kind !== 'noise').length}</span>
-          </div>
-          <p className="hint tip">
-            Sounds with no words in them that the cutter took out, or left in. Tap one to go there, listen, and put it back if it was you talking.
+      {fits ? null : (
+        <>
+          <p className="hint cuts-hint tip">
+            Slide the timeline to move through the video, pinch it to zoom. Tap a clip, then drag its arrows: inward to trim, outward to bring back what was cut.
           </p>
-          {checks.map((c, i) => ({ c, i }))
-            .filter(({ c }) => c.kind !== 'noise')
-            .map(({ c, i }) => (
-              <CheckRow
-                key={i}
-                check={c}
-                isCut={partAt(keep, (c.start + c.end) / 2) < 0}
-                focused={focus === i}
-                onGo={() => goTo(i)}
-                onListen={() => listenTo(c)}
-                onPutBack={() => change(putBack(keep, { start: c.start, end: c.end }))}
-                onCutIt={() => change(cutOut(keep, { start: c.start, end: c.end }))}
-              />
-            ))}
-          {checks.some((c) => c.kind === 'noise') ? (
-            <details className="cuts-noises">
-              <summary className="linkbtn">Short noises cut ({checks.filter((c) => c.kind === 'noise').length})</summary>
-              {checks.map((c, i) => ({ c, i }))
-                .filter(({ c }) => c.kind === 'noise')
-                .map(({ c, i }) => (
-                  <CheckRow
-                    key={i}
-                    check={c}
-                    isCut={partAt(keep, (c.start + c.end) / 2) < 0}
-                    focused={focus === i}
-                    onGo={() => goTo(i)}
-                    onListen={() => listenTo(c)}
-                    onPutBack={() => change(putBack(keep, { start: c.start, end: c.end }))}
-                    onCutIt={() => change(cutOut(keep, { start: c.start, end: c.end }))}
-                  />
-                ))}
-            </details>
-          ) : null}
-        </div>
-      ) : null}
+          {noiseNote ? <p className="hint warn-text">{noiseNote}</p> : null}
+          {checksPanel}
+        </>
+      )}
     </section>
   )
 }

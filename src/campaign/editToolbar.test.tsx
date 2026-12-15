@@ -3,7 +3,7 @@
 // the up arrow, the headline tapped on the video - Pop-in and Zooms under
 // Extra edits, and one panel open at a time.
 
-import { act } from 'react'
+import { act, type ComponentProps } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -52,10 +52,25 @@ afterEach(() => {
 
 type Switch = { on: boolean; onChange: (on: boolean) => void }
 
-async function open({ pops, zooms, checks, cutsOnly = false }: { pops?: Switch; zooms?: Switch; checks?: CutCheck[]; cutsOnly?: boolean } = {}) {
+type Grip = NonNullable<ComponentProps<typeof CutsEditor>['captionGrip']>
+
+async function open({
+  pops,
+  zooms,
+  checks,
+  cutsOnly = false,
+  fitScreen = false,
+  quick = false,
+  approve,
+  captionGrip,
+}: { pops?: Switch; zooms?: Switch; checks?: CutCheck[]; cutsOnly?: boolean; fitScreen?: boolean; quick?: boolean; approve?: { label: string; onApprove: () => void }; captionGrip?: Grip } = {}) {
   await act(async () =>
     root.render(
       <CutsEditor
+        fitScreen={fitScreen}
+        quick={quick}
+        approve={approve}
+        captionGrip={captionGrip}
         name="take.mov"
         file={null}
         duration={10}
@@ -208,5 +223,121 @@ describe('one panel at a time (his ask, 2026-12-15)', () => {
     expect(host.querySelector('.tl-speeds')).toBeNull()
     await tap(host.querySelectorAll('.tl-clip')[1])
     expect(host.querySelector('.tl-speeds')).toBeNull()
+  })
+})
+
+describe('one screen, nothing to scroll (his ask, 2026-12-15)', () => {
+  const section = () => host.querySelector('section.cuts') as HTMLElement
+
+  it('floats the panel open over the timeline, just above the toolbar', async () => {
+    await open({ fitScreen: true, pops: on(), zooms: on() })
+    expect(section().classList.contains('fits')).toBe(true)
+    await tap(tool('Overlay'))
+    expect(host.querySelector('.tl-dock > .tl-float .pic-picker')).not.toBeNull()
+    expect(section().classList.contains('panel-open')).toBe(true)
+    await tap(tool('Sound'))
+    expect(host.querySelector('.tl-float .sound-picker')).not.toBeNull()
+    expect(host.querySelector('.tl-float .pic-picker:not(.sound-picker)')).toBeNull()
+    await tap(tool('Sound'))
+    expect(host.querySelector('.tl-float')).toBeNull()
+    expect(section().classList.contains('panel-open')).toBe(false)
+    // What he tapped and a clip's speeds float there too.
+    await tap(host.querySelector('.tl-bar.headline'))
+    expect(host.querySelector('.tl-float .pic-edit')).not.toBeNull()
+    await tap(host.querySelector('.tl-clip'))
+    await tap(tool('Speed'))
+    expect(host.querySelector('.tl-float .tl-speeds')).not.toBeNull()
+  })
+
+  it('shows three rows of things put on, the rest sliding inside the timeline', async () => {
+    await open({ fitScreen: true })
+    expect(section().style.getPropertyValue('--strip-max')).toBe(`${24 + 56 + 8 + 3 * 34 + 8}px`)
+  })
+
+  it('leaves the panels under the toolbar where the screen scrolls (the editor without captions, a batch clip)', async () => {
+    await open()
+    await tap(tool('Overlay'))
+    expect(host.querySelector('.tl-float')).toBeNull()
+    expect(host.querySelector('section.cuts > .pic-picker')).not.toBeNull()
+    expect(section().classList.contains('fits')).toBe(false)
+  })
+
+  it('keeps the quick check as it was', async () => {
+    await open({ fitScreen: true, quick: true })
+    expect(section().classList.contains('fits')).toBe(false)
+  })
+
+  it('has Approve at the right of the toolbar when nothing is tapped', async () => {
+    const onApprove = vi.fn()
+    await open({ fitScreen: true, pops: on(), approve: { label: 'Approve', onApprove } })
+    const nav = host.querySelector('nav.tl-tools')!
+    expect(nav.lastElementChild?.classList.contains('tl-approve')).toBe(true)
+    await tap(nav.querySelector('.tl-approve'))
+    expect(onApprove).toHaveBeenCalledTimes(1)
+    // A clip's tools, or Extra edits', have the row to themselves.
+    await tap(host.querySelector('.tl-clip'))
+    expect(host.querySelector('.tl-approve')).toBeNull()
+    await tap(tool('Back'))
+    await tap(tool('Extra edits'))
+    expect(host.querySelector('.tl-approve')).toBeNull()
+  })
+
+  it('has no Approve in the toolbar where the screen scrolls', async () => {
+    await open({ approve: { label: 'Approve', onApprove: () => {} } })
+    expect(host.querySelector('.tl-approve')).toBeNull()
+  })
+
+  it('opens Check N as a floating list', async () => {
+    await open({ fitScreen: true, checks: [{ start: 2, end: 2.5, kind: 'long-sound', cut: false }] })
+    expect(host.querySelector('.cuts-checks')).toBeNull()
+    await tap(tool('Check 1'))
+    expect(host.querySelector('.tl-float .cuts-checks')).not.toBeNull()
+    expect(tool('Check 1').classList.contains('on')).toBe(true)
+    await tap(tool('Check 1'))
+    expect(host.querySelector('.cuts-checks')).toBeNull()
+  })
+})
+
+describe('the captions dragged on the video by themselves (his ask, 2026-12-15)', () => {
+  const pointer = (target: Element, type: string, y: number) => {
+    const e = new MouseEvent(type, { bubbles: true, clientX: 100, clientY: y }) as MouseEvent & { pointerId: number }
+    Object.defineProperty(e, 'pointerId', { value: 1 })
+    target.dispatchEvent(e)
+  }
+  const grip = (up: boolean) => ({ y: 0.66, onMove: vi.fn(), onDone: vi.fn(), at: () => (up ? { y: 0.66, lines: 1, scale: 1 } : null) })
+  const frameOf = () => {
+    const frame = host.querySelector('.review-frame') as HTMLElement
+    frame.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 400, right: 200, bottom: 400, x: 0, y: 0, toJSON: () => ({}) })
+  }
+
+  it('a finger on the caption moves it up or down, kept when it lets go', async () => {
+    const captionGrip = grip(true)
+    await open({ fitScreen: true, captionGrip })
+    frameOf()
+    const hold = host.querySelector('.caption-hold')!
+    expect(hold).not.toBeNull()
+    await act(async () => pointer(hold, 'pointerdown', 264))
+    await act(async () => pointer(hold, 'pointermove', 230))
+    await act(async () => pointer(hold, 'pointermove', 200))
+    expect(captionGrip.onMove).toHaveBeenLastCalledWith(0.5)
+    await act(async () => pointer(hold, 'pointerup', 200))
+    expect(captionGrip.onDone).toHaveBeenCalledWith(0.5)
+  })
+
+  it('a tap on it is not a drag', async () => {
+    const captionGrip = grip(true)
+    await open({ fitScreen: true, captionGrip })
+    frameOf()
+    const hold = host.querySelector('.caption-hold')!
+    await act(async () => pointer(hold, 'pointerdown', 264))
+    await act(async () => pointer(hold, 'pointerup', 266))
+    expect(captionGrip.onMove).not.toHaveBeenCalled()
+    expect(captionGrip.onDone).not.toHaveBeenCalled()
+  })
+
+  it('is there only while a caption is up - the grip stays for the rest', async () => {
+    await open({ fitScreen: true, captionGrip: grip(false) })
+    expect(host.querySelector('.caption-hold')).toBeNull()
+    expect(host.querySelector('.caption-grip')).not.toBeNull()
   })
 })

@@ -5642,8 +5642,9 @@ export function CampaignApp() {
         review={{
           bare: bareCaptions,
           approveLabel: reviewing.length > 1 ? 'Approve & next' : 'Approve',
-          clips: clipsField(reviewJob, true),
-          // The headline is typed on the video itself (CutsEditor, Edit).
+          // Nothing under the timeline (his ask, 2026-12-15): no video
+          // before / after here - the questions page keeps its "Add…" - and
+          // the headline is typed on the video itself (CutsEditor, Edit).
           vocabulary: vocabularyFor(reviewJob),
           riskSpans: (reviewJob.day?.plan?.checks ?? []).filter((c) => c.kind !== 'noise' && c.kind !== 'um').map((c) => ({ start: c.start, end: c.end })),
           // The "um"s cut by their sound, to listen to and put back (umFind.ts).

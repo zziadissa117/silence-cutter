@@ -84,7 +84,10 @@ describe('the edit screen', () => {
     act(() => (sheet.querySelector('[aria-label="Close the captions"]') as HTMLButtonElement).click())
     expect(document.querySelector('.caption-sheet')).toBeNull()
     expect(localStorage.getItem('captions.sheetEdit')).toBe('false')
-    expect(button('Approve')).toBeTruthy()
+    // Approve is in the toolbar's row when nothing is tapped (his ask, 2026-12-15).
+    expect(host.querySelector('nav.tl-tools .tl-approve')).toBeNull()
+    act(() => (host.querySelector('nav.tl-tools button[aria-label="Back"]') as HTMLButtonElement).click())
+    expect(host.querySelector('nav.tl-tools .tl-approve')?.textContent).toBe('Approve')
     expect(host.querySelector('.review-head')?.textContent).not.toContain('Captions')
     expect(button('Cuts')).toBeUndefined()
   })
@@ -144,6 +147,107 @@ describe('the edit screen', () => {
     expect(how).toBe('with')
     expect(cuts.keep).toEqual([{ start: 5, end: 10 }])
     expect(said.map((w: { text: string }) => w.text)).toEqual(words.map((w) => w.text))
+  })
+})
+
+describe('one screen, nothing to scroll (his ask, 2026-12-15)', () => {
+  const timeline = (fields: Parameters<typeof show>[0] = {}) => {
+    show(fields)
+    act(() => button('Timeline editor')!.click())
+  }
+  const openSheet = () => act(() => (host.querySelector('.caption-sheet-open') as HTMLButtonElement).click())
+
+  it('is the whole screen: the video, the timeline and the toolbar - nothing under it', () => {
+    timeline({ review: { onPosition: () => {}, position: 'usual' } })
+    expect(host.querySelector('.cuts.fits')).not.toBeNull()
+    // No Captions title, no Top / Middle / Bottom (captions are dragged on
+    // the video), no Approve foot - Approve is in the toolbar.
+    expect(host.querySelector('.review-embedded-title')).toBeNull()
+    expect(host.querySelector('.caption-position')).toBeNull()
+    expect(host.querySelector('.caption-drag-hint')).toBeNull()
+    expect(host.querySelector('.editor-foot')).toBeNull()
+    expect(host.querySelector('.cuts-hint')).toBeNull()
+    // What is left of the captions on the page sits in a box of no size (their arrow floats).
+    expect(host.querySelector('.cuts-below .caption-sheet-open')).not.toBeNull()
+  })
+
+  it('Approve in the toolbar approves the cuts and the captions as they are', () => {
+    const onFinish = vi.fn()
+    timeline({ onFinish })
+    tapClip(0)
+    act(() => button('Delete')!.click())
+    const approve = host.querySelector('nav.tl-tools .tl-approve') as HTMLButtonElement
+    expect(approve.textContent).toBe('Approve')
+    act(() => approve.click())
+    expect(onFinish).toHaveBeenCalledTimes(1)
+    const [how, cuts, said] = onFinish.mock.calls[0]
+    expect(how).toBe('with')
+    expect(cuts.keep).toEqual([{ start: 5, end: 10 }])
+    expect(said.map((w: { text: string }) => w.text)).toEqual(words.map((w) => w.text))
+  })
+
+  it('says "Approve & next" there when more videos are waiting', () => {
+    timeline({ review: { approveLabel: 'Approve & next' } })
+    expect(host.querySelector('nav.tl-tools .tl-approve')?.textContent).toBe('Approve & next')
+  })
+
+  it("the captions' sheet has Approve at its top and 'Make it without captions' at its bottom", () => {
+    const onFinish = vi.fn()
+    timeline({ onFinish })
+    openSheet()
+    const sheet = document.querySelector('.caption-sheet') as HTMLElement
+    const approve = sheet.querySelector('.caption-sheet-head .sheet-approve') as HTMLButtonElement
+    expect(approve.textContent).toBe('Approve')
+    const skip = sheet.querySelector('.caption-sheet-foot .sheet-skip') as HTMLButtonElement
+    expect(skip.textContent).toBe('Make it without captions')
+    act(() => skip.click())
+    expect(onFinish.mock.calls[0][0]).toBe('without')
+    act(() => approve.click())
+    expect(onFinish.mock.calls[1][0]).toBe('with')
+  })
+
+  it('has the "um"s cut in the captions\' sheet, under the phrases, to put back', () => {
+    timeline({ review: { ums: [{ start: 4.2, end: 4.5 }] } })
+    expect(host.querySelector('.um-flags')).toBeNull()
+    openSheet()
+    const ums = document.querySelector('.caption-sheet .caption-sheet-body .um-flags') as HTMLElement
+    expect(ums).not.toBeNull()
+    expect(ums.previousElementSibling?.classList.contains('phrases')).toBe(true)
+    expect(ums.textContent).toContain('Put back')
+  })
+
+  it('opens Check N as a list floating over the timeline, and closes it again', () => {
+    const onKeep = vi.fn()
+    act(() =>
+      root.render(
+        <EditScreen
+          id="job1"
+          name="take.mov"
+          file={null}
+          cuts={{ duration: 10, initial: [{ start: 0, end: 4 }, { start: 5, end: 10 }], words, checks: [{ start: 4.2, end: 4.8, kind: 'maybe-word', cut: true }] }}
+          shown={words}
+          review={{ approveLabel: 'Approve' }}
+          onKeep={onKeep}
+          onChange={() => {}}
+          onFinish={() => {}}
+        />,
+      ),
+    )
+    act(() => button('Timeline editor')!.click())
+    expect(host.querySelector('.cuts-checks')).toBeNull()
+    act(() => (host.querySelector('nav.tl-tools button[aria-label="Check 1"]') as HTMLButtonElement).click())
+    expect(host.querySelector('.tl-dock > .tl-float .cuts-checks')).not.toBeNull()
+    act(() => button('Put it back')!.click())
+    act(() => vi.advanceTimersByTime(500))
+    expect(onKeep.mock.calls[0][0]).toContainEqual({ start: 4.2, end: 4.8 })
+    act(() => (host.querySelector('nav.tl-tools button[aria-label="Check 1"]') as HTMLButtonElement).click())
+    expect(host.querySelector('.tl-float')).toBeNull()
+  })
+
+  it('keeps the quick check as it was', () => {
+    show()
+    expect(host.querySelector('.cuts.fits')).toBeNull()
+    expect(host.querySelector('.quick-foot')).not.toBeNull()
   })
 })
 
@@ -243,7 +347,8 @@ describe('the timeline editor', () => {
     show()
     act(() => button('Timeline editor')!.click())
     expect(arrow('Zoom in')).toBeNull()
-    expect(host.textContent).toContain('pinch it to zoom')
+    expect(arrow('Zoom out')).toBeNull()
+    expect(host.querySelector('.cuts-strip')).not.toBeNull()
   })
 
   it('opens full screen from the top', () => {

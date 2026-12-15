@@ -3,6 +3,60 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Edit screen: one screen, nothing to scroll - Approve in the toolbar
+- His ask (2026-12-15): "The edit screen must never scroll. It shows the video, the timeline and the bottom
+  toolbar, and that's it. Everything below the timeline goes: Remove 'video before / video after' completely.
+  Remove the Top / Middle / Bottom caption buttons. I place captions by dragging them on the video. Remove the
+  captions list under the timeline. It's already in the caption sheet. Put the Approve button in the bottom
+  toolbar row with all the other buttons."
+- The timeline editor is now exactly one screen: the video at the top takes whatever room the time row, the
+  timeline and the toolbar leave - it is bigger than before - and nothing moves up or down. Measured in every
+  state (default, Overlay, Sound, Extra edits, a clip's speeds, the headline, Check N, words, a phone picture
+  and its name, six things up at once, the captions' sheet) at 390x844, 393x852, 402x874, 440x956 and a short
+  375x667: the page never scrolls.
+- Approve is at the right of the toolbar (it says "Approve & next" when more videos wait), whenever nothing is
+  tapped. With the captions open it is at the top of their sheet, beside the arrow that closes it; "Make it
+  without captions" is at the bottom of the sheet, under the caption style and size.
+- Every panel - Overlay, Sound, what you tapped (a picture, words, a video, a sound, the headline's size), a
+  clip's speeds, a new picture's name - opens over the timeline, just above the toolbar, with its own scroll.
+  While you type in one, it sits on the keyboard with the video still showing above it.
+- Check N opens its list the same way (Listen / Put it back / Cut it, the short noises folded); Check N again
+  closes it.
+- Captions: drag them by their words on the video, up or down - not only by the little arrow on the side (it
+  stays, for moments with no caption). A tap on them still plays the video. The Top / Middle / Usual / Bottom
+  row and its hint are gone.
+- The "um"s cut (with Put back) are in the captions' sheet, under the phrases - and in Check N, as before.
+- While the captions' sheet is up, the video gets smaller so the phrases have room under it.
+- With more than three rows of things put on the timeline, the rest slide up and down inside it.
+- Gone from the edit screen: video before / video after - add them on the questions page (its "Add…", Back
+  goes there); the "Captions" title; the tip under the timeline (only shown with tips on).
+- "Said twice" was in the list under the timeline: another change (item 2) takes it out; it no longer shows in
+  the timeline editor.
+- The quick check is unchanged (one screen at your phones' sizes; on a 375x667 screen it is 80 px taller than
+  the screen, as it was before).
+- Screenshots (Chrome, demo video): before, every state scrolled (the page 1912 to 2509 px tall at 390x844);
+  after, `/tmp/claude-0/s/041028874274/scratchpad/shots/4b/after/` (each size's folder, `no-scroll.log`).
+- Not tried on an iPhone: the notch and the home bar come from the phone's own safe areas, and the keyboard was
+  imitated.
+- Underneath: `CutsEditor` `fitScreen` (`.cuts.fits`: `position: fixed; inset: 0`; the frame `flex: 1` sized by
+  `aspect-ratio: var(--ar)`; `--strip-max` = three rows) and `approve` (`.tl-approve`, sticky at the toolbar's
+  right in the default mode; not with a clip, a thing tapped or Extra edits). The panels are built once before
+  the return and rendered in their old places outside fits mode, inside `FloatPanel` (`.tl-float` in the new
+  `.tl-dock` round the toolbar; on the keyboard via `CaptionSheet.useKeyboard`) in it; `panel` 'checks' for
+  Check N there. The caption's own hold: `captionGrip.at(t)` from EditScreen (the caption up then, its lines
+  and size) and `.caption-hold` (drag like the grip; a tap goes on to Play). The window-scrolling effects are off
+  in fits mode (and EditScreen's `scrollTo` on Timeline editor is gone). `CaptionReview` `fitScreen` (EditScreen
+  only): no title, no position row, no Approve foot, Approve in the sheet's head (`CaptionSheet` `action`), the
+  skip link in its foot, the "um"s under the phrases; `CampaignApp` no longer passes `clips` to the edit screen.
+  The Batch clip check, Two of you, Motion graphics, Trial reels, the editor without captions and the clip
+  timelines (`cutsOnly`) keep their layout. Nothing that cuts or captions changed. The guide's screenshot script
+  (`docs/guide/tools/shots.cjs`) follows the new toolbar.
+- Tested: `editScreen.test.tsx` (the whole screen, Approve in the toolbar and in the sheet, "Make it without
+  captions", the "um"s in the sheet, Check N floating, the quick check as it was), `editToolbar.test.tsx`
+  (panels floating or in place, Approve only with nothing tapped, three rows, the caption dragged by itself or
+  tapped). The no-scroll check is a Playwright script kept with the screenshots
+  (`/tmp/claude-0/s/041028874274/scratchpad/4e/shoot-4b.cjs`, it fails when any state scrolls).
+
 ## Edit screen: the headline typed right on the video
 - His ask (2026-12-15): "Tap the headline on the preview -> Edit -> type it right there. No scrolling down to a
   box."

@@ -36,7 +36,7 @@ export function useSheetPref(key: string, initial: boolean): [boolean, (value: b
 
 /** How far the keyboard (or anything else) covers the bottom of the screen,
  *  and the height left above it. */
-function useKeyboard(): { inset: number; room: number } {
+export function useKeyboard(): { inset: number; room: number } {
   const read = () => {
     const vv = typeof window !== 'undefined' ? window.visualViewport : null
     if (!vv) return { inset: 0, room: typeof window !== 'undefined' ? window.innerHeight : 0 }
@@ -82,6 +82,7 @@ export function CaptionSheet({
   open,
   onClose,
   title,
+  action,
   extra,
   foot,
   children,
@@ -90,6 +91,9 @@ export function CaptionSheet({
   onClose: () => void
   /** Its name and counts, beside ✕. */
   title: ReactNode
+  /** Beside ✕: the edit screen's Approve, in reach while the sheet covers
+   *  the toolbar (his ask, 2026-12-15). */
+  action?: ReactNode
   /** Above the phrases, not scrolled with them: Claude's check, the filter. */
   extra?: ReactNode
   /** Under the phrases, not scrolled with them: the edit screen's caption
@@ -144,6 +148,7 @@ export function CaptionSheet({
       </button>
       <div className="caption-sheet-head">
         <div className="caption-sheet-title">{title}</div>
+        {action}
         <button type="button" className="caption-sheet-close" aria-label="Close the captions" onClick={onClose}>
           <svg viewBox="0 0 24 24" aria-hidden>
             <path d="M6 9l6 6 6-6" />

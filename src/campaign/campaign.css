@@ -2701,6 +2701,67 @@ textarea.lines-input { resize: none; line-height: 1.35; overflow: hidden; }
 /* In the edit screen: above its toolbar, never on a tool. */
 .cuts.tiktok:not(.quick) .caption-sheet-open { bottom: calc(env(safe-area-inset-bottom, 0px) + 112px); }
 .cuts.tiktok.typing .caption-sheet-open { display: none; }
+
+/* --- The edit screen on one screen (his ask, 2026-12-15: "The edit screen
+   must never scroll. It shows the video, the timeline and the bottom
+   toolbar, and that's it"). The whole screen, nothing under the toolbar: the
+   video takes what the play row, the timeline and the toolbar leave; three
+   rows of things put on show, more slide inside the timeline; a panel floats
+   over the timeline just above the toolbar, with its own scroll. The quick
+   check keeps its own layout. ---------------------------------------------- */
+.tl-dock { display: contents; }
+.cuts.tiktok.fits {
+  position: fixed; inset: 0; z-index: 1; overflow: hidden; box-sizing: border-box; max-width: none; margin: 0;
+  padding: 0 16px; gap: 8px;
+}
+.cuts.tiktok.fits .review-top {
+  position: relative; top: auto; z-index: auto; flex: 1 1 0; min-height: 0;
+  margin: 0 -16px; padding: calc(env(safe-area-inset-top) + 6px) 16px 0; gap: 6px;
+}
+.cuts.tiktok.fits .review-head { flex: none; }
+.cuts.tiktok.fits:not(.full) .review-frame {
+  flex: 1 1 0; min-height: 0; height: auto; width: auto; max-width: 100%; align-self: center; aspect-ratio: var(--ar);
+}
+/* Typing a caption: the video small, as before. */
+.cuts.tiktok.fits.typing:not(.full) .review-frame { flex: 0 0 auto; height: min(22svh, 260px); }
+/* The captions' sheet up: the video makes room, so the sheet starts under it
+   with room for the phrases (the timeline and toolbar are under the sheet). */
+html.caption-sheet-up .cuts.tiktok.fits:not(.full):not(.typing) .review-frame { flex: 0 0 auto; height: max(140px, calc(45dvh - env(safe-area-inset-top) - 62px)); }
+.cuts.tiktok.fits .tl-bar-row, .cuts.tiktok.fits .cuts-strip-wrap { flex: none; }
+.cuts.tiktok.fits .cuts-strip { max-height: var(--strip-max); overflow-y: auto; }
+.cuts.tiktok.fits .tl-dock { display: block; position: relative; flex: none; margin: 0 -16px; }
+.cuts.tiktok.fits .tl-tools { margin: 0; align-items: center; padding: 6px 12px calc(env(safe-area-inset-bottom) + 6px); }
+.cuts.tiktok.fits .tl-tool { min-width: 58px; padding: 2px 4px; }
+/* Approve at the right of the toolbar's row; the tools slide under it if
+   ever they don't fit. */
+.cuts.tiktok.fits .tl-approve {
+  flex: none; margin-left: auto; position: sticky; right: 0; z-index: 1;
+  max-width: 112px; min-height: 46px; padding: 6px 16px; white-space: normal; line-height: 1.15; font-size: 15px; text-align: center;
+}
+.cuts.tiktok.fits .tl-float {
+  position: absolute; left: 0; right: 0; bottom: 100%; z-index: 8; box-sizing: border-box;
+  max-height: min(52dvh, 470px); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 12px;
+  background: rgb(16 16 18 / 0.97); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+  border-radius: 22px 22px 0 0; border-top: 1px solid rgb(255 255 255 / 0.09); box-shadow: 0 -14px 32px rgb(0 0 0 / 0.55);
+  animation: caption-sheet-in 0.16s ease-out;
+}
+.cuts.tiktok.fits .tl-float.over-keyboard { position: fixed; top: auto; z-index: 90; }
+.cuts.tiktok.fits .tl-float > .pic-edit { margin: 0; padding: 0; border: 0; background: none; }
+.cuts.tiktok.fits .tl-float > .tl-speeds { margin: 0; padding: 0; }
+.cuts.tiktok.fits .tl-float > .pic-name-card { margin: 0; }
+.cuts.tiktok.fits .tl-float > .warn-text { margin: 0; }
+/* Under the timeline nothing shows: the captions' own parts are in their
+   sheet and its arrow. */
+.cuts.tiktok.fits .cuts-below { position: absolute; width: 0; height: 0; overflow: hidden; }
+.cuts.tiktok.fits.panel-open .caption-sheet-open, .cuts.tiktok.full .caption-sheet-open { display: none; }
+/* The caption on the video, dragged up or down by itself. */
+.caption-hold { position: absolute; left: 7%; width: 86%; z-index: 1; touch-action: none; cursor: ns-resize; -webkit-user-select: none; user-select: none; }
+/* The edit screen's Approve and "Make it without captions" in the captions'
+   sheet: Approve beside its close arrow, the skip under the look. */
+.caption-sheet .sheet-approve { flex: none; min-height: 36px; padding: 0 16px; margin-left: auto; }
+.caption-sheet .sheet-skip { align-self: center; min-height: 30px; margin-top: 4px; font-size: 14px; }
+.caption-sheet-foot { display: flex; flex-direction: column; }
 /* 3-2-1 (CountdownCard.tsx): the steps' words, and each screen recording's step marks to check. */
 .countdown-words { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
 .countdown-words textarea { width: 100%; box-sizing: border-box; resize: vertical; }
