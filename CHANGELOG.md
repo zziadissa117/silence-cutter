@@ -58,7 +58,8 @@ underneath. Kept up to date with each commit.
   bank pictures and pop-up videos a name brings are read from. It lost the tries cut by its own, rougher times:
   with a retake in his first line the headline could lose the try kept's first word ("Stop scrolling right now.
   Stop scrolling right now." made "Scrolling right now"), keep a cut try's last word ("So so the best way...")
-  or, with the tries said straight on, lose the word just before them ("...nobody tells so the best way").
+  or, with the first try said straight on from the sentence before, lose that sentence's last word ("...nobody
+  tells so the best way").
 - Now each of its words goes only when the caption word it is - the nearest said the same way, within a second -
   went with a try (`retakes.wordsLeft`); an "um" or a piece of a word ("2", ".8", "%") by where its middle is, as
   before. In the retakes block of `plan.planCampaignCut` - the one change to the cut he allowed; a video with
@@ -66,8 +67,8 @@ underneath. Kept up to date with each commit.
 - What can show differently from the entries below: only those words. The cut, the captions and everything
   else are unchanged.
 - Tested: `retakesPlan.test.ts` (all three pacings, the speech model's times off by up to 0.2 s, the letter model
-  or not, tries with a pause, a false start, said straight on: the headline from his first line and every word of
-  `plan.words` exactly the words kept) and `retakes.test.ts` (`wordsLeft` itself). In testing, 2,016 made-up
+  or not, tries with a pause, a false start, the first try said straight on from the sentence before: the
+  headline from his first line and every word of `plan.words` exactly the words kept) and `retakes.test.ts` (`wordsLeft` itself). In testing, 2,016 made-up
   takes, "um"s cut or not: none off.
 - Ships with the entries below: ./deploy.sh.
 
@@ -98,7 +99,7 @@ underneath. Kept up to date with each commit.
   left is the one written below (no pause cut, no letter model: within 0.2 s).
 - Ships with the entry below: ./deploy.sh.
 
-## The Cutter: a phrase said 2, 3 or more times - every earlier try cut, only the last kept (frozen cut - his ask)
+## The Cutter: a phrase said 2, 3 or more times - every earlier try cut after a pause, only the last kept (frozen cut - his ask)
 - His ask (2026-12-15): "When I say the same phrase 2 or 3 times in a row (retakes), the Cutter must always cut
   every earlier try and keep only the last one, automatically. No button, never ask me. Right now it only cuts the
   first try. When I say something three times, it doesn't keep only the last one. Detection works great and I
@@ -114,33 +115,47 @@ underneath. Kept up to date with each commit.
   through the cut - and the first try of every pair is cut, so only the last stays; then they are looked for again
   on what is left, up to 4 rounds (`retakes.cutRetakes`). The "Said twice" list and its "Cut the first" button are
   gone from the caption check (quick check, timeline page, Motion graphics' check).
-- What can now cut differently, exactly:
+- What can now cut or show differently, exactly:
   1. Every talking video heard from this version on - on the phone, on the Cutter server, batch talking clips cut
      when dropped in (and Replace), Trial reels talking clips, Motion graphics recordings, Make now, and a
      reaction's product clip he talks over: when a run of 3 or more words starts again within 3 words of where it
-     stopped (and within 8 s), everything from the first try's first word to the last try's first word is cut,
-     however many tries. A first try that ran on further than the second is cut in the next round, once the
-     second is out.
+     stopped (and within 8 s) **after a pause** - his pacing already cut a pause (silence, or an "um") between the
+     end of the first try and the start of the next (`retakes.pausedBetween`; his answer, 2026-12-15: "Only cut
+     after a pause") - everything from when the first try's first word was heard to when the next try's first
+     word was heard is cut, however many tries (`retakes.heardCut` - by when each word was heard, never by where
+     its caption is shown). Each try goes by the pause after it: three tries with a pause only after the first
+     keep the last two; with a pause only before the last, both earlier ones go. A first try that ran on further
+     than the second is cut in the next round, once the second is out.
   2. Where a pause sits between the tries, each earlier try's kept part goes whole - the breath before the first
      try with it - and the last try keeps its lead-in (`retakes.wholeParts`). Where a try runs straight on from
-     other words, the cut starts at its first word.
+     other words, or a word before it is heard running into its part, the cut starts at its first word and the
+     breath before it stays.
   3. Up to 3 words between two tries go with them (a false start: "this app makes um wait no this app makes
      videos for me" -> "this app makes videos for me").
-  4. **A phrase repeated on purpose is cut too** - the detection he trusts can't tell it from a retake. On made-up
-     lines: "you need to do this, you need to do that, and then you post" -> "you need to do that, and then you
-     post"; "it's not about the money, it's not about the fame" -> "it's not about the fame"; "I'm going to show
-     you how, I'm going to show you why" -> "I'm going to show you why"; "This is huge. This is huge for anyone
-     posting daily." -> "This is huge for anyone posting daily."; "day one of posting, day two of posting, day
-     three" -> "day one of posting, day three". ("every single day, every single week, every single month" is
-     left alone.) When it happens, the timeline's red + brings the part back.
-  5. The cut tries' words leave the captions, the headline made from his first line, the pictures, logo and brand
-     moments said in them, and the "um" list (an "um" inside a cut try). They are kept aside on the video
-     (`plan.retaken`): a try he brings back with the timeline's red + gets its captions back - his fixed captions
-     kept (`retakes.allHeard` in `CampaignApp.followCuts`' `withRestored`), or from what was heard when he never
-     fixed one (`retakes.heardIn` in `captionWordsFor`).
+  4. **A phrase said again on purpose is cut only when he pauses before saying it again.** Said straight through,
+     both stay - his own lines, kept in his posted videos: "you can be good at making study type videos, you can
+     be good at making reaction videos", "one with the jeans, one with the sports betting", "not for you, not for
+     you", "a little bit of time or a little bit of money". With a pause his pacing cuts before the second, the
+     detection he trusts can't tell it from a retake and the first goes: "you need to do this, [pause] you need to
+     do that, and then you post" -> "you need to do that, and then you post". When it happens, the timeline's
+     red + brings the part back. A phrase the speech model hears over and over with no pause between ("what is
+     this guy, what is this guy, ...") is never cut.
+  5. The cut tries' words - and only theirs - leave the captions, the "um" list (an "um" inside a cut try), the
+     pictures, logo and brand moments said in them, and the speech model's own word list (`plan.words`), which
+     the headline made from his first line, the campaign the video is sorted into, Claude's headline and the bank
+     pictures and pop-up videos a name brings are read from. Each of its words goes with the caption word it is
+     (`retakes.wordsLeft`): the try kept keeps every word ("Stop scrolling right now", never "Scrolling right
+     now"), no word of a cut try stays, and the word just before the tries stays. The cut tries' words are kept
+     aside on the video (`plan.retaken`): a try he brings back with the timeline's red + gets its captions back -
+     his fixed captions kept (`retakes.allHeard` in `CampaignApp.followCuts`' `withRestored`), or from what was
+     heard when he never fixed one (`retakes.heardIn` in `captionWordsFor`).
   6. A retake in the first seconds, under the headline, is cut too - the old list never showed those.
-- Unchanged: anything kept as filmed (a clip "as filmed", Two of you takes, One video new songs, talked-over step
-  captions); the plain cutter (Cut only); the silence, "um", stumble, noise, background and long-pause cuts (all
+  7. Two words heard at the very same moment right where a cut would go (the word before the first try and its
+     first word, or the last word of a try and the first of the next): that try is left in, as before - nothing
+     can tell those two words apart.
+- Unchanged: two tries said straight through - no pause cut between them, a breath shorter than his pacing cuts
+  (0.5 s Natural, 0.35 s Balanced, 0.2 s Tight): nothing cut, the plan exactly as before; anything kept as filmed
+  (a clip "as filmed", Two of you takes, One video new songs, talked-over step captions); the plain cutter (Cut only); the silence, "um", stumble, noise, background and long-pause cuts (all
   before this step); `findRepeats`; videos heard before this version (their cut is stored - Edit again keeps it);
   a retake across two recordings joined with Join (each recording is cut on its own).
 - Still not cut: the same words said word for word 3 or more times in a row ("so the best way to... so the best
@@ -149,8 +164,10 @@ underneath. Kept up to date with each commit.
   Changing that means changing `heardLoops` or how repeats are found - his call.
 - Also not covered: a try brought back on a batch talking clip's own Timeline (drop-in check, clip editor) or on a
   joined video comes back without its captions (those keep word lists of their own).
-- With captions off (no letter model), where there is no pause between tries the cut lands on the speech model's
-  word start (give or take 0.2 s): it can clip a syllable or leave a bit.
+- With captions off (no letter model), where a try runs straight on from other words - the first try from the
+  sentence before it, or the try kept from a false start ("um wait no") - the cut there lands on the speech
+  model's word start (give or take 0.2 s): it can leave a bit of the try cut or clip the start of the next word.
+  With a pause on both sides, or the letter model on, the tries go whole and nothing else is touched.
 - A `check`/`retakes` report per video says what was cut, e.g.
   `2 earlier tries cut (5.9 s): "so the best way" 4.1->7.1 s, "so the best way" 7.1->9.7 s`.
 - Ships with ./deploy.sh; the Cutter server rebuilds itself from the push - a video sent to it while it is still
@@ -159,7 +176,9 @@ underneath. Kept up to date with each commit.
   words, untouched when nothing repeats, the cut is exactly `findRepeats(captionWords(...))` - detection
   unchanged; a try brought back gets its captions, his fixes kept) and `retakesPlan.test.ts` (`planCampaignCut`
   itself on a made-up take, its sound and heard words given: the tries cut, their words set aside, captioned again
-  when brought back; nothing said twice, and kept as filmed, untouched). **Not verified on his recordings or an
+  when brought back; nothing said twice, and kept as filmed, untouched; the plan with this step against the plan
+  without it - the same, to the byte, whenever nothing is said twice; the speech model's times off by up to
+  0.2 s). **Not verified on his recordings or an
   iPhone** - nothing here runs iPhone Safari or the speech model. One real 3-try take after deploying, then its
   `retakes` report, will tell.
 
