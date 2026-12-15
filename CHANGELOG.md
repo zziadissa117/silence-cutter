@@ -3,6 +3,31 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Edit screen: the caption style and size inside the captions' sheet
+- His ask (2026-12-15): "The caption style (Classic / One word / Highlight / Phrase) and size (Small / Normal /
+  Large / Huge) go inside the caption sheet that opens with the up arrow, at its top or bottom. Try both,
+  screenshot both, keep the cleaner one."
+- In the timeline editor, the up arrow's sheet now ends with two short rows: Classic / One word / Highlight /
+  Phrase, and under it Small / Normal / Large / Huge. A tap changes the captions on the video at once, as before.
+  They are no longer under the timeline. While you type a caption they step aside, so the keyboard leaves room
+  for the phrases.
+- Tried both. Kept the bottom: at the top, the sheet opened on four rows of buttons (Captions on the hook, style,
+  size, Claude's check) before the first phrase; at the bottom, the phrases stay right under Claude's check and
+  the look sits at the edge, under your thumb, like TikTok's style bar. Screenshots (390x844, demo video):
+  top `/tmp/claude-0/s/041028874274/scratchpad/shots/4d/A/02-sheet.png`, bottom (kept)
+  `/tmp/claude-0/s/041028874274/scratchpad/shots/4d/B/02-sheet.png`.
+- "Captions on the hook" stays at the top of the sheet, where it was.
+- The sheet over the edit screen is now the edit screen's purple (it was TikTok's pink): the lit style and
+  size, the playing phrase and the links match the Approve button.
+- Unchanged: the Batch clip check, Two of you, Motion graphics and Trial reels keep their rows under the video.
+- Not tried on an iPhone.
+- Underneath: `CaptionReview` `lookInSheet` (passed by `EditScreen` only; not in its `review` props) renders the
+  rows in the new `CaptionSheet` `foot` slot (after the scrolled phrases, hidden by `.over-keyboard`) and leaves
+  them out of `.review-look`. `html.editor-dark .caption-sheet` gets the editor's `--accent` and the `--seg-track`,
+  `--seg-on`, `--hairline` tokens (the sheet is a portal outside `.cuts.tiktok`); `.caption-look` makes the rows
+  32 px tall. Tests: `captionSheet.test.tsx` (in the foot when asked, under the video otherwise),
+  `editScreen.test.tsx` (not under the timeline, set from the sheet).
+
 ## Edit screen: a simpler toolbar
 - His ask (2026-12-15): "Remove the Captions tool. The up arrow already opens the captions. Remove the Text tool
   from the toolbar. Adding my own words on the video moves into Overlay: Overlay offers Words next to pictures and

@@ -69,7 +69,7 @@ export function EditScreen({
   /** The captions he checks, through the cut as it is now. */
   shown: CaptionWord[]
   /** How the captions look, the headline and the rest under the phrases. */
-  review: Omit<ReviewProps, 'name' | 'file' | 'missing' | 'initial' | 'onChange' | 'onApprove' | 'onSkip' | 'onClose' | 'onCuts' | 'embedded' | 'hook'>
+  review: Omit<ReviewProps, 'name' | 'file' | 'missing' | 'initial' | 'onChange' | 'onApprove' | 'onSkip' | 'onClose' | 'onCuts' | 'embedded' | 'hook' | 'lookInSheet'>
   /** The cuts changed (settled): the captions are to follow them. */
   onKeep: (keep: Range[], before: Range[]) => void
   /** He changed a caption. */
@@ -231,6 +231,7 @@ export function EditScreen({
           initial={shown}
           embedded={embedded}
           quick={quick}
+          lookInSheet
           hook={
             hook
               ? {

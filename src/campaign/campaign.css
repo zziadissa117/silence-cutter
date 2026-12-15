@@ -2153,8 +2153,20 @@ main.tabbed > .drop-check-screen, .drop-check-screen { position: fixed; inset: 0
 .caption-sheet-open svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 .caption-sheet-open-dot { position: absolute; top: -3px; right: -3px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px;
   background: #f5a524; color: #000; font-size: 11px; font-weight: 700; display: grid; place-items: center; }
-/* Over the dark edit screen: dark, whatever the phone's setting. */
-html.editor-dark .caption-sheet { --ink: #000000; --text: #ffffff; --dim: #aeaeb2; --muted: #8e8e93; --now: #ffffff; --surface: #1c1c1e; --accent: #fe2c55; color-scheme: dark; }
+/* Over the dark edit screen: dark, whatever the phone's setting, and the
+   edit screen's purple (its segmented rows read the same tokens as there). */
+html.editor-dark .caption-sheet {
+  --ink: #000000; --text: #ffffff; --dim: #aeaeb2; --muted: #8e8e93; --now: #ffffff; --surface: #1c1c1e; --accent: #8b7cf6;
+  --seg-track: rgb(118 118 128 / 0.24); --seg-on: #636366; --hairline: rgb(255 255 255 / 0.07); --hairline-strong: rgb(255 255 255 / 0.12);
+  color-scheme: dark;
+}
+/* The caption look at the bottom of the sheet (the edit screen, his ask
+   2026-12-15): two short rows, style over size, put away while he types. */
+.caption-sheet-foot { flex: none; padding: 8px 16px 6px; border-top: 1px solid color-mix(in srgb, var(--text) 10%, transparent); }
+.caption-look { display: flex; flex-direction: column; gap: 6px; }
+.caption-look .seg { padding: 3px; }
+.caption-look .seg button { min-height: 32px; padding: 0 4px; font-size: 14px; }
+.caption-sheet.over-keyboard .caption-sheet-foot { display: none; }
 
 /* A clip's speed (the Speed tool, cuts.Part): its choices in one row over the
    toolbar, the clip's own speed lit, and a badge on a clip that isn't 1x. */

@@ -1032,7 +1032,10 @@ engine/                        the engine on Railway (Python): engine/ its code,
   (`captions.sheetTall`), closed and opened (`captions.sheet` on caption checks, open to start; `captions.sheetEdit`
   in the edit screen, closed to start, opened by its up arrow over the toolbar), on the
   keyboard while typing (`visualViewport`). Claude's check and the "to check" filter ride at its top; the list
-  follows the playing phrase only while it is open.
+  follows the playing phrase only while it is open. In the edit screen its foot (`CaptionSheet` `foot`, hidden
+  while typing) holds the caption style and size (`CaptionReview` `lookInSheet`, passed by `EditScreen` only:
+  the Batch clip check, Two of you, Motion graphics and Trial reels keep them under the video); over the dark
+  editor the sheet takes the editor's purple and its segmented tokens (`html.editor-dark .caption-sheet`).
 - A change to a render function must keep preview and real frames on the same code.
 - A finished video is copied to private storage the moment it is made; do not
   rely on the list for it. That copy is let go once Postiz has the video (`outbox.copyDone`: scheduled/error with
