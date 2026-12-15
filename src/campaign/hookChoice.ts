@@ -1,9 +1,10 @@
 // Captions on the hook - the start of a video, while its headline is up - or
 // not. Asked on the questions page (CheckQuestions) and switched on the edit
 // screen too (his ask, 2026-12-15: "Captions on the hook: this option should
-// also be in the edit screen, not only on the questions page"). Whichever he
-// used last, the answer is the one the next questions page offers first, so
-// one tap on Next keeps it.
+// also be in the edit screen, not only on the questions page"), there for
+// every video checked together ("All of them", hookRound). Whichever he used
+// last, the answer is the one the next questions page offers first, so one tap
+// on Next keeps it.
 
 import type { Range } from '../media/silenceMath'
 import { captionedIndices, type CaptionWord } from './captions'
@@ -33,6 +34,24 @@ export function rememberHookChoice(on: boolean): void {
 export function switchHookCaptions<D extends object>(day: D, on: boolean): D & { hookCaptions: boolean } {
   rememberHookChoice(on)
   return { ...day, hookCaptions: on }
+}
+
+/** The videos a switch on the edit screen goes to. Editing several at once,
+ *  his answer (2026-12-15): "All of them" - as the questions page asks once
+ *  for all. The one on screen, then every other one of its round (CampaignApp
+ *  `reviewing`) still to check; one already approved has left the round. */
+export function hookRound(current: string, round: readonly string[] | null, stillToCheck: (id: string) => boolean): string[] {
+  return [current, ...(round ?? []).filter((id) => id !== current && stillToCheck(id))]
+}
+
+/** The rest of the round, switched: Claude reads them again as they are set
+ *  now (`start`: CampaignApp.startChecks - one check per thing asked, never
+ *  sent twice) `wait` ms after he stops switching, as when the hook changes on
+ *  the questions page - switched and back meanwhile, nothing is asked for the
+ *  way he took back. */
+export function recheckRound(timer: { current: number }, others: readonly string[], start: (ids: readonly string[]) => void, wait: number): void {
+  window.clearTimeout(timer.current)
+  if (others.length > 0) timer.current = window.setTimeout(() => start(others), wait)
 }
 
 /** The words the edit screen puts in front of him: every one with captions on

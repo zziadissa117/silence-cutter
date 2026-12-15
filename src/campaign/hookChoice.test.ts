@@ -4,7 +4,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { captionWords, phrasesOf, retimePhrase, type CaptionWord } from './captions'
-import { checkingFor, lastHookChoice, rememberHookChoice, switchHookCaptions, wordsToCheck, type Checking } from './hookChoice'
+import { checkingFor, hookRound, lastHookChoice, recheckRound, rememberHookChoice, switchHookCaptions, wordsToCheck, type Checking } from './hookChoice'
 
 beforeEach(() => localStorage.clear())
 
@@ -43,6 +43,46 @@ describe('the hook answer kept on the phone', () => {
     expect(lastHookChoice()).toBe(true)
     expect(switchHookCaptions(on, false).hookCaptions).toBe(false)
     expect(lastHookChoice()).toBe(false)
+  })
+})
+
+describe('switched on the edit screen, editing several at once ("All of them", his answer 2026-12-15)', () => {
+  const toCheck = (id: string) => id !== 'approved'
+
+  it('goes to the video on screen and every other one of its round still to check', () => {
+    expect(hookRound('b', ['b', 'c', 'd'], toCheck)).toEqual(['b', 'c', 'd'])
+    // On screen first, whatever its place in the round.
+    expect(hookRound('c', ['b', 'c', 'd'], toCheck)).toEqual(['c', 'b', 'd'])
+    // One already approved has left the round.
+    expect(hookRound('b', ['b', 'approved', 'd'], toCheck)).toEqual(['b', 'd'])
+  })
+
+  it('one video alone - a set-up row, Edit again, Trybe - is just that one', () => {
+    expect(hookRound('b', ['b'], toCheck)).toEqual(['b'])
+    expect(hookRound('b', null, toCheck)).toEqual(['b'])
+  })
+
+  it("Claude reads the rest again a moment after he stops switching - once, with the round as it was switched last", () => {
+    vi.useFakeTimers()
+    try {
+      const timer = { current: 0 }
+      const start = vi.fn()
+      recheckRound(timer, ['c', 'd'], start, 1000)
+      vi.advanceTimersByTime(600)
+      // Switched back (and again) before it went: one start, after the last switch.
+      recheckRound(timer, ['c', 'd'], start, 1000)
+      vi.advanceTimersByTime(600)
+      expect(start).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(400)
+      expect(start).toHaveBeenCalledTimes(1)
+      expect(start).toHaveBeenCalledWith(['c', 'd'])
+      // A round of one: nothing else to read.
+      recheckRound(timer, [], start, 1000)
+      vi.advanceTimersByTime(2000)
+      expect(start).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

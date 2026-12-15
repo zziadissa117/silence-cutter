@@ -122,8 +122,9 @@ raw video file(s)
   -> review  EditScreen.tsx: CutsEditor.tsx/cuts.ts (the cut, by hand) with CaptionReview.tsx
              (the words) under it, on one page; captions off: CutsEditor alone; captions on the
              hook switched here too (EditScreen `hook`: above Approve on the quick check, top of
-             the captions' sheet), the words shown worked out by hookChoice.wordsToCheck, once
-             per set of phrases shown (checkingFor)
+             the captions' sheet) for every video of the round still to check (hookRound; Claude
+             reads the rest again, recheckRound), the words shown worked out by
+             hookChoice.wordsToCheck, once per set of phrases shown (checkingFor)
   -> make    render.ts             ONE pass: decode -> canvas (headline overlay.ts,
                                    logo, effects.ts, captions.ts) -> encode -> mux,
                                    audio mixed here: voice.ts (EQ/compress/loudness),

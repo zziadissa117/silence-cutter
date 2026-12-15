@@ -79,7 +79,7 @@ import { VoiceSetup, voiceReminder } from './VoiceSetup'
 import { ActionTiles, CampaignRow, HomeHeader, TodayCard } from './HomeTop'
 import { WeekTracker } from './WeekTracker'
 import { CheckQuestions } from './CheckQuestions'
-import { checkingFor, lastHookChoice, switchHookCaptions, wordsToCheck, type Checking } from './hookChoice'
+import { checkingFor, hookRound, lastHookChoice, recheckRound, switchHookCaptions, wordsToCheck, type Checking } from './hookChoice'
 import { keptWords, talkWords } from './talkCaptions'
 import {
   captionWords,
@@ -1268,6 +1268,10 @@ export function CampaignApp() {
   // The videos whose captions are being checked, one after another; the
   // first is the one on screen.
   const [reviewing, setReviewing] = useState<string[] | null>(null)
+  // The round on the edit screen as it is now, its video on screen first -
+  // for what runs a moment later (setHookCaptions).
+  const reviewingRef = useRef(reviewing)
+  reviewingRef.current = reviewing
   /** Campaigns whose batch videos go first in the phone's line (Make now on
    *  the Batch tab, his ask 2026-11-15): from the tap - before its videos are
    *  even queued (`seen` once they are) - until none of them is waiting. */
@@ -1341,6 +1345,9 @@ export function CampaignApp() {
   // The words the edit screen's phrases were made from, kept while he fixes
   // them (hookChoice.checkingFor).
   const toCheck = useRef<Checking | null>(null)
+  // Claude's check of the rest of a round, started again a moment after the
+  // hook is switched on the edit screen (setHookCaptions).
+  const roundRecheck = useRef(0)
   const [tab, setTab] = useState<Tab>(() => (window.location.hash.startsWith('#posts') ? 'posts' : window.location.hash === '#analytics' ? 'analytics' : 'videos'))
   const voiceAsk = useMemo(() => voiceReminder(), [voiceOpen, tab]) // eslint-disable-line react-hooks/exhaustive-deps
   // Posts is a tab of its own now (TabBar): opening it is going to it.
@@ -5412,14 +5419,30 @@ export function CampaignApp() {
     return toCheck.current.words
   })()
 
-  /** Captions on the hook switched on the edit screen (his ask, 2026-12-15):
-   *  for this video, and offered first on the next questions page. */
+  /** Captions on the hook switched on the edit screen (his ask, 2026-12-15),
+   *  for the video on screen and - editing several at once - every other one
+   *  of its round still to check (his answer that day: "All of them", as the
+   *  questions page asks once for all); offered first on the next questions
+   *  page. Claude reads the others again as they are now set, a moment after
+   *  he stops, as when the hook changes on the questions page; the one on
+   *  screen is as it was (its own phrases start again, EditScreen). */
   const setHookCaptions = (id: string, on: boolean) => {
-    const job = jobsRef.current.find((j) => j.id === id)
-    if (!job?.day) return
-    const day = switchHookCaptions(job.day, on)
-    setJobs((js) => js.map((j) => (j.id === id ? { ...j, day } : j)))
-    void recordDay(id, day, { campaignId: job.campaignId, angleId: job.angleId, headlineText: job.headlineText })
+    const ids = hookRound(id, reviewing, (other) => jobsRef.current.some((j) => j.id === other && j.status === 'sorted'))
+    const days = new Map<string, NonNullable<Job['day']>>()
+    for (const rid of ids) {
+      const job = jobsRef.current.find((j) => j.id === rid)
+      if (!job?.day) continue
+      const day = switchHookCaptions(job.day, on)
+      days.set(rid, day)
+      void recordDay(rid, day, { campaignId: job.campaignId, angleId: job.angleId, headlineText: job.headlineText })
+    }
+    setJobs((js) => js.map((j) => (days.has(j.id) ? { ...j, day: days.get(j.id) } : j)))
+    recheckRound(
+      roundRecheck,
+      ids.slice(1),
+      (later) => startChecks(later.filter((rid) => rid !== reviewingRef.current?.[0]), (job) => Boolean(job.day?.hookCaptions)),
+      START_AGAIN_MS,
+    )
   }
 
   /** A video as Claude's check of its captions is asked about it: where it

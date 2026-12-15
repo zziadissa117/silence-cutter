@@ -3,6 +3,27 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## "Captions on the hook" on the edit screen goes for all the videos checked together
+- Asked "Editing several videos at once: when you switch 'Captions on the hook' in the edit screen, should it
+  switch for all of them or only the video on screen?", his answer (2026-12-15): "All of them".
+- Editing several videos at once (Edit N), switching "Captions on the hook" on the edit screen now switches it
+  for every video of that round still to check - as the questions page, which asks once for all. A video
+  already approved keeps what it had. Each one is saved at once, and the next questions page offers your answer
+  first, as before.
+- The next video opens with the switch as you left it, the phrases said under its headline there to check (or
+  gone, switched off). Claude reads the other videos again as they are now set, a second after you stop
+  switching - as when you change it on the questions page; switched off and on again, the same phrases are never
+  paid for twice. The video on screen is as before.
+- Back to the questions page shows the new answer.
+- Underneath: `hookChoice.hookRound` (the video on screen, then the rest of its round - CampaignApp `reviewing` -
+  still `sorted`), `CampaignApp.setHookCaptions` switching each (`switchHookCaptions`, `recordDay`), and
+  `hookChoice.recheckRound` running `startChecks` on the rest `START_AGAIN_MS` after the last switch (never the
+  video then on screen; `captionCheck.start` keeps one check per video, campaign, angle and phrases).
+- Tested: `hookRound.test.tsx` (a round wired as CampaignApp wires it: all switched and saved, the approved one
+  left as it was; the next video's switch and phrases; Claude asked once for the rest, never for a way switched
+  back, the next video taking that answer; Approve & next before Claude starts again; Back to the questions
+  page), `hookChoice.test.ts` (`hookRound`, `recheckRound`). **Not tried on an iPhone.**
+
 ## The Cutter's retakes: only cut after a pause (his answer)
 - Shown that his 330 posted videos still hold about 17 phrases said twice on purpose - "You can be good at making
   study type videos, you can be good at making reaction videos", "one with the jeans, one with the sports
