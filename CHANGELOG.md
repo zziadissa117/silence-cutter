@@ -3,6 +3,19 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Trybe: Submitted, and a Revisions section; the server lines gone
+- His ask (2026-12-15): a SUBMITTED button, asked for when he saves a video so he doesn't forget, the
+  submitted ones in a revisions section folded away; and no "On your server, not on this phone" section.
+- Trybe tab now: "To send to Trybe" on top (watch, Save, Edit again, Approved, Submitted). Right after
+  Save, a purple "Saved. Sent it to Trybe? [Submitted]" shows on that video. Submitted moves it to
+  "Show revisions (n)", folded: Save, Edit again, Approved, "Not submitted" to undo. A video edited again
+  after it was submitted comes back up to send again ("edit 2 · edit 1 was submitted").
+- Removed from the tab: the "On your server, not on this phone" list (Bring back to this phone), the
+  "on your server ✓ / going to your server" words and the server notes. The backup to his server still
+  runs, quietly (`tribeBackup.ts` unchanged; `bringBack` is no longer offered on screen).
+- How: `StoredJob.tribe.submitted` (the go sent) / `submittedAt`, `store.submitTribe`/`unsubmitTribe`,
+  `tribe.tribePlace` ('send' | 'revisions' | 'approved'), `TribeView`.
+
 ## Edit screen: what broke when we tried hard to break smooth Play, the videos put on and the no-box tools, fixed
 - Tried in demo mode (Chrome, at 390x844 and 375x667), against the three changes before this one:
   - Play: Play/Pause 20 times fast, Play at the very end and just before a cut, a finger on the timeline while

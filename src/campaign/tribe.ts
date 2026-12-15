@@ -56,3 +56,12 @@ export function newTribeCampaign(id = TRIBE_ID, now = Date.now()): Campaign {
   const angle = blankAngle(`${id}-a1`, 'Trybe')
   return { id, name: 'Trybe', logo: null, brandWords: [], tribe: true, createdAt: now, updatedAt: now, angles: [{ ...angle, general: true }] }
 }
+
+/** Where a Trybe video is listed (TribeView): to send (made, or a newer go
+ *  made since it was sent), in Revisions (this go sent to Trybe, waiting on
+ *  their word), or approved. */
+export function tribePlace(v: { version: number; approvedAt?: number; submitted?: number; editing?: boolean }): 'send' | 'revisions' | 'approved' {
+  if (v.approvedAt) return 'approved'
+  if (!v.editing && v.submitted !== undefined && v.submitted >= v.version) return 'revisions'
+  return 'send'
+}

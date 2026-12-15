@@ -2771,3 +2771,6 @@ html.caption-sheet-up .cuts.tiktok.fits:not(.full):not(.typing) .review-frame { 
 .countdown-mark-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .countdown-mark-list .linkbtn { flex: 1 1 auto; min-width: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
 .countdown-mark-move { display: flex; gap: 6px; flex: none; }
+
+/* Trybe: Submitted asked for right after a save (TribeView). */
+.tribe-submit-ask { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0 2px; padding: 8px 10px; border-radius: 10px; background: rgba(150, 90, 255, 0.16); border: 1px solid rgba(150, 90, 255, 0.45); font-size: 14px; }

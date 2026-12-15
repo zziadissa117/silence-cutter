@@ -1,7 +1,10 @@
 // The Tribe tab (tribe.ts): every video he made for Tribe, kept on the phone
-// with its recording until he marks it approved. Waiting on Tribe on top -
-// watch it, save it again, edit it again when Tribe asks for a change - and
-// the approved ones folded below (their recording gone, the video kept).
+// with its recording until he marks it approved. To send on top - watch it,
+// save it, edit it again, Submitted once he has sent it (asked right after he
+// saves it); then Revisions, folded: the ones sent, waiting on Trybe's word -
+// edit again when they ask for a change; the approved ones folded below
+// (their recording gone, the video kept). Backed up to his server quietly
+// (his ask, 2026-12-15: only the video, edit again, save, approve).
 
 import { useEffect, useRef, useState } from 'react'
 
@@ -9,8 +12,9 @@ import { FullPage } from './FullPage'
 import { CloseIcon } from './icons'
 import { formatTime } from './jobs'
 import { canShareFiles, share } from './jobs'
-import { approveTribe, forgetJob, hasRecording, loadHeldVideo, tribeKept, unapproveTribe, type StoredJob } from './store'
-import { approvedOnServer, backUpAll, backupOn, bringBack, deleteFromServer, needsBackup, serverOnly } from './tribeBackup'
+import { approveTribe, forgetJob, hasRecording, loadHeldVideo, submitTribe, tribeKept, unapproveTribe, unsubmitTribe } from './store'
+import { tribePlace } from './tribe'
+import { approvedOnServer, backUpAll, backupOn, deleteFromServer, needsBackup } from './tribeBackup'
 
 interface TribeVideo {
   id: string
@@ -20,6 +24,8 @@ interface TribeVideo {
   madeAt: number
   version: number
   approvedAt?: number
+  /** The go of it he sent to Trybe (Submitted). */
+  submitted?: number
   /** Its campaign's name ('' for Trybe's own). */
   campaign: string
   campaignId: string
@@ -28,8 +34,6 @@ interface TribeVideo {
   /** Being made again (Edit again): its last version is what shows. */
   editing?: boolean
   recording: boolean
-  /** On his server too (tribeBackup.ts). */
-  backedUp: boolean
 }
 
 const dayOf = (ms: number) => new Date(ms).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
@@ -56,20 +60,10 @@ export function TribeView({
   const [busy, setBusy] = useState<string | null>(null)
   const [said, setSaid] = useState<string | null>(null)
   const [showApproved, setShowApproved] = useState(false)
+  const [showRevisions, setShowRevisions] = useState(false)
+  /** Just saved: Submitted asked for right there, so it isn't forgotten. */
+  const [justSaved, setJustSaved] = useState<string | null>(null)
   const backingUp = useRef(false)
-  const [unsaved, setUnsaved] = useState(0)
-  /** Kept on his server, not on this phone (a phone wiped, or another one). */
-  const [onServer, setOnServer] = useState<StoredJob[]>([])
-
-  useEffect(() => {
-    let alive = true
-    void serverOnly()
-      .then((rows) => alive && setOnServer(rows))
-      .catch(() => undefined)
-    return () => {
-      alive = false
-    }
-  }, [readAgain])
 
   useEffect(() => {
     let alive = true
@@ -88,22 +82,19 @@ export function TribeView({
           ...(r.editing ? { editing: true } : {}),
           version: r.version ?? 1,
           ...(r.tribe?.approvedAt ? { approvedAt: r.tribe.approvedAt } : {}),
+          ...(r.tribe?.submitted !== undefined ? { submitted: r.tribe.submitted } : {}),
           recording: await hasRecording(r.id),
-          backedUp: !needsBackup(r),
         })),
       )
       if (!alive) return
       setVideos(list.sort((a, b) => b.madeAt - a.madeAt))
       // One being made again goes up once it is made.
       const mine = all.filter((r) => !r.editing)
-      // What hasn't gone up to his server yet goes now, in the background.
+      // What hasn't gone up to his server yet goes now, quietly in the background.
       if (backupOn() && mine.some(needsBackup) && !backingUp.current) {
         backingUp.current = true
         void backUpAll(mine)
-          .then((missed) => {
-            setUnsaved(missed)
-            if (missed < mine.filter(needsBackup).length) setReadAgain((n) => n + 1)
-          })
+          .catch(() => 0)
           .finally(() => (backingUp.current = false))
       }
     })
@@ -132,17 +123,26 @@ export function TribeView({
       const file = new File([blob], `${v.name.replace(/\.[^./]+$/, '')}${v.version > 1 ? ` v${v.version}` : ''}.mp4`, { type: 'video/mp4' })
       if (canShareFiles([file])) {
         await share([file])
-        return
+      } else {
+        const url = URL.createObjectURL(file)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = file.name
+        a.click()
+        setTimeout(() => URL.revokeObjectURL(url), 10_000)
       }
-      const url = URL.createObjectURL(file)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = file.name
-      a.click()
-      setTimeout(() => URL.revokeObjectURL(url), 10_000)
+      // Saved to send: Submitted asked for right away (not once it is sent).
+      if (tribePlace(v) === 'send') setJustSaved(v.id)
     })
 
-  const waiting = (videos ?? []).filter((v) => !v.approvedAt)
+  const submit = (v: TribeVideo) =>
+    act(v.id, async () => {
+      await submitTribe(v.id, v.version)
+      setJustSaved(null)
+    })
+
+  const toSend = (videos ?? []).filter((v) => tribePlace(v) === 'send')
+  const revisions = (videos ?? []).filter((v) => tribePlace(v) === 'revisions')
   const approved = (videos ?? []).filter((v) => v.approvedAt)
 
   const row = (v: TribeVideo) => (
@@ -158,8 +158,16 @@ export function TribeView({
           {v.version > 1 ? ` · edit ${v.version}` : ''}
           {v.editing ? ' · being edited - this is the last version' : ''}
           {v.approvedAt ? ` · approved ${dayOf(v.approvedAt)}` : ''}
-          {backupOn() ? (v.backedUp ? ' · on your server ✓' : ' · going to your server…') : ''}
+          {!v.approvedAt && v.submitted !== undefined && v.submitted < v.version ? ` · edit ${v.submitted} was submitted` : ''}
         </span>
+        {justSaved === v.id ? (
+          <div className="tribe-submit-ask">
+            <span>Saved. Sent it to Trybe?</span>
+            <button type="button" className="btn small primary" disabled={busy !== null} onClick={() => void submit(v)}>
+              Submitted
+            </button>
+          </div>
+        ) : null}
         <div className="actions-row">
           <button type="button" className="btn small" disabled={busy !== null} onClick={() => void save(v)}>
             Save
@@ -190,6 +198,16 @@ export function TribeView({
               >
                 Approved ✓
               </button>
+              {tribePlace(v) === 'send' && justSaved !== v.id ? (
+                <button type="button" className="btn small" disabled={busy !== null || v.editing} onClick={() => void submit(v)}>
+                  Submitted
+                </button>
+              ) : null}
+              {tribePlace(v) === 'revisions' ? (
+                <button type="button" className="linkbtn" disabled={busy !== null} onClick={() => void act(v.id, () => unsubmitTribe(v.id))}>
+                  Not submitted
+                </button>
+              ) : null}
             </>
           ) : (
             <>
@@ -225,8 +243,8 @@ export function TribeView({
         <h1>Trybe</h1>
       </div>
       <p className="hint tip">
-        Add your videos as usual and pick Trybe for them. They&rsquo;re made, never posted, and kept here with their recording until you mark them approved -
-        edit again whenever Trybe asks for a change.
+        Save a video, send it to Trybe, tap Submitted: it moves to Revisions, where you edit it again when Trybe asks for a change. Approved when
+        they say it&rsquo;s fine.
       </p>
       {editing > 0 ? (
         <p className="hint">
@@ -234,68 +252,33 @@ export function TribeView({
         </p>
       ) : null}
       {said ? <p className="hint warn-text">{said}</p> : null}
-      {!backupOn() ? (
-        <p className="hint">Only on this phone. Connect your server in Settings → Server and every Trybe video is backed up there too.</p>
-      ) : unsaved > 0 ? (
-        <p className="hint warn-text">
-          {unsaved} not on your server yet (no signal, or its disk is full) - tried again next time you open Trybe.
-        </p>
-      ) : null}
-      {onServer.length > 0 ? (
-        <div className="group">
-          <div className="group-title">
-            On your server, not on this phone <span className="bank-count">{onServer.length}</span>
-          </div>
-          <ul className="tribe-list">
-            {onServer.map((r) => (
-              <li key={r.id} className="tribe-item">
-                <div className="tribe-text">
-                  <span className="row-name">{r.held?.headline || r.headlineText || r.fileName}</span>
-                  <span className="hint">
-                    {r.madeAt ? `Made ${dayOf(r.madeAt)}` : 'Made'}
-                    {(r.version ?? 1) > 1 ? ` · edit ${r.version}` : ''}
-                    {r.tribe?.approvedAt ? ` · approved ${dayOf(r.tribe.approvedAt)}` : ''}
-                  </span>
-                  <div className="actions-row">
-                    <button type="button" className="btn small primary" disabled={busy !== null} onClick={() => void act(r.id, () => bringBack(r))}>
-                      {busy === r.id ? 'Bringing it back…' : 'Bring back to this phone'}
-                    </button>
-                    <button
-                      type="button"
-                      className="linkbtn warn-text"
-                      disabled={busy !== null}
-                      onClick={() => {
-                        if (window.confirm('Delete this video from your server?')) void act(r.id, () => deleteFromServer(r.id))
-                      }}
-                    >
-                      Delete
-                    </button>
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-      {videos === null ? null : waiting.length === 0 ? (
-        <p className="empty">Nothing waiting on Trybe.</p>
+      {videos === null ? null : toSend.length === 0 ? (
+        <p className="empty">Nothing to send to Trybe.</p>
       ) : (
         <div className="group">
           <div className="group-title">
-            Waiting on Trybe <span className="bank-count">{waiting.length}</span>
+            To send to Trybe <span className="bank-count">{toSend.length}</span>
           </div>
-          {[...new Set(waiting.map((v) => v.campaign))].map((name) => (
+          {[...new Set(toSend.map((v) => v.campaign))].map((name) => (
             <div key={name || '-'}>
               {name ? (
                 <div className="list-title">
-                  {name} <span className="bank-count">{waiting.filter((v) => v.campaign === name).length}</span>
+                  {name} <span className="bank-count">{toSend.filter((v) => v.campaign === name).length}</span>
                 </div>
               ) : null}
-              <ul className="tribe-list">{waiting.filter((v) => v.campaign === name).map(row)}</ul>
+              <ul className="tribe-list">{toSend.filter((v) => v.campaign === name).map(row)}</ul>
             </div>
           ))}
         </div>
       )}
+      {revisions.length > 0 ? (
+        <div className="group">
+          <button type="button" className="linkbtn" aria-expanded={showRevisions} onClick={() => setShowRevisions((s) => !s)}>
+            {showRevisions ? 'Hide' : 'Show'} revisions ({revisions.length})
+          </button>
+          {showRevisions ? <ul className="tribe-list">{revisions.map(row)}</ul> : null}
+        </div>
+      ) : null}
       {approved.length > 0 ? (
         <div className="group">
           <button type="button" className="linkbtn" onClick={() => setShowApproved((s) => !s)}>

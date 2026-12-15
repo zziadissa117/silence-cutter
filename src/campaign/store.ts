@@ -194,8 +194,10 @@ export interface StoredJob {
    *  takes it out - never expired. */
   held?: HeldVideo
   /** A Tribe video (tribe.ts): kept, recording and all, until he marks it
-   *  approved; `approvedAt` once he has. */
-  tribe?: { approvedAt?: number; backedUp?: number }
+   *  approved; `approvedAt` once he has. `submitted`: the go of it he
+   *  sent to Trybe (Submitted, his ask 2026-12-15) - a newer go made
+   *  since (Edit again) is to submit again. */
+  tribe?: { approvedAt?: number; backedUp?: number; submitted?: number; submittedAt?: number }
 }
 
 export interface HeldVideo {
@@ -1041,6 +1043,18 @@ export async function approveTribe(id: string, now = Date.now()): Promise<void> 
   const row = await db.jobs.get(id)
   await db.jobs.update(id, { tribe: { ...(row?.tribe ?? {}), approvedAt: now } })
   await db.videos.delete(id).catch(() => {})
+}
+
+/** He sent this go of it to Trybe (Submitted): it waits in Revisions. */
+export async function submitTribe(id: string, version: number, now = Date.now()): Promise<void> {
+  const row = await db.jobs.get(id)
+  await db.jobs.update(id, { tribe: { ...(row?.tribe ?? {}), submitted: version, submittedAt: now } })
+}
+
+/** Not sent after all: back with the ones to send. */
+export async function unsubmitTribe(id: string): Promise<void> {
+  const row = await db.jobs.get(id)
+  await db.jobs.update(id, { tribe: { ...(row?.tribe ?? {}), submitted: undefined, submittedAt: undefined } })
 }
 
 /** Tribe sent it back after all: kept again, recording or not. */
