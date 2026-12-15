@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 
 import { clipFor } from './clips'
 import type { Part } from './cuts'
-import { endClipId, endStateOf, nearestRaw, offPick, placeAt, rawPos, spotPos, timelineLength, withEnds } from './endClips'
+import { beforeMove, endClipId, endStateOf, nearestRaw, offPick, openSpotFor, placeAt, rawPos, spotPos, timelineLength, withEnds } from './endClips'
 
 const keep: Part[] = [
   { start: 1, end: 4 },
@@ -98,5 +98,32 @@ describe("the clips at a video's ends, as the questions page keeps them", () => 
       clips: { after: 'a1', mute: { after: false } },
       sound: ['after'],
     })
+  })
+})
+
+// His answer (2026-12-15) to "Open at the very start instead, so Play shows
+// the clip first?": "Open at the very start".
+describe('the very start of the video', () => {
+  it("is the clip before's first frame when there is one - else his own first moment, where it opened before", () => {
+    expect(openSpotFor(2.5)).toEqual({ place: 'before', local: 0 })
+    expect(spotPos(keep, ends, openSpotFor(2.5)!)).toBe(0)
+    expect(openSpotFor(0)).toBeNull()
+  })
+
+  it('is where the playhead goes as the clip before comes (its first frame) or goes (his first moment) - nowhere else', () => {
+    const none = { id: null, lead: 0 }
+    const hook = { id: 'hook', lead: 3 }
+    // Came: the timeline editor shown, the + before, Undo of its Delete, Redo of its add.
+    expect(beforeMove(none, hook)).toBe('start')
+    // Another in its place.
+    expect(beforeMove(hook, { id: 'new', lead: 2.5 })).toBe('start')
+    // Went: Delete, Undo of its add, Redo of its Delete, its file not on the phone any more.
+    expect(beforeMove(hook, none)).toBe('his')
+    expect(beforeMove(hook, { id: 'hook', lead: 0 })).toBe('his')
+    // Neither: the same clip (its sound changed, the clip after came or went), or still none.
+    expect(beforeMove(hook, hook)).toBeNull()
+    expect(beforeMove(none, none)).toBeNull()
+    // Known but not on the timeline (no length): nothing to show.
+    expect(beforeMove(none, { id: 'hook', lead: 0 })).toBeNull()
   })
 })

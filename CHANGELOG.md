@@ -3,6 +3,54 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Edit screen: a video with a video before it opens at the very start (his answer)
+- Asked "When a video already has a video before it, the edit screen opens at your first word, so Play starts
+  after that clip (you slide back to see it). Open at the very start instead, so Play shows the clip first?",
+  his answer (2026-12-15): "Open at the very start".
+- What you see now: open the timeline editor on a video that has a video before it (yours, or the angle's) and
+  the playhead is at the very start - the timer says 0:00, the video before's first frame is in the preview with
+  nothing of yours over it (no headline, captions, words or pictures - as in the finished video). Press Play: the
+  video before, then you, then the video after.
+- A video without one opens exactly as before.
+- Add a video before with the white +: the playhead goes to the very start, wherever it was, so you see what you
+  added. Delete it: the playhead goes to your first moment - the start of the video now. Undo / Redo do the same:
+  the video before back - at the very start; gone again - on your first moment. Its Muted / Sound on, or anything
+  else undone, leaves the playhead where it is.
+- Back to the questions page and Next again: it opens at the very start again.
+- The quick check is unchanged (it never shows the video before / after). Tapping Timeline editor while the quick
+  check plays a video with a video before it: Play stops and the timeline editor opens at the very start.
+- Overlay or Sound tapped right away, at the very start, says to move onto your own video first (as anywhere in
+  the video before) - slide to your first word, then put things on.
+- **Not tried on an iPhone.** One test: open a video that has a video before it, Next, Timeline editor - the
+  timer says 0:00 and the video before's first frame shows; press Play: it plays, then you.
+- Underneath:
+  - `endClips.openSpotFor(lead)`: the playhead's spot as the editor opens (the clip before's local 0, or none);
+    `endClips.beforeMove(was, now)`: `start` when the clip before comes (the timeline editor shown from the
+    quick check, the +, Undo / Redo, another in its place), `his` when it goes (Delete, Undo / Redo, its file
+    not on the phone any more), else nothing.
+  - `CutsEditor`: `endSpot`/`endSpotRef` start at `openSpotFor(lead)` (a screen opened straight on the timeline
+    editor - a video just recorded, Edit again); the first scroll goes to it; `laidEnds` (now also keyed on the
+    clip before's id) asks `beforeMove`: `start` - `followEnd('before', 0)`, `his` - `headTo` (followTime with
+    the state set at once: the timer was drawn from the old moment for a frame); Play stopped first
+    (`stopRef`), and the canvas it drew last taken down (it was seen up over the clip as the timeline editor
+    opened from the quick check's Play).
+  - The clip's view, just loaded, is sent to its frame even when it says it is there already (`fresh`): at 0
+    no seek happened, so no `seeked` took Play's canvas down - a precaution for the iPhone too, where his own
+    video showed nothing until asked for (not tried there).
+  - `.cuts.at-end` also hides his own video: black, not his face under 0:00, while the clip's view is read off
+    the phone. The phone's own player (after two failed Plays) leaves the clip at once (`leaveEnd`) and plays
+    his video from his first moment, as before.
+  - Tests: `endClips.test.ts` (`openSpotFor`, `beforeMove`), `endClipsEditor.test.tsx` (opens at 0 with his
+    own pick or the angle's, Play from there, nothing of his shown or drawn over it with campaign.css on the
+    page, no change without one, the quick check, from the quick check - its playhead moved, its Play
+    running, its canvas -, the +, Delete, Undo / Redo - while playing too -, Muted, a clip not on the phone,
+    the phone's player, opened again), `clipOpenStart.test.tsx` (the flow: Edit, Next, Timeline editor, Back,
+    Next again; the angle's clip; a clip added with the +; captions and headline not drawn over it; a video
+    just recorded). Demo mode (Chrome for Testing, 390x844): opened without and with a video before, the +,
+    Back and Next, Play through the clip into him, Delete / Undo / Redo, the quick check's Play into the
+    timeline editor (30 ms in: black, then the clip's first frame), Play tapped at once, Overlay at the start,
+    full screen; the page never scrolls, no page errors.
+
 ## The Cutter's retakes, a pause inside the earlier try: tried hard (found by testing, before it shipped)
 - The entry below (his answer "Yes, cut those too") was tried hard before it shipped. Three things broke; each is
   fixed, and the entry below now says exactly what the Cutter does (`retakes.pausedBetween`, `retakes.cutRetakes`):

@@ -42,7 +42,7 @@ import { report } from '../report'
 import { VideoPicker } from '../VideoPicker'
 import type { ClipInfo, ClipPlace } from './clips'
 import { afterClip, clockLeft, playingAt } from './editPlay'
-import { endClipId, nearestRaw, offPick, placeAt, rawPos, spotPos, type EndLengths, type EndPicks, type EndSpot, type EndState } from './endClips'
+import { beforeMove, endClipId, nearestRaw, offPick, openSpotFor, placeAt, rawPos, spotPos, type EndLengths, type EndPicks, type EndSpot, type EndState } from './endClips'
 import { joinedSegments, momentsPassed, redrawMoments, type JoinedRange, type PlaySegment } from './playClock'
 import { PreviewPlayer, playLine } from './previewPlayer'
 import { DeadZone } from './DeadZone'
@@ -1361,6 +1361,8 @@ export function CutsEditor({
   }
   const beforeEnd = endInfo('before')
   const afterEnd = endInfo('after')
+  const beforeId = beforeEnd?.id ?? null
+  const afterId = afterEnd?.id ?? null
   const lead = beforeEnd?.seconds ?? 0
   const tail = afterEnd?.seconds ?? 0
   /** The whole timeline: the clip before, his kept parts, the clip after. */
@@ -1370,9 +1372,13 @@ export function CutsEditor({
   endLengthsRef.current = endLengths
   /** The playhead in a video joined on - where in it (his recording waits
    *  under it on his nearest moment, tRef) - or null on his own. Its ref
-   *  follows every frame; the state, as `t` does, when React draws. */
-  const endSpotRef = useRef<EndSpot | null>(null)
-  const [endSpot, setEndSpot] = useState<EndSpot | null>(null)
+   *  follows every frame; the state, as `t` does, when React draws. Opened
+   *  on the timeline editor with a video before him: on that video's first
+   *  frame, the very start of the finished video (his answer, 2026-12-15:
+   *  "Open at the very start") - Play shows it first (endClips.openSpotFor). */
+  const [openSpot] = useState<EndSpot | null>(() => openSpotFor(lead))
+  const endSpotRef = useRef<EndSpot | null>(openSpot)
+  const [endSpot, setEndSpot] = useState<EndSpot | null>(openSpot)
 
   // --- The video: one frame asked for at a time, always the latest place.
   // While his finger moves the timeline, the nearest frame the phone can
@@ -1555,6 +1561,16 @@ export function CutsEditor({
       }, 120)
     })
   }, [followOverlays, leaveEnd, timerText, hereNow])
+  /** The playhead on raw moment `to` of his own video, its state with it at
+   *  once - left to followTime's moment later, the timer was first drawn
+   *  from the moment it had been on. */
+  const headTo = useCallback(
+    (to: number) => {
+      followTime(to)
+      setT(to)
+    },
+    [followTime],
+  )
   /** The playhead in a video joined on at an end (his ask, 2026-12-15: the
    *  added video "plays in the preview"): `local` seconds into it. His
    *  recording waits under it on his nearest moment; the clip's own frame
@@ -1659,35 +1675,65 @@ export function CutsEditor({
     else scrollTo(tRef.current)
   }, [scrollTo, scrollToSpot])
 
-  // Where the timeline starts: the first kept part under the playhead.
+  // Where the timeline starts: where the playhead opens - the first kept
+  // part, or the very start of the video before him (openSpot).
   useEffect(() => {
-    scrollTo(initial[0]?.start ?? 0)
-  }, [scrollTo, initial])
+    const spot = endSpotRef.current
+    if (spot) scrollToSpot(spot)
+    else scrollTo(initial[0]?.start ?? 0)
+  }, [scrollTo, scrollToSpot, initial])
 
   // Zooming keeps the moment under the playhead where it is.
   useLayoutEffect(() => {
     scrollHere()
   }, [px, scrollHere])
 
+  /** Stops Play (`stop`, below), for what is laid out before it. */
+  const stopRef = useRef<() => void>(() => {})
   // A video joined on put on or taken off, and the timeline shown from the
   // quick check: laid out again around where the playhead is - in the clip
   // (the one just added: on its first frame), or on the same moment of his
-  // video. In a clip taken off, on his nearest moment.
-  const laidEnds = useRef({ lead, tail, quick })
+  // video. In a clip taken off, on his nearest moment. The video before him
+  // coming or going takes the playhead to the very start of the video (his
+  // answer, 2026-12-15: "Open at the very start" - endClips.beforeMove): on
+  // its first frame as it comes - the timeline editor shown on a video with
+  // one, one added with the +, one put back by Undo or Redo - and on his
+  // first moment as it goes, whatever moment he was on. Play stops first:
+  // left on, it went on from where it was, past the start.
+  const laidEnds = useRef({ lead, tail, quick, before: beforeId })
   useLayoutEffect(() => {
     const was = laidEnds.current
-    if (was.lead === lead && was.tail === tail && was.quick === quick) return
-    laidEnds.current = { lead, tail, quick }
-    const spot = endSpotRef.current
-    const length = spot ? (spot.place === 'before' ? lead : tail) : 0
-    if (spot && length <= 0) {
-      leaveEnd()
+    if (was.lead === lead && was.tail === tail && was.quick === quick && was.before === beforeId) return
+    laidEnds.current = { lead, tail, quick, before: beforeId }
+    const move = beforeMove({ id: was.before, lead: was.lead }, { id: beforeId, lead })
+    if (move) {
+      if (playingRef.current) stopRef.current()
+      // What Play drew last is from another place now: the frame under the
+      // playhead is the clip's own view, or his video's. Its canvas was seen
+      // still up over the video before as the timeline editor opened from
+      // the quick check's Play (2026-12-15) - his last frame, over the clip.
+      drawnUp.current = false
+      playCanvas.current?.classList.remove('on')
+    }
+    if (move === 'start') {
+      followEnd('before', 0)
       seek(tRef.current)
-    } else if (spot && spot.local > length - 0.001) endSpotRef.current = { ...spot, local: Math.max(0, length - 0.001) }
+    } else if (move === 'his') {
+      const first = nearestRaw(keepRef.current, 'before')
+      headTo(first)
+      seek(first)
+    } else {
+      const spot = endSpotRef.current
+      const length = spot ? (spot.place === 'before' ? lead : tail) : 0
+      if (spot && length <= 0) {
+        leaveEnd()
+        seek(tRef.current)
+      } else if (spot && spot.local > length - 0.001) endSpotRef.current = { ...spot, local: Math.max(0, length - 0.001) }
+    }
     scrollHere()
     if (timer.current) timer.current.textContent = timerText(hereNow())
     repaintRef.current()
-  }, [lead, tail, quick, leaveEnd, scrollHere, seek, timerText, hereNow])
+  }, [lead, tail, quick, beforeId, leaveEnd, followEnd, headTo, scrollHere, seek, timerText, hereNow])
 
   // Counts each Play and each stop: what a Play left waiting (a clip's end, a
   // jump being made) knows it is no longer the one playing.
@@ -1752,7 +1798,8 @@ export function CutsEditor({
   // (EndView), on the frame under the playhead - a quick one while his finger
   // moves the timeline, the exact one when it stops, as his own video.
   const endViews = useRef(new Map<ClipPlace, HTMLVideoElement>())
-  const endSeeking = useRef(new Map<ClipPlace, { busy: boolean; want: number | null; since: number; fast: boolean }>())
+  /** Each view's seek: `fresh` - just loaded, not sent to a frame yet. */
+  const endSeeking = useRef(new Map<ClipPlace, { busy: boolean; want: number | null; since: number; fast: boolean; fresh?: boolean }>())
   const endSeekOf = (place: ClipPlace) => {
     let s = endSeeking.current.get(place)
     if (!s) endSeeking.current.set(place, (s = { busy: false, want: null, since: 0, fast: false }))
@@ -1768,7 +1815,12 @@ export function CutsEditor({
     const end = Number.isFinite(v.duration) && v.duration > 0 ? v.duration - 0.001 : Number.POSITIVE_INFINITY
     const to = Math.min(Math.max(0, origin + s.want), end)
     s.want = null
-    if (Math.abs(v.currentTime - to) < 0.0005) return
+    // Just loaded, it is sent to its frame even when it says it is there
+    // already - its first, as the editor opens on it: a precaution, not
+    // tried on an iPhone, where his own video showed nothing until it was
+    // asked for (load(), 2026-12-15).
+    if (Math.abs(v.currentTime - to) < 0.0005 && !s.fresh) return
+    s.fresh = false
     s.busy = true
     s.since = performance.now()
     if (s.fast && typeof v.fastSeek === 'function') v.fastSeek(to)
@@ -1863,6 +1915,7 @@ export function CutsEditor({
     setT(tRef.current)
     setEndSpot(endSpotRef.current)
   }, [seek]) // eslint-disable-line react-hooks/exhaustive-deps
+  stopRef.current = stop
 
   // The cut changed while it played (Undo, Redo, a clip's speed, a cut
   // brought back): its picture and his voice went on with the old clips
@@ -1973,8 +2026,6 @@ export function CutsEditor({
 
   // The videos joined on: each read from the phone once (one added here is in
   // hand already), shown in its view and opened for the Cutter's Play.
-  const beforeId = beforeEnd?.id ?? null
-  const afterId = afterEnd?.id ?? null
   const endLoading = useRef(new Set<string>())
   useEffect(() => {
     for (const id of [beforeId, afterId]) {
@@ -2933,6 +2984,10 @@ export function CutsEditor({
     v.preservesPitch = true
     ;(v as HTMLVideoElement & { webkitPreservesPitch?: boolean }).webkitPreservesPitch = true
     v.playbackRate = speedOf(keepRef.current[partAt(keepRef.current, from)] ?? { start: 0, end: 0 })
+    // The phone's player plays only his recording: from a video joined on
+    // (the editor opens on the one before), it starts on his video - shown
+    // at once, not hidden under the clip's place until its first frame.
+    leaveEnd()
     playingRef.current = true
     setPlaying(true)
     const run = ++playRun.current
@@ -3872,6 +3927,7 @@ export function CutsEditor({
                 onLoadedMetadata={() => {
                   // On the frame under the playhead, or its first.
                   const spot = endSpotRef.current
+                  endSeekOf(place).fresh = true
                   seekEnd(place, spot?.place === place ? spot.local : 0)
                 }}
                 onSeeked={() => {

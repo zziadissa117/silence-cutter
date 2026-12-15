@@ -721,6 +721,17 @@ editor (`endsOn`: not on the quick check, not `cutsOnly`):
   moving, from its `first` frame; `load()` asked once its file is set, as for his own video on iOS; full
   screen, in the box his picture takes, not the whole phone). Overlay, Sound and their picks say to move onto his video (`ON_END_CLIP`,
   gone with `leaveEnd`); the headline's bar and a bar tapped take the playhead onto his video.
+- Where the playhead opens (his answer, 2026-12-15, to "Open at the very start instead, so Play shows the clip
+  first?": "Open at the very start"): on the clip before's first frame when there is one - `endSpot`/`endSpotRef`
+  start at `endClips.openSpotFor(lead)` (a screen opened straight on the timeline editor), the first scroll goes
+  there; without one, on his first moment as before. `laidEnds` (keyed on `lead`, `tail`, `quick` and the clip
+  before's id) asks `endClips.beforeMove`: `start` - the clip before came (the timeline editor shown from the
+  quick check, the +, Undo / Redo, another in its place): `followEnd('before', 0)`; `his` - it went (Delete,
+  Undo / Redo, its file not on the phone): `headTo` his first moment (`nearestRaw`), its `t` state set at once.
+  Either way a Play running is stopped first (`stopRef`) and the canvas it drew last taken down. Anything else
+  (the clip after, Muted, any other Undo) leaves the playhead where it is. The quick check never shows the clips
+  (`endsOn`), so it is unchanged. `.at-end` hides his own video too (black while the clip's view is read off the
+  phone); a view just loaded is sent to its frame even at 0 (`fresh`), so its `seeked` takes Play's canvas down.
 - Play: `playDrawn` asks `playClock.joinedSegments` (the clip before from where the playhead is in it, his
   parts, the clip after; one that can't be opened is left out); a clip still being read off the phone or
   opened is waited for, up to `END_WAIT_MS` (`endsReady`, `joinFailed`; the sound let start in the tap) -
@@ -728,7 +739,8 @@ editor (`endsOn`: not on the quick check, not `cutsOnly`):
   with `clipParts.openClip` (the render's own first frame and end); `PlaySegment.clip` makes `Run` read that
   file (`videoFor`, `audioFor` - a muted one's sound not read), draw it filling the frame (`reaction.cover`, as
   `render.writeClip`), and say where (`onTime(raw, seg)`); `lastSegment()` says where Stop was. The phone's own
-  player (`editPlay.ts`, after two failed Plays) plays only his recording: from a clip it starts on his video.
+  player (`editPlay.ts`, after two failed Plays) plays only his recording: from a clip it starts on his video
+  (`leaveEnd` before its `play()`: his video shown at once, not hidden by `.at-end`).
 - Undo/Redo take how things stand before putting a snapshot back (`undo`/`redo` `current`): in the list's
   updater it was read after, and Redo brought back what Undo had just put back.
 

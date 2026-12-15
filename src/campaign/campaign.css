@@ -2832,3 +2832,7 @@ html.caption-sheet-up .cuts.tiktok.fits:not(.full):not(.typing) .review-frame { 
 .cuts.at-end .review-frame > :is(.cuts-pic-preview, canvas:not(.play-canvas), .cuts-text-hold, .caption-grip, .caption-hold, .cuts-out, .cuts-guide, .headline-typing) {
   visibility: hidden !important; pointer-events: none !important;
 }
+/* ...and his own video too: while the clip's view is still being read off the
+   phone (the editor just opened on it - his answer 2026-12-15, "Open at the
+   very start" - or one just added), black, not his face under a timer at 0. */
+.cuts.at-end .review-frame > video:not(.end-view, .cuts-pic-preview) { visibility: hidden; }

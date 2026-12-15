@@ -79,6 +79,35 @@ export function nearestRaw(keep: readonly Range[], place: ClipPlace): number {
   return Math.max(last.start, last.end - 0.001)
 }
 
+/** Where the playhead opens on the timeline editor (his answer, 2026-12-15,
+ *  to "Open at the very start instead, so Play shows the clip first?": "Open
+ *  at the very start"): with a clip before him (`lead` long), on its first
+ *  frame - 0 of the finished video, Play from there plays it, him, the clip
+ *  after; without one, null: on his own video, where it opened before. */
+export function openSpotFor(lead: number): EndSpot | null {
+  return lead > 0 ? { place: 'before', local: 0 } : null
+}
+
+/** The clip before as the timeline shows it: which clip (none: null) and
+ *  how long it runs there (0: not on the timeline). */
+export interface BeforeClip {
+  id: string | null
+  lead: number
+}
+
+/** Where the playhead goes when the clip before changes, so the very start
+ *  of the video is what he sees: `start` - one came (the timeline editor
+ *  shown on a video with one, one added with the +, brought back by Undo or
+ *  Redo, another in its place): on its first frame (`openSpotFor`); `his` -
+ *  it went (Delete, Undo of its add, Redo of its Delete, not on the phone
+ *  any more): on his first moment, the video's start now; null - neither (its
+ *  sound changed, or only the clip after): the playhead stays where it is. */
+export function beforeMove(was: BeforeClip, now: BeforeClip): 'start' | 'his' | null {
+  if (now.lead > 0 && now.id !== null && (was.lead <= 0 || was.id !== now.id)) return 'start'
+  if (now.lead <= 0 && was.lead > 0) return 'his'
+  return null
+}
+
 /** What is at `pos` seconds of the timeline: a spot in a clip at an end, or
  *  his recording's raw moment (past his last frame: on it). */
 export function placeAt(keep: readonly Range[], ends: EndLengths, pos: number): { end: EndSpot } | { raw: number } {
