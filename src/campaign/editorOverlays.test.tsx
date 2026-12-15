@@ -1,5 +1,5 @@
 // The edit screen as TikTok's editor: the headline on the video to drag and
-// size, words of his own (Text), and a picture or video over him
+// size, words of his own (Overlay -> Words), and a picture or video over him
 // (Overlay) - each kept on the video when he is done.
 
 import { act } from 'react'
@@ -85,6 +85,13 @@ const done = (onDone: ReturnType<typeof vi.fn>) => {
   act(() => button('Done').click())
   return onDone.mock.calls.at(-1)![1] as ManualPicture[]
 }
+/** Overlay's first choice, Words: his own words put on at the playhead (no
+ *  Text tile since 2026-12-15). */
+const addWords = async () => {
+  await act(async () => button('Overlay').click())
+  const words = [...host.querySelectorAll('.pic-picker .pic-cell')].find((c) => c.textContent?.includes('Words')) as HTMLButtonElement
+  await act(async () => words.click())
+}
 const pointer = (target: Element, type: string, x: number, y: number, id = 1) => {
   const e = new MouseEvent(type, { bubbles: true, clientX: x, clientY: y }) as MouseEvent & { pointerId: number }
   Object.defineProperty(e, 'pointerId', { value: id })
@@ -94,7 +101,7 @@ const pointer = (target: Element, type: string, x: number, y: number, id = 1) =>
 describe('words of his own', () => {
   it('go on at the playhead in the middle, in the headline look, as he types them', async () => {
     const { onDone } = await open()
-    await act(async () => button('Text').click())
+    await addWords()
     const box = host.querySelector('.pic-edit textarea[aria-label="Your words"]') as HTMLTextAreaElement
     expect(box).not.toBeNull()
     expect(document.activeElement).toBe(box)
@@ -111,7 +118,7 @@ describe('words of his own', () => {
 
   it('are dropped when nothing was typed in them', async () => {
     const { onDone } = await open()
-    await act(async () => button('Text').click())
+    await addWords()
     await act(async () => (host.querySelector('.pic-edit .linkbtn') as HTMLButtonElement).click())
     expect(done(onDone)).toEqual([])
   })
@@ -151,7 +158,8 @@ describe('the headline on the video', () => {
 
   it('is sized with its slider, and put back in its spot', async () => {
     const { onPlace } = await open({ place: { x: 0.5, y: 0.7, scale: 1 } })
-    await act(async () => button('Headline').click())
+    // Its bar on the timeline picks it (no Headline tile since 2026-12-15).
+    await act(async () => (host.querySelector('.tl-bar.headline') as HTMLElement).click())
     expect(host.querySelector('.pic-edit')?.getAttribute('aria-label')).toBe('The headline')
     const slider = host.querySelector('[aria-label="How big the headline is"]') as HTMLInputElement
     await act(async () => set(slider, '150'))

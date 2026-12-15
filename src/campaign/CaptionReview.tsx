@@ -335,7 +335,7 @@ export function CaptionReview({
   /** What the back button goes back to. */
   backLabel?: string
   /** The phrases' sheet open or closed, when the page around keeps it (the
-   *  edit screen's Captions tool opens it). Absent: kept here. */
+   *  edit screen remembers it on its own). Absent: kept here. */
   sheet?: { open: boolean; onOpen: (open: boolean) => void }
   /** What the skip link says (a two of you take: keep it as it is). */
   skipLabel?: string
@@ -806,8 +806,7 @@ export function CaptionReview({
       )}
 
       {/* The phrases: in a sheet over the screen, see-through, opened and
-          closed here or with the edit screen's Captions tool (his ask,
-          2026-11-13). */}
+          closed here (his ask, 2026-11-13). */}
       {/* Only an arrow, floating in a corner - no row of words over his
           screen (his ask, 2026-12-05): up opens the phrases, the sheet's own
           arrow puts them down. A dot says how many are worth a look. */}

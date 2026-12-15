@@ -90,8 +90,8 @@ export function EditScreen({
   // time. The timeline and its tools only when he asks (2026-11-02).
   const [quick, setQuick] = useState(!startFull)
   // The captions' sheet over the editor (his ask, 2026-11-13): closed to
-  // start, so the screen is his for the cuts; the toolbar's Captions opens
-  // it, and it stays as he leaves it.
+  // start, so the screen is his for the cuts; the up arrow over the toolbar
+  // opens it (no Captions tool since 2026-12-15), and it stays as he leaves it.
   const [sheetOpen, setSheetOpen] = useSheetPref('captions.sheetEdit', false)
   const control = useRef<CutsControl | null>(null)
   // Each time captions on the hook are switched here: the phrases he checks
@@ -222,7 +222,6 @@ export function EditScreen({
       headActions={null}
       typing={typing}
       quick={quick}
-      onCaptionsTool={() => setSheetOpen(true)}
       below={
         <CaptionReview
           key={`${id}:${JSON.stringify(applied)}:${switched}`}

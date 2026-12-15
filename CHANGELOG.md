@@ -3,6 +3,37 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Edit screen: a simpler toolbar
+- His ask (2026-12-15): "Remove the Captions tool. The up arrow already opens the captions. Remove the Text tool
+  from the toolbar. Adding my own words on the video moves into Overlay: Overlay offers Words next to pictures and
+  videos. I edit the headline by tapping it on the video. Put Pop-in and Zooms under one tool called Extra edits.
+  It opens a small panel with a Back button, Pop-in and Zooms. Only one panel open at a time: opening Sound closes
+  Overlay, and the other way round."
+- The toolbar under the timeline is now Overlay, Sound, Extra edits - and Check N when there are sounds to check.
+  It all fits on the screen: nothing to slide sideways any more.
+- Where things went:
+  - Captions: the up arrow in the corner opens them, as before.
+  - Your own words: Overlay -> Words, its first choice, beside the campaign's own pictures and videos.
+  - The headline: tap it on the video, or its purple bar on the timeline - Size and Put back come up as before.
+  - Pop-in and Zooms: Extra edits. The row of tools turns into Back, Pop-in, Zooms; Back brings the tools back.
+- One panel at a time: Sound closes Overlay, Overlay closes Sound, Extra edits closes either. Tapping a clip, a bar
+  or something on the video closes the open panel too - its own tools come up, as in TikTok. Sliding the timeline
+  leaves it open, so you can still move to the moment it goes on.
+- Unchanged, waiting for your answer: what a video you put on shows when it is tapped (Done / Muted / Delete and
+  its panel).
+- Not tried on an iPhone.
+- Underneath: `CutsEditor` has one `panel` state (`'overlay' | 'sound' | 'speed' | 'extra'`) in place of
+  `picking` / `soundPicking` / `speedOpen`, closed when what is tapped changes (`panelFor`); Extra edits is the
+  toolbar's own row (`extraOpen`), shown only where `pops` or `zooms` are given. The Overlay picker's first grid
+  starts with a Words cell (`.pic-words` -> `addText`), then the campaign's own videos and pictures (the line
+  "This campaign's pictures and videos:" is gone). Gone: the Text, Captions, Pop-in, Zooms and Headline tiles,
+  `onCaptionsTool` (EditScreen no longer passes it), `goToHeadline`, `belowRef`. The Batch clip check and the clip
+  screen (`cutsOnly`) and the editor without captions keep working; nothing that cuts or captions changed.
+- Tested: `editToolbar.test.tsx` (new: the tiles, Extra edits, Words first, one panel at a time, a tap on a clip
+  or bar closing a picker, a clip's speeds), `editorOverlays.test.tsx` (words through Overlay, the headline
+  through its bar), `editScreen.test.tsx` (no Captions tool, the arrow opens the sheet). In demo mode at
+  390x844 (Chrome): before, 7 tiles in a row 520 px wide; after, 3 tiles in 390 px.
+
 ## "Captions on the hook" on the edit screen too
 - His ask (2026-12-15): "Captions on the hook: this option should also be in the edit screen, not only on the
   questions page."

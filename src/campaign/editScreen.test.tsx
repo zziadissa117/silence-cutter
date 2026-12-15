@@ -72,8 +72,8 @@ describe('the edit screen', () => {
     expect(button('Split')).toBeTruthy()
     expect(button('Delete')).toBeTruthy()
     // The captions' sheet starts closed - the screen is his for the cuts -
-    // and the toolbar's Captions opens it over the screen (his ask,
-    // 2026-11-13), on the same page: no second video.
+    // and the up arrow opens it over the screen (his ask, 2026-11-13), on
+    // the same page: no second video.
     expect(document.querySelector('.caption-sheet')).toBeNull()
     act(() => (host.querySelector('.caption-sheet-open') as HTMLButtonElement).click())
     const sheet = document.querySelector('.caption-sheet') as HTMLElement
@@ -89,10 +89,12 @@ describe('the edit screen', () => {
     expect(button('Cuts')).toBeUndefined()
   })
 
-  it("the toolbar's Captions opens the captions' sheet over the editor", () => {
+  it("has no Captions tool: the up arrow opens the captions' sheet (his ask, 2026-12-15)", () => {
     show()
     act(() => button('Timeline editor')!.click())
-    act(() => button('Captions')!.click())
+    expect(host.querySelector('nav.tl-tools button[aria-label="Captions"]')).toBeNull()
+    expect(host.querySelector('nav.tl-tools button[aria-label="Text"]')).toBeNull()
+    act(() => (host.querySelector('.caption-sheet-open') as HTMLButtonElement).click())
     expect(document.querySelectorAll('.caption-sheet .phrases textarea')).toHaveLength(2)
     expect(localStorage.getItem('captions.sheetEdit')).toBe('true')
   })
