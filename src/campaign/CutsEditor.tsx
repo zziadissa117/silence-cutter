@@ -157,13 +157,16 @@ export interface RowLayout {
  *  room the timeline keeps for three; at ROW_MIN they stop thinning and the
  *  timeline takes more of the screen (the video above it smaller) - but
  *  never more than half of what the video and the rows share (`shared`,
- *  measured: sharedRoom): past that they get thinner still. Every row shows. */
+ *  measured: sharedRoom): past that they get thinner still. A screen with
+ *  no room even for three keeps the room for three, as before (2026-12-16,
+ *  tried: it set no limit at all, the toolbar pushed off the screen). Every
+ *  row shows. */
 export function rowLayout(rows: number, shared: number | null = null): RowLayout {
   const n = Math.max(1, Math.ceil(rows))
   if (n <= ROWS_SHOWN) return { rowH: ROW_H, barH: BAR_H, rowsH: n * ROW_H, thin: false }
   const room = ROWS_SHOWN * ROW_H
   let rowH = Math.max(ROW_MIN, Math.floor(room / n))
-  const most = Math.max(room, shared !== null && shared > 0 ? Math.floor(shared / 2) : Infinity)
+  const most = Math.max(room, shared === null ? Infinity : Math.floor(Math.max(0, shared) / 2))
   if (n * rowH > most) rowH = Math.max(ROW_LEAST, Math.floor(most / n))
   // The gap between two rows shrinks with them: 6 px of 34, at least 2.
   const gap = Math.min(ROW_H - BAR_H, Math.max(2, Math.round((rowH * (ROW_H - BAR_H)) / ROW_H)))
@@ -176,9 +179,12 @@ export function rowLayout(rows: number, shared: number | null = null): RowLayout
  *  rows' (`rowsH`) together - less what spills past the screen's bottom
  *  (the toolbar pushed under it: the video squeezed to nothing, its room
  *  then less than nothing - the part it sits in no taller than its head).
- *  Null while nothing is laid out. */
+ *  Null while nothing is laid out (every box at 0) - not for a video
+ *  squeezed to nothing with the toolbar still on the screen, its room less
+ *  than nothing too (2026-12-16, tried: taken for "not laid out", a window
+ *  made short at once left the rows squeezing the video out). */
 export function sharedRoom(videoRoom: number, rowsH: number, spill: number): number | null {
-  if (videoRoom <= 0 && spill <= 0) return null
+  if (videoRoom === 0 && spill === 0) return null
   return Math.round(videoRoom + rowsH - Math.max(0, spill))
 }
 
