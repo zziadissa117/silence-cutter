@@ -101,7 +101,7 @@ export interface BankFile {
    *  the screen recording his script cuts to. 3-2-1 (countdown.ts): 'face' -
    *  him doing the work, on top (a clip of him without it is a hook). DM
    *  (dmHook.ts): 'chat' - the chat video over the hook, 'face' - him
-   *  watching on top, 'end' - him at the end. */
+   *  working under the recording, 'type' / 'chill' - him typing / sitting back, 'end' - him at the end. */
   role?: SplitRole | TwinSide | 'screen' | 'face' | DmRole
   /** 3-2-1: where each step after the first starts in this screen recording,
    *  and the call to action - found from its sound effects (countdown.findMarks),
@@ -254,7 +254,7 @@ export const FORMAT_KINDS: { kind: FormatKind; label: string; hint: string }[] =
   { kind: 'greenscreen', label: 'Green screen', hint: 'The product plays full screen, you cut out of your background in a corner.' },
   { kind: 'twin', label: 'Two of you', hint: 'Two takes from one tripod - you on the left, then you on the right - talking to each other. Each pair makes one video.' },
   { kind: 'split', label: 'Split screen', hint: 'You on top, the match then the product under you. Money pops up on the goal, the steps written in the middle.' },
-  { kind: 'dm', label: 'DM', hint: 'You typing at your laptop with the chat over you, then you on top watching and your screen recording under you.' },
+  { kind: 'dm', label: 'DM', hint: 'You typing at your laptop with the chat over you, then your screen recording on top and you under it - working, typing, chilling.' },
   { kind: 'countdown', label: '3-2-1', hint: 'Square. You count 3-2-1 and snap, then you on top and your screen under you, the steps in the middle and a stopwatch running.' },
 ]
 

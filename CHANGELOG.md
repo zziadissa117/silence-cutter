@@ -3,6 +3,20 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## DM format: your recording on top again, and you working, typing or chilling under each part of it
+- His words (2026-12-16): "I want to be at the bottom, and I want the screen recording to be on top", and
+  "Me watching is not enough" - three kinds of takes of him: working, typing, chilling.
+- The DM card's "You watching" is now three lists: You working (takes already added there stay here), You
+  typing, You chilling. Under the recording each part gets its own: working while he uploads, typing while
+  he tells the AI how, chilling while the AI edits and through the fully edited video (a second chilling
+  take there when he has two), working again while he downloads and sends it. Then the end clip.
+- Nothing to set: the parts are found where the recording's step words change along its bottom (his
+  example: 1.9, 6.6, 11.2, 16.3 s - all four found). With no words found, the recording is split evenly
+  into the five parts. No typing or chilling takes yet: working takes stand in.
+- How: `dmHook.findParts` (the words band looked at every 0.1 s, `dmRender.wordBands`), `PART_KINDS`,
+  `partTakes`; `BankFile.role` 'type' / 'chill' (working stays 'face'); `CampaignApp` knows each clip by its
+  part, not its place in the list. Checked by a real render from his files in Chrome.
+
 ## Edit screen: the quick check always has Timeline editor, also when there is nothing to check
 - Found while trying his answers hard (2026-12-16): a video with every word said while the headline is up (or
   none heard), "Captions on the hook" left off, had only Approve on the quick check - no Timeline editor, so it

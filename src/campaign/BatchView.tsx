@@ -1971,7 +1971,7 @@ export function BatchView({
           <span className="label">Name</span>
           <input type="text" value={f.name} maxLength={60} aria-label="Format name" onChange={(e) => changeFormat(f.id, { name: e.target.value })} />
         </label>
-        <p className="hint tip">You typing at your laptop with the chat over you, then you on top watching and your screen recording under you. Any clip goes with any other - never the same video twice.</p>
+        <p className="hint tip">You typing at your laptop with the chat over you, then your screen recording on top and you under it - working, typing, chilling, each where it goes in the recording. Any clip goes with any other - never the same video twice.</p>
         <div className="format-section">
           <div className="format-section-title">The first seconds</div>
           {list('reactions', 'You typing at your laptop', 'Full screen, the title on top, the chat over you. Its own sound kept (the typing).', f.id, undefined, 'none')}
@@ -1979,8 +1979,10 @@ export function BatchView({
         </div>
         <div className="format-section">
           <div className="format-section-title">Then</div>
-          {list('products', 'Your screen recording', 'Under you, its own sound kept, the steps already written in it. The video lasts as long as it does.', f.id, undefined, 'none')}
-          {list('reactions', 'You watching', 'On top, over your recording, no sound. A different take every 7 seconds or so - add a few.', f.id, undefined, 'face')}
+          {list('products', 'Your screen recording', 'On top, its own sound kept, the steps written along its bottom - where they change, you change under it. The video lasts as long as it does.', f.id, undefined, 'none')}
+          {list('reactions', 'You working', 'Under the recording while you upload, and again at the end while you download and send it. No sound.', f.id, undefined, 'face')}
+          {list('reactions', 'You typing', 'Under the recording while you tell the AI how to edit it.', f.id, undefined, 'type')}
+          {list('reactions', 'You chilling', 'Under the recording while the AI does it all, and through the fully edited video - two takes there when you have two.', f.id, undefined, 'chill')}
         </div>
         <div className="format-section">
           <div className="format-section-title">The end</div>
@@ -2524,7 +2526,7 @@ export function BatchView({
               : f.kind === 'twin'
                 ? `${sub.reactions.length} left × ${sub.products.length} right take${sub.products.length === 1 ? '' : 's'}`
               : f.kind === 'dm'
-                ? `${sub.reactions.length} hook${sub.reactions.length === 1 ? '' : 's'} · ${steps[0]?.files.length ?? 0} chat${steps[0]?.files.length === 1 ? '' : 's'} · ${steps[1]?.files.length ?? 0} recording${steps[1]?.files.length === 1 ? '' : 's'} · ${steps[2]?.files.length ?? 0} take${steps[2]?.files.length === 1 ? '' : 's'} watching`
+                ? `${sub.reactions.length} hook${sub.reactions.length === 1 ? '' : 's'} · ${steps[0]?.files.length ?? 0} chat${steps[0]?.files.length === 1 ? '' : 's'} · ${steps[1]?.files.length ?? 0} recording${steps[1]?.files.length === 1 ? '' : 's'} · ${sub.steps?.slice(2).filter((s) => s.id !== 'dm-end').reduce((n, s) => n + s.files.length, 0) ?? 0} take${(sub.steps?.slice(2).filter((s) => s.id !== 'dm-end').reduce((n, s) => n + s.files.length, 0) ?? 0) === 1 ? '' : 's'} of you`
               : f.kind === 'countdown'
                 ? `${sub.reactions.length} countdown${sub.reactions.length === 1 ? '' : 's'} · ${steps[0]?.files.length ?? 0} take${steps[0]?.files.length === 1 ? '' : 's'} of you · ${sub.products.length} recording${sub.products.length === 1 ? '' : 's'}`
               : f.kind === 'split'

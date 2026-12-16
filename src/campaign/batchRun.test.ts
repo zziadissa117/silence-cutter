@@ -761,3 +761,17 @@ describe('DM (his ask, 2026-12-15)', () => {
     expect(missingFor(b).join(' ')).toContain('The chat over you')
   })
 })
+
+describe('DM takes of him (his ask, 2026-12-16)', () => {
+  it('a working, a typing and a chilling take picked for each video, when he has them', () => {
+    const mine = (list: BankFile[], extra: Partial<BankFile> = {}) => list.map((x) => ({ ...x, formats: ['dm'], ...extra }))
+    const b = bank({
+      formats: [{ id: 'dm', kind: 'dm' as const, name: 'DM', cta: '' }],
+      reactions: [...mine(files('hook', 2)), ...mine(files('face', 2), { role: 'face' }), ...mine(files('type', 1), { role: 'type' }), ...mine(files('chill', 2), { role: 'chill' })],
+      products: [...mine(files('screen', 1)), ...mine(files('chat', 1), { role: 'chat' })],
+      steps: [],
+    })
+    const plan = planVideos(b, runSlots({ bank: b, place, campaignId: 'c1', now: NOON }).slice(0, 3), { now: NOON, rand: () => 0.3 })
+    for (const v of plan.videos) expect(v.steps?.map((s) => s.file.id.replace(/\d+$/, ''))).toEqual(['chat', 'screen', 'face', 'type', 'chill'])
+  })
+})

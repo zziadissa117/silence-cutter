@@ -1,25 +1,54 @@
 import { describe, expect, it } from 'vitest'
 
-import { chatBox, faceTurns } from './dmHook'
+import { chatBox, findParts, partTakes } from './dmHook'
 
-describe('his takes watching (dmHook.faceTurns)', () => {
-  it('one every 7 seconds or so, the picked one first, the others after it, never one twice', () => {
-    const turns = faceTurns(20.7, ['a', 'b', 'c', 'd'], 'c')
-    expect(turns.map((t) => t.id)).toEqual(['c', 'd', 'a'])
-    expect(turns[0].start).toBe(0)
-    expect(turns.at(-1)!.end).toBe(20.7)
-    for (let i = 1; i < turns.length; i++) expect(turns[i].start).toBeCloseTo(turns[i - 1].end)
+/** A words band that holds `word` (a grey level) at each look. */
+const bands = (words: number[]) => words.map((w) => new Float32Array(64).fill(w))
+
+describe("his recording's parts (dmHook.findParts)", () => {
+  it('where its step words change - as in his example: 1.9, 6.6, 11.2, 16.3 s', () => {
+    const at = [1.9, 6.6, 11.2, 16.3]
+    const looks = Array.from({ length: 207 }, (_, i) => 40 + 30 * at.filter((t) => i * 0.1 >= t - 1e-9).length)
+    expect(findParts(bands(looks), 0.1, 20.7).map((t) => Math.round(t * 10) / 10)).toEqual(at)
   })
 
-  it('with fewer takes than turns, each take once, longer', () => {
-    expect(faceTurns(30, ['a', 'b'], 'a').map((t) => [t.id, t.end])).toEqual([
-      ['a', 15],
-      ['b', 30],
+  it('a small flicker is no change, and one change spread over two looks is one', () => {
+    const looks = Array.from({ length: 100 }, (_, i) => (i === 30 ? 50 : 40) + (i >= 60 ? 30 : 0) + (i === 61 ? 30 : 0) + (i >= 80 ? 30 : 0))
+    expect(findParts(bands(looks), 0.1, 10)).toEqual([6, 8])
+  })
+
+  it('no words along its bottom: split evenly into the five parts', () => {
+    expect(findParts(bands(Array(100).fill(40)), 0.1, 10)).toEqual([2, 4, 6, 8])
+  })
+})
+
+describe('the take of him under each part (dmHook.partTakes)', () => {
+  const takes = { work: ['w1', 'w2'], type: ['t1'], chill: ['c1', 'c2'] }
+
+  it('working, typing, chilling, chilling through the edited video, working again - the picked ones first', () => {
+    const parts = partTakes([2, 6, 11, 16], 20, takes, { work: 'w2', chill: 'c2' })
+    expect(parts.map((p) => [p.id, p.start, p.end])).toEqual([
+      ['w2', 0, 2],
+      ['t1', 2, 6],
+      ['c2', 6, 11],
+      ['c1', 11, 16],
+      ['w1', 16, 20],
     ])
   })
 
-  it('a short recording: the picked take alone', () => {
-    expect(faceTurns(3, ['a', 'b'], 'b')).toEqual([{ id: 'b', start: 0, end: 3 }])
+  it('one chilling take: on through the edited video, one part', () => {
+    const parts = partTakes([2, 6, 11, 16], 20, { ...takes, chill: ['c1'] }, {})
+    expect(parts.map((p) => [p.id, p.start, p.end])).toEqual([
+      ['w1', 0, 2],
+      ['t1', 2, 6],
+      ['c1', 6, 16],
+      ['w2', 16, 20],
+    ])
+  })
+
+  it('no typing or chilling takes yet: working takes stand in', () => {
+    const parts = partTakes([2, 6, 11, 16], 20, { work: ['w1'], type: [], chill: [] }, {})
+    expect(parts).toEqual([{ id: 'w1', kind: 'work', start: 0, end: 20 }])
   })
 })
 

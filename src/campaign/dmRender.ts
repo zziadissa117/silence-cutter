@@ -4,16 +4,17 @@
 //          chat video over him (dmHook.CHAT_PLACE) - as long as the chat; his
 //          clip held on its last frame if it is shorter. His clip's sound and
 //          the chat's (the typing) both kept.
-//   Then   him watching on top, a different take every few seconds
-//          (dmHook.faceTurns), their sound left out; his screen recording
-//          under him, its own sound kept.
+//   Then   his screen recording on top, its own sound kept; him under it,
+//          the take that goes with each part of the recording (working,
+//          typing, chilling - dmHook.partTakes), the parts found where its
+//          step words change (dmHook.findParts); their sound left out.
 //   End    his end clip full screen with the call to action, silent - or, with
 //          no end clip, the call to action over the last seconds.
 //
 // Every clip is read alongside the clock (splitRender.TopFrames); the sound
 // is mixed once, before the frames. A song only when he turned music on.
 
-import { AudioSample, AudioSampleSource, canEncodeAudio, Mp4OutputFormat, Output, QUALITY_MEDIUM, VideoSample, VideoSampleSource } from 'mediabunny'
+import { AudioSample, AudioSampleSource, CanvasSink, canEncodeAudio, Mp4OutputFormat, Output, QUALITY_MEDIUM, VideoSample, VideoSampleSource, type InputVideoTrack } from 'mediabunny'
 
 import { SilenceCutError } from '../media/errors'
 import { createOutputSink } from '../media/outputSink'
@@ -21,7 +22,7 @@ import { MAX_CHANNELS, SAFE_SAMPLE_RATE, isSilenceCutSupported } from '../media/
 import { songStart } from './beatDrop'
 import { openClip, type Clip } from './clipParts'
 import { onEncodedPacketMatchingColour } from './colourCheck'
-import { chatBox, CTA_SEC, END_SEC, faceTurns } from './dmHook'
+import { chatBox, CTA_SEC, END_SEC, findParts, partTakes, WORDS_BAND, type TakeKind } from './dmHook'
 import { headlineFontReady } from './headlineFont'
 import type { VideoLook } from './look'
 import { FPS, soloMusicGain, verticalSize } from './montageRender'
@@ -43,13 +44,12 @@ export interface DmInput {
   hook: Blob
   /** The chat video over him. */
   chat: Blob
-  /** His screen recording: the bottom half. */
+  /** His screen recording: the top half. */
   screen: Blob
-  /** Him watching, on top: the take the mixing picked first,
-   *  then the others, each with its id. */
-  faces: { id: string; file: Blob }[]
-  /** The take the mixing picked. */
-  firstFace: string
+  /** His takes under it - working, typing, chilling - each with its id. */
+  takes: { id: string; kind: TakeKind; file: Blob }[]
+  /** The take of each kind the mixing picked (the others follow it). */
+  picked: Partial<Record<TakeKind, string>>
   /** Him at the end (the thumbs up); null: none. */
   end: Blob | null
   look: VideoLook
@@ -60,6 +60,30 @@ export interface DmInput {
   /** The call to action at the end; empty for none. */
   cta: string
   music: { audio: Blob; name: string; drop: number | null } | null
+}
+
+/** How often the recording's words band is looked at to find its parts. */
+const LOOK_SEC = 0.1
+
+/** The recording's words band, small and grey, every LOOK_SEC: where its
+ *  step words change are its parts (dmHook.findParts). */
+async function wordBands(track: InputVideoTrack, first: number, length: number): Promise<Float32Array[]> {
+  const w = 96
+  const h = 96
+  const sink = new CanvasSink(track, { width: w, height: h, fit: 'fill', poolSize: 1 })
+  const times = Array.from({ length: Math.max(1, Math.floor(length / LOOK_SEC)) }, (_, i) => first + i * LOOK_SEC)
+  const top = Math.floor(h * (1 - WORDS_BAND))
+  const out: Float32Array[] = []
+  for await (const wrapped of sink.canvasesAtTimestamps(times)) {
+    const band = new Float32Array(w * (h - top))
+    if (wrapped) {
+      const c = wrapped.canvas as OffscreenCanvas | HTMLCanvasElement
+      const g = (c.getContext('2d') as OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null)?.getImageData(0, top, w, h - top).data
+      if (g) for (let k = 0; k < band.length; k++) band[k] = (g[k * 4] + g[k * 4 + 1] + g[k * 4 + 2]) / 3
+    }
+    out.push(band)
+  }
+  return out
 }
 
 const gainTo = (planes: Float32Array[], lufs: number, most: number) => {
@@ -135,12 +159,10 @@ export async function renderDm(input: DmInput, onProgress?: (fraction: number) =
     const endFrames = end ? new TopFrames(end.video, end.first, endLen, false) : null
     readers.push(him, chatFrames, screenFrames, ...(endFrames ? [endFrames] : []))
 
-    // Him watching: one take after another, each opened for its turn.
-    const turns = faceTurns(
-      screenLen,
-      input.faces.map((f) => f.id),
-      input.firstFace,
-    )
+    // Him under the recording: the take for each of its parts, each opened for its turn.
+    const starts = findParts(await wordBands(screen.video, screen.first, screenLen).catch(() => []), LOOK_SEC, screenLen)
+    const ids = (kind: TakeKind) => input.takes.filter((t) => t.kind === kind).map((t) => t.id)
+    const turns = partTakes(starts, screenLen, { work: ids('work'), type: ids('type'), chill: ids('chill') }, input.picked)
     let turnAt = -1
     let face: { clip: Clip; frames: TopFrames } | null = null
     const faceAt = async (t: number) => {
@@ -153,13 +175,13 @@ export async function renderDm(input: DmInput, onProgress?: (fraction: number) =
           face = null
         }
         turnAt = i
-        const file = input.faces.find((f) => f.id === turns[i]?.id)?.file ?? input.faces[0]?.file
+        const file = input.takes.find((f) => f.id === turns[i]?.id)?.file ?? input.takes[0]?.file
         if (file) {
-          const clip = await openClip(file, 'take of you watching')
+          const clip = await openClip(file, 'take of you')
           face = { clip, frames: new TopFrames(clip.video, clip.first, lengthOf(clip), true) }
         }
       }
-      return face ? { frame: await face.frames.at(t - turns[i].start), clip: face.clip } : null
+      return face && turns[i] ? { frame: await face.frames.at(t - turns[i].start), clip: face.clip } : null
     }
 
     const videoSource = new VideoSampleSource({ codec: 'avc', quality: videoQuality(width, height, FPS), onEncodedPacket: onEncodedPacketMatchingColour })
@@ -212,10 +234,10 @@ export async function renderDm(input: DmInput, onProgress?: (fraction: number) =
           if (title) drawHeadline(ctx, title)
         } else if (t < hookLen + screenLen) {
           const into = t - hookLen
-          // Him on top, his recording under him (his ask, 2026-12-15).
-          const watching = await faceAt(into)
-          if (watching) fill(watching.frame, 0, 0, width, half, watching.clip)
-          fill(await screenFrames.at(into), 0, half, width, height - half, screen)
+          // His recording on top, him under it (his word, 2026-12-16).
+          fill(await screenFrames.at(into), 0, 0, width, half, screen)
+          const under = await faceAt(into)
+          if (under) fill(under.frame, 0, half, width, height - half, under.clip)
           if (!endFrames && cta && into >= screenLen - CTA_SEC) drawHeadline(ctx, cta)
         } else if (endFrames && end) {
           fill(await endFrames.at(t - hookLen - screenLen), 0, 0, width, height, end)

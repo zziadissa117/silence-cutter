@@ -22,6 +22,7 @@ import { within } from '../media/within'
 import { BUSY_ELSEWHERE, BUSY_RECHECK_MS, withWorkLock } from '../media/workLock'
 import { StallError, firstRestartFor } from './stallRestart'
 import { marksFor } from './countdown'
+import type { TakeKind } from './dmHook'
 import { describeVideo, traceLine, traceReset, traceStarted } from './renderTrace'
 import { healthAdvice, healthLine, mediaHealth } from './mediaProbe'
 import { lostPick, pickArrived, pickQuiet, pickSaved, whenPickGoesWrong } from '../pickWatch'
@@ -2343,14 +2344,22 @@ export function CampaignApp() {
           )
         } else if (next.montage?.bank?.dm && (next.montage.bank.steps?.length ?? 0) >= 3) {
           // DM: the chat over him typing, then his screen recording on top and
-          // him watching under it - the take picked first, his others after it.
-          const [chatStep, screenStep, faceStep, endStep] = next.montage.bank.steps!
-          const watching = (batchBank?.reactions ?? []).filter((r) => r.role === 'face' && (!jobFormat || r.formats?.includes(jobFormat.id)))
-          const takes = watching.some((r) => r.id === faceStep.file.id) ? watching : [faceStep.file, ...watching]
-          const [chat, screen, end] = await Promise.all([bankFileOf(chatStep.file), bankFileOf(screenStep.file), endStep ? bankFileOf(endStep.file) : Promise.resolve(null)])
-          const faces = (
-            await Promise.all(takes.map(async (t) => ({ id: t.id, file: (await bankFileOf(t).catch(() => null)) as Blob | null })))
-          ).filter((f): f is { id: string; file: Blob } => f.file !== null)
+          // him under it - working, typing, chilling: the takes picked first,
+          // his others of each kind after them. Each step known by its clip's part.
+          const picks = next.montage.bank.steps!.map((st) => st.file)
+          const chatFile = picks.find((f) => f.role === 'chat')
+          const screenFile = picks.find((f) => !f.role)
+          const endFile = picks.find((f) => f.role === 'end')
+          if (!chatFile || !screenFile) throw new Error('This DM video is missing its chat or its screen recording.')
+          const kindOf = (f: BankFile): TakeKind | null => (f.role === 'face' ? 'work' : f.role === 'type' ? 'type' : f.role === 'chill' ? 'chill' : null)
+          const mineToo = (batchBank?.reactions ?? []).filter((r) => kindOf(r) && (!jobFormat || r.formats?.includes(jobFormat.id)))
+          const pickedTakes = picks.filter((f) => kindOf(f))
+          const allTakes = [...pickedTakes, ...mineToo.filter((r) => !pickedTakes.some((p) => p.id === r.id))]
+          const [chat, screen, end] = await Promise.all([bankFileOf(chatFile), bankFileOf(screenFile), endFile ? bankFileOf(endFile) : Promise.resolve(null)])
+          const takes = (
+            await Promise.all(allTakes.map(async (t) => ({ id: t.id, kind: kindOf(t)!, file: (await bankFileOf(t).catch(() => null)) as Blob | null })))
+          ).filter((f): f is { id: string; kind: TakeKind; file: Blob } => f.file !== null)
+          const picked = Object.fromEntries(pickedTakes.map((f) => [kindOf(f)!, f.id])) as Partial<Record<TakeKind, string>>
           const track = await montageMusic(next)
           const drop = dropFor(batchBank, { syncDrop: true }, next.montage.bank.music?.id)
           setPhase('cutting', 0)
@@ -2360,8 +2369,8 @@ export function CampaignApp() {
                 hook: file,
                 chat,
                 screen,
-                faces,
-                firstFace: faceStep.file.id,
+                takes,
+                picked,
                 end,
                 music: track ? { ...track, drop } : null,
                 headlineText: hookText,
