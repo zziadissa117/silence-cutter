@@ -126,6 +126,61 @@ const CLIP_H = THUMB.height
 // the captions are in their sheet, the arrow over the toolbar).
 const ROWS_TOP = CLIP_TOP + CLIP_H + 8
 const ROW_H = 34
+/** A bar in its row, at full height (campaign.css: `.cuts.tiktok .tl-bar`). */
+const BAR_H = 28
+/** On one screen (fitScreen), the timeline keeps room for this many rows of
+ *  things put on at full height. */
+const ROWS_SHOWN = 3
+/** The thinnest a row gets while the screen has room for more timeline: a
+ *  bar of 20 px - still a fingertip's tap to pick, its ends to drag. */
+export const ROW_MIN = 24
+/** Thinner than this a row never gets, whatever the count (a bar of 2 px):
+ *  past it the rows would rather spill than vanish. */
+const ROW_LEAST = 4
+
+/** How the rows of things put on are laid out under the clips. */
+export interface RowLayout {
+  /** Each row's height, px. */
+  rowH: number
+  /** A bar's height in its row. */
+  barH: number
+  /** All the rows together: the ruler holds this much under the clips. */
+  rowsH: number
+  /** Thinner than full height. */
+  thin: boolean
+}
+
+/** The rows of things put on, on one screen: never slid up or down inside
+ *  the timeline (his report, 2026-12-16: "It should never be scrollable. It
+ *  should be maybe zoomed out a little"). Three rows or fewer at full
+ *  height, as before. More, and every row gets thinner together to fit the
+ *  room the timeline keeps for three; at ROW_MIN they stop thinning and the
+ *  timeline takes more of the screen (the video above it smaller) - but
+ *  never more than half of what the video and the rows share (`shared`,
+ *  measured: sharedRoom): past that they get thinner still. Every row shows. */
+export function rowLayout(rows: number, shared: number | null = null): RowLayout {
+  const n = Math.max(1, Math.ceil(rows))
+  if (n <= ROWS_SHOWN) return { rowH: ROW_H, barH: BAR_H, rowsH: n * ROW_H, thin: false }
+  const room = ROWS_SHOWN * ROW_H
+  let rowH = Math.max(ROW_MIN, Math.floor(room / n))
+  const most = Math.max(room, shared !== null && shared > 0 ? Math.floor(shared / 2) : Infinity)
+  if (n * rowH > most) rowH = Math.max(ROW_LEAST, Math.floor(most / n))
+  // The gap between two rows shrinks with them: 6 px of 34, at least 2.
+  const gap = Math.min(ROW_H - BAR_H, Math.max(2, Math.round((rowH * (ROW_H - BAR_H)) / ROW_H)))
+  return { rowH, barH: rowH - gap, rowsH: Math.max(room, n * rowH), thin: true }
+}
+
+/** What the video and the rows of things put on share on one screen, from
+ *  the screen as laid out: the video takes what the rest leaves, so its room
+ *  (`videoRoom`: from its top to the bottom of the part it sits in) and the
+ *  rows' (`rowsH`) together - less what spills past the screen's bottom
+ *  (the toolbar pushed under it: the video squeezed to nothing, its room
+ *  then less than nothing - the part it sits in no taller than its head).
+ *  Null while nothing is laid out. */
+export function sharedRoom(videoRoom: number, rowsH: number, spill: number): number | null {
+  if (videoRoom <= 0 && spill <= 0) return null
+  return Math.round(videoRoom + rowsH - Math.max(0, spill))
+}
 
 const clampPx = (px: number) => Math.min(MAX_PX, Math.max(MIN_PX, px))
 
@@ -741,6 +796,7 @@ function Bars({
   bars,
   px,
   top,
+  rowH = ROW_H,
   selected,
   onSelect,
   onGrip,
@@ -749,6 +805,8 @@ function Bars({
   px: number
   /** Where its first row is. */
   top: number
+  /** Each row's height (rowLayout: thinner when there are many). */
+  rowH?: number
   selected: string | null
   onSelect: (id: string) => void
   onGrip: (id: string, grip: BarGrip, down: ReactPointerEvent<HTMLElement>) => void
@@ -766,7 +824,7 @@ function Bars({
             role="button"
             aria-label={`${b.label} at ${formatPrecise(b.at)}`}
             className={`tl-bar ${b.kind}${on ? ' on' : ''}${movable ? ' movable' : ''}`}
-            style={{ left: b.at * px, width: Math.max(28, b.seconds * px), top: top + (row.get(b.id) ?? 0) * ROW_H }}
+            style={{ left: b.at * px, width: Math.max(28, b.seconds * px), top: top + (row.get(b.id) ?? 0) * rowH }}
             onClick={(e) => {
               e.stopPropagation()
               onSelect(b.id)
@@ -2031,6 +2089,8 @@ export function CutsEditor({
       // after, the rows slid up or down (by his finger, or to show what he
       // just put on), took the playhead back into it: the words just put on
       // gone, the bar just tapped out of sight (2026-12-16, tried). Left there.
+      // (The rows no longer slide since that day - every one always shows -
+      // but any scroll that leaves the timeline where it is is the same.)
       if (!spot && s.scrollLeft > 0 && Math.abs(rawPos(k, ends, tRef.current) - pos) * pxRef.current < 1.5) return
       followEnd(place.end.place, place.end.local)
       scrubEnd(place.end.place, place.end.local)
@@ -2371,19 +2431,9 @@ export function CutsEditor({
     })
   }, [selectedPic])
   // What he picks shows its bar in the timeline, its ends to drag (his report,
-  // 2026-12-15): on one screen the rows past the third slide up and down
-  // inside it, so a bar out of sight is slid up or down into it - never
-  // sideways (that would move the playhead).
-  useEffect(() => {
-    if (!fits || selectedPic === null) return
-    const s = strip.current
-    const bar = s?.querySelector<HTMLElement>('.tl-bar.on')
-    if (!s || !bar) return
-    const box = s.getBoundingClientRect()
-    const b = bar.getBoundingClientRect()
-    if (b.top < box.top) s.scrollTop -= box.top - b.top + 6
-    else if (b.bottom > box.bottom) s.scrollTop += b.bottom - box.bottom + 6
-  }, [selectedPic, fits])
+  // 2026-12-15): on one screen every row is always in sight (rowLayout) -
+  // nothing is slid up or down to show it (his report, 2026-12-16: "It
+  // should never be scrollable").
   /** A tap on a bar: it is picked, and the playhead stays where he left it
    *  (his ask, 2026-11-12: jumping to its start lost his place). */
   const pickPicture = (o: ManualPicture) => {
@@ -3553,6 +3603,33 @@ export function CutsEditor({
   const soundBars = overlays.filter(isSound).map((o): Bar => ({ id: o.id, at: lead + outputTime(keep, o.at), seconds: o.seconds, kind: 'sound', label: `♪ ${o.source.name}` }))
   const soundRows = overlayRows(soundBars).rows
   const rowCount = soundRows + overlayRows(bars).rows
+  /** What the video and the rows share on one screen, as laid out
+   *  (sharedRoom); null until measured. */
+  const [shared, setShared] = useState<number | null>(null)
+  /** The rows: on one screen every one always in sight, thinner when there
+   *  are many (rowLayout, his report 2026-12-16); anywhere else as they
+   *  always were, the page scrolling. */
+  const rowsLaid: RowLayout = fits ? rowLayout(rowCount, shared) : { rowH: ROW_H, barH: BAR_H, rowsH: rowCount * ROW_H, thin: false }
+  const dock = useRef<HTMLDivElement>(null)
+  // Measured while the video takes what the rest of the screen leaves - not
+  // while it has a size of its own (typing, the captions' sheet up, full
+  // screen): each time the rows change, and each time the video's box does
+  // (the phone turned, Safari's bars). The video's room is from its top to
+  // the bottom of the part it sits in (it is the last thing there).
+  useLayoutEffect(() => {
+    if (!fits || full || typing || document.documentElement.classList.contains('caption-sheet-up')) return
+    const head = top.current
+    const box = frameBox.current
+    const page = screen.current
+    const foot = dock.current
+    if (!head || !box || !page || !foot) return
+    const room = sharedRoom(
+      head.getBoundingClientRect().bottom - box.getBoundingClientRect().top,
+      rowsLaid.rowsH,
+      foot.getBoundingClientRect().bottom - page.getBoundingClientRect().bottom,
+    )
+    if (room !== null) setShared((was) => (was !== null && Math.abs(was - room) <= 1 ? was : room))
+  }, [fits, full, typing, rowsLaid.rowsH, frameSize.height])
   /** The Sound picker opened (the Overlay picker closing), or closed. In
    *  the video before, opened on his first moment (offBefore). */
   const openSounds = () => {
@@ -3841,10 +3918,19 @@ export function CutsEditor({
   return (
     <section
       ref={screen}
-      className={`screen cuts tiktok${typing ? ' typing' : ''}${quick ? ' quick' : ''}${full ? ' full' : ''}${fits ? ' fits' : ''}${floating || (fits && extraOpen) ? ' panel-open' : ''}${fits && (selectedPic !== null || endTapped !== null) ? ' picked' : ''}${endSpot ? ' at-end' : ''}`}
-      // On one screen, three rows of things put on show; more slide up and
-      // down inside the timeline.
-      style={fits ? ({ '--strip-max': `${ROWS_TOP + 3 * ROW_H + 8}px` } as CSSProperties) : undefined}
+      className={`screen cuts tiktok${typing ? ' typing' : ''}${quick ? ' quick' : ''}${full ? ' full' : ''}${fits ? ' fits' : ''}${floating || (fits && extraOpen) ? ' panel-open' : ''}${fits && (selectedPic !== null || endTapped !== null) ? ' picked' : ''}${endSpot ? ' at-end' : ''}${rowsLaid.thin ? ' rows-thin' : ''}`}
+      // On one screen the timeline keeps room for three rows of things put
+      // on; more, and they all get thinner to fit it (their bars' height,
+      // --bar-h), then the timeline takes more of the screen - every row
+      // always in sight, nothing sliding up or down (rowLayout).
+      style={
+        fits
+          ? ({
+              '--strip-max': `${ROWS_TOP + Math.max(ROWS_SHOWN * ROW_H, rowsLaid.rowsH) + 8}px`,
+              ...(rowsLaid.thin ? { '--bar-h': `${rowsLaid.barH}px` } : {}),
+            } as CSSProperties)
+          : undefined
+      }
       aria-label={`Cuts for ${name}`}
     >
       <div className="review-top" ref={top}>
@@ -4214,7 +4300,7 @@ export function CutsEditor({
             <div
               className="cuts-ruler"
               ref={ruler}
-              style={{ width: Math.max(1, fullLength * px), height: ROWS_TOP + rowCount * ROW_H + 8 }}
+              style={{ width: Math.max(1, fullLength * px), height: ROWS_TOP + rowsLaid.rowsH + 8 }}
               onClick={() => {
                 setSelected(null)
                 setSelectedPic(null)
@@ -4288,6 +4374,7 @@ export function CutsEditor({
                 bars={soundBars}
                 px={px}
                 top={ROWS_TOP}
+                rowH={rowsLaid.rowH}
                 selected={selectedPic}
                 onSelect={(id) => {
                   if (performance.now() - gripped.current < 400) return
@@ -4312,7 +4399,8 @@ export function CutsEditor({
               <Bars
                 bars={bars}
                 px={px}
-                top={ROWS_TOP + soundRows * ROW_H}
+                top={ROWS_TOP + soundRows * rowsLaid.rowH}
+                rowH={rowsLaid.rowH}
                 selected={selectedPic}
                 onSelect={(id) => {
                   if (performance.now() - gripped.current < 400) return
@@ -4345,7 +4433,7 @@ export function CutsEditor({
       {fits ? null : namingCard}
       {/* The toolbar, and on one screen the panel floating over the timeline
           just above it. */}
-      <div className="tl-dock">
+      <div className="tl-dock" ref={dock}>
         {floating ? (
           <FloatPanel>
             {noteCard}

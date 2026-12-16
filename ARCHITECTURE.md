@@ -734,7 +734,8 @@ editor (`endsOn`: not on the quick check, not `cutsOnly`):
   `goToHeadline` put it on his first moment exactly (`rawPos` = `lead`), the timeline lands on a whole pixel
   inside the clip before, and a row slid up or down fires `scroll` with `scrollLeft` unchanged (the picked bar
   slid into sight, his finger on the rows): taken for his finger, the playhead went back into the clip before -
-  his words just put on thrown away as he began typing, the bar just tapped not shown.
+  his words just put on thrown away as he began typing, the bar just tapped not shown. (The rows no longer
+  slide since 2026-12-16 - `rowLayout` - but the guard stays for any scroll that leaves the timeline where it is.)
 - Where the playhead opens (his answer, 2026-12-15, to "Open at the very start instead, so Play shows the clip
   first?": "Open at the very start"): on the clip before's first frame when there is one - `endSpot`/`endSpotRef`
   start at `endClips.openSpotFor(lead)` (a screen opened straight on the timeline editor), the first scroll goes
@@ -1193,8 +1194,8 @@ engine/                        the engine on Railway (Python): engine/ its code,
   headline's, a second tap too - `wordsTap`; Style: `panel` 'style', the row becomes Back + `HEADLINE_STYLES`);
   a sound -> Done/Volume/Whole video/Delete (Volume: `panel` 'volume', the row becomes Back + `.tl-volume`) -
   no box over the video or the timeline and no Starts/Ends (his report 2026-12-15); 'speed', 'style' and 'volume'
-  go with what is tapped (`goesWithTapped`); the picked bar is slid into sight inside the timeline (`scrollTop`
-  only); nothing -> Overlay (its first choice Words:
+  go with what is tapped (`goesWithTapped`); the picked bar is always in sight - on one screen every row is
+  (`rowLayout`, since 2026-12-16; it used to be slid into sight with `scrollTop`); nothing -> Overlay (its first choice Words:
   his own words), Sound, Extra edits (the row becomes Back/Pop-in/Zooms), Check N. One panel at a time: one
   `panel` state ('overlay' | 'sound' | 'speed' | 'extra'), so opening one closes the other; a clip, a bar or a
   thing on the video tapped closes it (its own tools come up), sliding the timeline doesn't (his ask 2026-12-15).
@@ -1224,8 +1225,21 @@ engine/                        the engine on Railway (Python): engine/ its code,
   `fitScreen` and `approve` to CutsEditor, `fitScreen` to CaptionReview; the quick check, the editor without
   captions and the `cutsOnly` clip timelines keep the old page). `.cuts.fits` is `position: fixed; inset: 0`, a
   flex column: `.review-top` (head row, then the frame: `flex: 1`, its width from `aspect-ratio: var(--ar)`),
-  the play row, the strip (`max-height: --strip-max`, three rows of bars, more scroll inside it), and
-  `.tl-dock` (the toolbar, with Approve pinned at its right in the default mode). The panels (Overlay and Sound
+  the play row, the strip (`max-height: --strip-max`, `overflow-y: hidden`: every row of bars always in it -
+  below), and
+  `.tl-dock` (the toolbar, with Approve pinned at its right in the default mode). The rows never slide up or
+  down (his report, 2026-12-16: "It should never be scrollable. It should be maybe zoomed out a little"):
+  `rowLayout(rowCount, shared)` gives each row's height - three or fewer at full height (`ROW_H` 34, bars 28,
+  the strip's room `ROWS_TOP + 3 * ROW_H + 8` as before: the same pixels); more, all thinner together to fit
+  that room (four: 25 px), down to `ROW_MIN` (24 px, bars 20), then the ruler (`rowsH`) grows past the room
+  and the video, which takes what the rest leaves, gets smaller - but never past half of `shared`, what the
+  video and the rows share, measured as laid out (`sharedRoom`: the frame's room from its top to the bottom of
+  `.review-top`, plus `rowsH`, less what the dock spills past the screen's bottom; a layout effect after each
+  change of `rowsH` and each resize of the frame, skipped while typing, full screen or with the captions'
+  sheet up): past it thinner still (`ROW_LEAST` 4). Thin rows put `.rows-thin` and `--bar-h` on the section
+  (bars, their words, pictures and ends, and "Add sound", sized from it); `--strip-max` is the ruler's own
+  height then. The bar picked is no longer slid into sight (`scrollTop` is never set: nothing to scroll to).
+  The panels (Overlay and Sound
   pickers, speeds, the note, Check N's list - built once as `speedsPanel`, `pickerPanel`, ... before the
   return) render in their old places outside fits mode and inside `FloatPanel` (`.tl-float`, `bottom: 100%`
   of the dock, its own scroll) in it; a new phone picture's name (the naming card) is the toolbar's own row

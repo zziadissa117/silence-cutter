@@ -260,9 +260,10 @@ describe('one screen, nothing to scroll (his ask, 2026-12-15)', () => {
     expect(host.querySelector('.tl-float .tl-speeds')).not.toBeNull()
   })
 
-  it('shows three rows of things put on, the rest sliding inside the timeline', async () => {
+  it('keeps room for three rows of things put on at full height (more get thinner: timelineRows.test.tsx)', async () => {
     await open({ fitScreen: true })
     expect(section().style.getPropertyValue('--strip-max')).toBe(`${24 + 56 + 8 + 3 * 34 + 8}px`)
+    expect(section().classList.contains('rows-thin')).toBe(false)
   })
 
   it('leaves the panels under the toolbar where the screen scrolls (the editor without captions, a batch clip)', async () => {

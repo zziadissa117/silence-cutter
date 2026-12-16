@@ -3,6 +3,44 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Edit screen: the timeline never scrolls up and down - with many things stacked, the rows get thinner
+- His report (2026-12-16): "Whenever we have, let's say, three overlays that are stacked on each other, I can
+  kind of scroll down in the timeline editor, which is not what we would want. ... It should never be
+  scrollable. It should be maybe zoomed out a little."
+- Now the timeline editor never slides up or down, however many things are put on at the same moment: every row
+  is always in sight. Up to three rows (the sound row, the headline, one more) nothing changes - the same to the
+  pixel. A fourth row: all the rows get a little thinner and fit in the same space, the video the same size.
+  Five or more: they stop at about a fingertip (bars 20 px tall instead of 28) and the timeline takes a little
+  more of the screen, the video above it a little smaller (18 px for five rows, 90 px for eight, on a 390 x 844
+  screen). It never takes more than half of what the video and the rows share: past that the rows get thinner
+  still (eight rows on a short 390 x 664 screen: bars 16 px, the video 58 px smaller). Fewer things again, and
+  it is back to the normal size.
+- A bar you tap is never slid into sight any more - it is always in sight. A thin bar is tapped and its arrows
+  dragged as before. Sliding through time (left and right) is as it was. The quick check, a batch clip's
+  timeline and the editor without captions are as they were.
+- Seen while trying it (not changed here): a sound's bar shows its name in its middle, not at its start (the
+  settings page's `.sound` look reaches the timeline's `tl-bar sound`), so a sound that runs to the end of the
+  video shows no name on the screen.
+- **Not tried on an iPhone.** One test: in the timeline editor, put three things on at the same moment under the
+  headline (Overlay -> Words, type, Done; Overlay -> a picture; Overlay -> another picture): all five rows show,
+  thinner, nothing below them; slide your finger up and down on the timeline - nothing moves; tap the bottom bar
+  and drag its arrow; delete two of them - back to the normal size.
+- Underneath: `CutsEditor` `rowLayout(rowCount, shared)` - three rows or fewer `ROW_H` 34 (bars 28) as before;
+  more, `floor(102 / rows)` down to `ROW_MIN` 24, the ruler (`rowsH`) then taller than the 3-row room, never
+  more than half of `shared` (thinner past it, `ROW_LEAST` 4); the gap between rows 6 of 34, at least 2.
+  `shared` is measured in a layout effect (`sharedRoom`: the frame's room from its top to the bottom of
+  `.review-top`, plus `rowsH`, less what the dock spills past the screen's bottom; skipped while typing, full
+  screen or with the captions' sheet up; again on each change of `rowsH` and each resize of the frame). The
+  bars' tops use `rowH` (`Bars` `rowH`); the ruler is `ROWS_TOP + rowsH + 8`; `--strip-max` the ruler's height
+  when thin (the 3-row room otherwise); `.rows-thin` and `--bar-h` size the bars, their words, pictures, ends and
+  "Add sound" (campaign.css); `.cuts.tiktok.fits .cuts-strip` is `overflow-y: hidden`. The effect that slid the
+  picked bar into sight (`scrollTop`) is gone. Only on one screen (`fits`): elsewhere the rows are as they were.
+  Tests: `timelineRows.test.tsx` (the row heights, the measure, the editor with 3, 4, 6 and 8 rows, a short
+  phone, picking a bar never sets `scrollTop` - fails with the old effect, Delete and Undo, the quick check and
+  the editor whose page scrolls). Demo mode at 390 x 844, 390 x 664 and 430 x 932 with 0, 3, 5 and 8 rows: 0 and
+  3 rows the same pixels as the deploy branch; a wheel and a finger swipe on the rows move nothing.
+- Ships with ./deploy.sh.
+
 ## DM format: your recording on top again, and you working, typing or chilling under each part of it
 - His words (2026-12-16): "I want to be at the bottom, and I want the screen recording to be on top", and
   "Me watching is not enough" - three kinds of takes of him: working, typing, chilling.
