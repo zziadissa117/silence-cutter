@@ -2706,7 +2706,17 @@ textarea.lines-input { resize: none; line-height: 1.35; overflow: hidden; }
    with room for the phrases (the timeline and toolbar are under the sheet). */
 html.caption-sheet-up .cuts.tiktok.fits:not(.full):not(.typing) .review-frame { flex: 0 0 auto; height: max(140px, calc(45dvh - env(safe-area-inset-top) - 62px)); }
 .cuts.tiktok.fits .tl-bar-row, .cuts.tiktok.fits .cuts-strip-wrap { flex: none; }
-.cuts.tiktok.fits .cuts-strip { max-height: var(--strip-max); overflow-y: auto; }
+/* The timeline never slides up or down (his report, 2026-12-16: "It should
+   never be scrollable"): every row is always in it (CutsEditor rowLayout). */
+.cuts.tiktok.fits .cuts-strip { max-height: var(--strip-max); overflow-y: hidden; }
+/* More than three rows: all of them thinner together ("maybe zoomed out a
+   little") - each bar, its words, its picture and its ends with it. */
+.cuts.tiktok.fits.rows-thin .tl-bar, .cuts.tiktok.fits.rows-thin .tl-add-sound { height: var(--bar-h); }
+.cuts.tiktok.fits.rows-thin .tl-bar { gap: 3px; font-size: min(12px, calc(var(--bar-h) * 0.62)); }
+.cuts.tiktok.fits.rows-thin .tl-add-sound { font-size: min(12.5px, calc(var(--bar-h) * 0.62)); }
+.cuts.tiktok.fits.rows-thin .tl-bar img { height: calc(var(--bar-h) - 6px); }
+.cuts.tiktok.fits.rows-thin .tl-bar.on { outline-width: 2px; outline-offset: 0; box-shadow: 0 0 0 2px rgb(255 255 255 / 0.15); }
+.cuts.tiktok.fits.rows-thin .tl-bar-end svg { height: min(14px, calc(var(--bar-h) - 4px)); }
 .cuts.tiktok.fits .tl-dock { display: block; position: relative; flex: none; margin: 0 -16px; }
 .cuts.tiktok.fits .tl-tools { margin: 0; align-items: center; padding: 6px 12px calc(env(safe-area-inset-bottom) + 6px); }
 .cuts.tiktok.fits .tl-tool { min-width: 58px; padding: 2px 4px; }
