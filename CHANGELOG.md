@@ -3,6 +3,35 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Edit screen, the timeline that never scrolls, tried hard: a screen made short all at once keeps the rows thin too
+- His report (2026-12-16): "When three pics are stacked against each other, it should not be scrollable at all.
+  It should never be scrollable. It should be maybe zoomed out a little." Tried hard in demo mode at 390 x 844,
+  390 x 664 and 430 x 932: a finger or a wheel on the rows, on a bar picked, on the headline's bar, the sounds,
+  the clips, the video and the toolbar; his words and the headline being typed; the captions' sheet open and
+  typed in; Extra edits; the Overlay picker; full screen and back; a video before and after; Undo / Redo; things
+  put on and taken off as fast as the taps go; 1 to 12 rows; Play. Nothing slid up or down anywhere. Thin bars
+  (down to 11 px) were tapped in the middle and at their edges, their ends and the whole bar dragged, Whole video
+  and Delete used - all worked. Three rows or fewer, the quick check and a batch clip's timeline are the same
+  pixels as before.
+- Broke, now fixed: the screen made much shorter all at once (the phone turned on its side, a window resized)
+  with many things stacked. On a screen about 480-520 px tall the video was squeezed out to nothing while the
+  rows stayed full size; on one too short even for three rows (320 px) the rows pushed the toolbar off the
+  bottom. Now the rows get thinner there too, the video keeps what is left, and the toolbar sits where three
+  rows always put it. On a phone held upright nothing changes.
+- Seen, not changed (it was there before): his words or the headline dragged to the very bottom of the video,
+  then typed - the phone slides the picture up a few pixels inside its box to show the box typed in, and it
+  stays slid after Done.
+- Not tried on an iPhone.
+- Underneath: `CutsEditor` `sharedRoom` is null only while nothing is laid out (every box at 0); a video
+  squeezed to nothing with the toolbar still on the screen (its room less than nothing, nothing spilled) is
+  measured now - it was taken for "not laid out" and the old, bigger value kept. `rowLayout` takes a measured
+  `shared` of 0 or less as no room past the three rows' - it set no limit at all. Tests
+  (`timelineRows.test.tsx`): the measure of a squeezed video, a screen with no room, the editor on 480 px and
+  320 px screens (all four fail before), every count of rows from 1 to 12 (each inside the timeline, none on
+  another, thinner past three), and nothing given a scroll up or down (`scrollTop`, `scrollIntoView` watched)
+  while bars are picked, deleted, undone and redone, and while Check N's list is used.
+- Ships with ./deploy.sh.
+
 ## Edit screen: the timeline never scrolls up and down - with many things stacked, the rows get thinner
 - His report (2026-12-16): "Whenever we have, let's say, three overlays that are stacked on each other, I can
   kind of scroll down in the timeline editor, which is not what we would want. ... It should never be

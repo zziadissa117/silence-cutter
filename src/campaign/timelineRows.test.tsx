@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { CutsEditor, ROW_MIN, rowLayout, sharedRoom } from './CutsEditor'
 import type { ManualPicture } from './manualPictures'
+import type { CutCheck } from './noiseCuts'
 
 // The music bank lives in the phone's database; none here.
 vi.mock('./musicBank', async (original) => ({ ...(await original<typeof import('./musicBank')>()), useMusicBank: () => [] }))
@@ -128,12 +129,13 @@ const words = (id: string): ManualPicture => ({ id, source: { kind: 'text', text
 const picture = (id: string): ManualPicture => ({ id, source: { kind: 'bank', pictureId: id }, at: 2, seconds: 3, position: 'middle', widthPct: 60 })
 const sound = (id: string): ManualPicture => ({ id, source: { kind: 'sound', from: 'bank', ref: id, name: id, volumeDb: -6 }, at: 2, seconds: 3, position: 'middle', widthPct: 0 })
 
-async function open({ overlays = [] as ManualPicture[], fitScreen = true, quick = false } = {}) {
+async function open({ overlays = [] as ManualPicture[], fitScreen = true, quick = false, checks = undefined as CutCheck[] | undefined } = {}) {
   await act(async () =>
     root.render(
       <CutsEditor
         fitScreen={fitScreen}
         quick={quick}
+        checks={checks}
         name="take.mov"
         file={null}
         duration={10}
@@ -268,5 +270,143 @@ describe('the timeline editor with many rows (his report, 2026-12-16)', () => {
     await open({ overlays: STACK, quick: true })
     expect(section().classList.contains('rows-thin')).toBe(false)
     expect(rowTops()).toEqual([0, 1, 2, 3, 4, 5].map((r) => ROWS_TOP + r * 34))
+  })
+})
+
+/** Laid out as on a screen `tall` px high: the play row (56), the timeline
+ *  (12 over its ruler), the toolbar (86) and three gaps of 8 under the part
+ *  the video sits in, which takes what they leave - nothing when they need
+ *  more than the screen, the toolbar then pushed past its bottom; the video
+ *  56 px down in that part, under the Back button. */
+function layAs(tall: number) {
+  const box = HTMLElement.prototype.getBoundingClientRect
+  HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+    const at = (top: number, bottom: number) => ({ top, bottom, left: 0, right: 390, width: 390, height: bottom - top, x: 0, y: top, toJSON: () => ({}) }) as DOMRect
+    const shown = document.querySelector<HTMLElement>('.cuts-ruler')
+    const rest = 56 + 12 + (shown ? parseFloat(shown.style.height) : 0) + 86 + 3 * 8
+    const part = Math.max(0, tall - rest)
+    const foot = Math.max(tall, rest)
+    if (this.classList.contains('review-top')) return at(0, part)
+    if (this.classList.contains('review-frame')) return at(56, Math.max(56, part))
+    if (this.matches('section.cuts')) return at(0, tall)
+    if (this.classList.contains('tl-dock')) return at(foot - 86, foot)
+    return box.call(this)
+  }
+  restore.push(() => {
+    HTMLElement.prototype.getBoundingClientRect = box
+  })
+}
+
+describe('a window too short for the rows (tried hard, 2026-12-16)', () => {
+  /** Eight rows: two sounds, the headline and five things at one moment. */
+  const EIGHT = [sound('a'), sound('b'), words('one'), words('two'), picture('m1'), picture('m2'), picture('m3')]
+
+  it('counts a video squeezed to nothing, the toolbar still on the screen, as measured - not unknown', () => {
+    // 390 x 500, eight rows of 24 px: the part the video sits in 34 px tall, under its 56 px head.
+    expect(sharedRoom(-22, 192, 0)).toBe(170)
+  })
+
+  it('keeps the rows in the room for three when the screen has no room even for that', () => {
+    expect(rowLayout(8, -10)).toEqual({ rowH: 12, barH: 10, rowsH: ROOM, thin: true })
+    expect(rowLayout(8, 0).rowsH).toBe(ROOM)
+  })
+
+  it('thins the rows rather than squeezing the video to nothing (a window 480 px tall)', async () => {
+    layAs(480)
+    await open({ overlays: EIGHT })
+    // Eight rows of 24 px would leave the part the video sits in 14 px, under
+    // its 56 px head. They and the video share 150 px: the rows keep the room
+    // for three, the video the other 48.
+    expect(ruler().style.height).toBe(`${ROWS_TOP + ROOM + 8}px`)
+    expect(rowTops()).toEqual([0, 1, 2, 3, 4, 5, 6, 7].map((r) => ROWS_TOP + r * 12))
+  })
+
+  it('pushes the toolbar no lower than three rows do on a screen too short for them (320 px)', async () => {
+    layAs(320)
+    await open({ overlays: EIGHT })
+    expect(ruler().style.height).toBe(`${ROWS_TOP + ROOM + 8}px`)
+    expect(section().style.getPropertyValue('--strip-max')).toBe(`${ROWS_TOP + ROOM + 8}px`)
+  })
+})
+
+describe('every count of rows, 1 to 12 (tried hard, 2026-12-16)', () => {
+  it('lays every row inside the timeline, none on another, thinner past three', async () => {
+    for (let k = 0; k <= 10; k++) {
+      // The "Add sound" lane, the headline and k things at one moment.
+      const n = k + 2
+      await open({ overlays: Array.from({ length: k }, (_, i) => (i % 2 ? picture(`p${i}`) : words(`w${i}`))) })
+      const { rowH, barH, rowsH, thin } = rowLayout(n)
+      expect(section().classList.contains('rows-thin')).toBe(thin)
+      expect(thin).toBe(n > 3)
+      // The bars from the second row down (the first is "Add sound"), a row apart.
+      expect(rowTops()).toEqual(Array.from({ length: n - 1 }, (_, r) => ROWS_TOP + (r + 1) * rowH))
+      expect(parseFloat((host.querySelector('.tl-add-sound') as HTMLElement).style.top)).toBe(ROWS_TOP)
+      // Every row inside the ruler, and the timeline as tall as the ruler: nothing past it to slide to.
+      const tall = parseFloat(ruler().style.height)
+      expect(tall).toBe(ROWS_TOP + rowsH + 8)
+      expect(ROWS_TOP + n * rowH).toBeLessThanOrEqual(tall - 8)
+      expect(parseFloat(section().style.getPropertyValue('--strip-max'))).toBeGreaterThanOrEqual(tall)
+      if (thin) expect(section().style.getPropertyValue('--bar-h')).toBe(`${barH}px`)
+      expect(barH).toBeLessThan(rowH)
+      await act(async () => root.unmount())
+      root = createRoot(host)
+    }
+  })
+
+  /** Every scroll up or down anything is given from here on. */
+  function watchScrolls(): string[] {
+    const slid: string[] = []
+    const top = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop')!
+    const into = Element.prototype.scrollIntoView
+    Object.defineProperty(Element.prototype, 'scrollTop', {
+      configurable: true,
+      get() {
+        return top.get!.call(this)
+      },
+      set(v: number) {
+        if (v !== 0) slid.push(`scrollTop ${String((this as Element).className)} = ${v}`)
+        top.set!.call(this, v)
+      },
+    })
+    Element.prototype.scrollIntoView = function (this: Element) {
+      slid.push(`scrollIntoView ${String(this.className)}`)
+    }
+    restore.push(() => {
+      Object.defineProperty(Element.prototype, 'scrollTop', top)
+      Element.prototype.scrollIntoView = into
+    })
+    return slid
+  }
+
+  it('never scrolls anything up or down: each bar picked, Done, Delete, Undo, Redo', async () => {
+    const slid = watchScrolls()
+    await open({ overlays: [...STACK, picture('m3'), words('three')] })
+    for (const label of ['♪ song', 'wait for it', 'one', 'two', 'Picture', 'three']) {
+      await tap([...host.querySelectorAll('.tl-bar')].find((b) => b.getAttribute('aria-label')?.startsWith(label)) ?? null)
+      expect(host.querySelector('.tl-bar.on')).not.toBeNull()
+      await tap(tool('Done'))
+    }
+    for (let i = 0; i < 3; i++) {
+      await tap(host.querySelectorAll('.tl-bar.picture, .tl-bar.words')[0] ?? null)
+      await tap(tool('Delete'))
+    }
+    for (let i = 0; i < 3; i++) await tap(host.querySelector('button[aria-label="Undo"]'))
+    for (let i = 0; i < 2; i++) await tap(host.querySelector('button[aria-label="Redo"]'))
+    expect(slid).toEqual([])
+  })
+
+  it('floats Check N’s list over the rows: going to a sound, cutting it - nothing under it moves', async () => {
+    const slid = watchScrolls()
+    await open({ overlays: [...STACK, picture('m3')], checks: [{ start: 6, end: 6.5, kind: 'long-sound', cut: false }] })
+    const tall = ruler().style.height
+    const tops = rowTops()
+    await tap(tool('Check 1'))
+    expect(host.querySelector('.tl-float .cuts-checks')).not.toBeNull()
+    await tap(host.querySelector('.tl-float .cuts-check-main'))
+    await tap([...host.querySelectorAll('.tl-float .cuts-check button')].find((b) => /cut it/i.test(b.textContent ?? '')) ?? null)
+    expect(host.querySelector('.tl-float .cuts-check-title')?.textContent).toMatch(/cut$/)
+    expect(ruler().style.height).toBe(tall)
+    expect(rowTops()).toEqual(tops)
+    expect(slid).toEqual([])
   })
 })

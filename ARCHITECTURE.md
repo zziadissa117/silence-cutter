@@ -1236,7 +1236,13 @@ engine/                        the engine on Railway (Python): engine/ its code,
   video and the rows share, measured as laid out (`sharedRoom`: the frame's room from its top to the bottom of
   `.review-top`, plus `rowsH`, less what the dock spills past the screen's bottom; a layout effect after each
   change of `rowsH` and each resize of the frame, skipped while typing, full screen or with the captions'
-  sheet up): past it thinner still (`ROW_LEAST` 4). Thin rows put `.rows-thin` and `--bar-h` on the section
+  sheet up): past it thinner still (`ROW_LEAST` 4). A screen with no room even for three rows (`shared` 0 or
+  less) keeps the room for three, the toolbar no lower than three rows put it, and `sharedRoom` is null only
+  while nothing is laid out (every box at 0): a video squeezed to nothing with the toolbar still on the screen
+  is measured, its room less than nothing (tried hard, 2026-12-16: a window made short at once - turned, Safari's
+  bars - was taken for "not laid out" and the rows kept squeezing the video out; on one too short even for
+  three rows `shared` of 0 or less set no limit at all and the rows pushed the toolbar off the screen). Thin
+  rows put `.rows-thin` and `--bar-h` on the section
   (bars, their words, pictures and ends, and "Add sound", sized from it); `--strip-max` is the ruler's own
   height then. The bar picked is no longer slid into sight (`scrollTop` is never set: nothing to scroll to).
   The panels (Overlay and Sound
