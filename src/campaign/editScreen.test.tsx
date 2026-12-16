@@ -624,6 +624,21 @@ describe('captions on the hook (his ask, 2026-12-15)', () => {
     expect(sheetPhrases()).toEqual(['This app rocks.'])
   })
 
+  it('every word said under the headline, the switch left off: Timeline editor is still a tap away (2026-12-16)', () => {
+    const onDay = vi.fn()
+    act(() => root.render(<Video onDay={onDay} heard={words.slice(0, 3)} cut={whole} />))
+    expect(host.textContent).toContain('Every word is said while the headline is up')
+    // Approve and Timeline editor side by side, as on the cards' quick check.
+    expect(host.querySelector('.quick-foot')).not.toBeNull()
+    expect(button('Approve')).toBeTruthy()
+    act(() => button('Timeline editor')!.click())
+    expect(button('Timeline editor')).toBeFalsy()
+    expect(host.querySelector('.caption-sheet-open')).not.toBeNull()
+    act(() => (host.querySelector('.caption-sheet-open') as HTMLButtonElement).click())
+    expect(sheetPhrases()).toEqual([])
+    expect(document.querySelector('.caption-sheet')?.textContent).toContain('Every word is said while the headline is up')
+  })
+
   it('every word said under the headline, switched off on the timeline editor: the switch stays in the sheet, to switch on again', () => {
     const onDay = vi.fn()
     act(() => root.render(<Video onDay={onDay} heard={words.slice(0, 3)} cut={whole} />))

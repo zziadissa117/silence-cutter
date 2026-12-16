@@ -736,11 +736,30 @@ export function CaptionReview({
           {hook ? 'Every word is said while the headline is up, so none of them get captions.' : 'No words were heard in this video, so there are no captions to check.'}
         </p>
         {clips}
-        {/* Every word said under the headline: switched on, they show. */}
-        {hook ? <HookSwitch hook={hook} disabled={checking} /> : null}
-        <button type="button" className="btn primary wide" onClick={() => onApprove(words)}>
-          {approveLabel}
-        </button>
+        {embedded && quick && onTimeline ? (
+          // The quick check with nothing to check: its foot as the cards' -
+          // the timeline editor still a tap away. Only Approve was here, so a
+          // video with every word under the headline (or none heard) could
+          // not be opened on the timeline from it (2026-12-16, tried).
+          <div className="editor-foot sticky quick-foot">
+            {/* Every word said under the headline: switched on, they show. */}
+            {hook ? <HookSwitch hook={hook} disabled={checking} /> : null}
+            <button type="button" className="btn primary wide" onClick={() => onApprove(words)}>
+              {approveLabel}
+            </button>
+            <button type="button" className="btn wide" onClick={() => onTimeline()}>
+              Timeline editor
+            </button>
+          </div>
+        ) : (
+          <>
+            {/* Every word said under the headline: switched on, they show. */}
+            {hook ? <HookSwitch hook={hook} disabled={checking} /> : null}
+            <button type="button" className="btn primary wide" onClick={() => onApprove(words)}>
+              {approveLabel}
+            </button>
+          </>
+        )}
       </section>
     )
   }

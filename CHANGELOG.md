@@ -3,6 +3,19 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Edit screen: the quick check always has Timeline editor, also when there is nothing to check
+- Found while trying his answers hard (2026-12-16): a video with every word said while the headline is up (or
+  none heard), "Captions on the hook" left off, had only Approve on the quick check - no Timeline editor, so it
+  could not be opened on the timeline from there (no video before or after, nothing put on, no cut changed).
+  Now Approve and Timeline editor sit side by side there, as on the cards' quick check; the timeline editor opens
+  as with no card up (on the video before when there is one). Nothing else on the quick check changes, and the
+  page without the quick check (a batch clip's check) is as it was.
+- Not tried on an iPhone.
+- Underneath: `CaptionReview`'s no-words branch, embedded and `quick` with `onTimeline`, renders the cards' own
+  foot (`editor-foot sticky quick-foot`: the hook switch, Approve, Timeline editor). Test: `editScreen.test.tsx`
+  "every word said under the headline, the switch left off: Timeline editor is still a tap away" (fails before).
+- Ships with ./deploy.sh.
+
 ## Edit screen, "Jump and open" and "On that phrase" tried hard: what is put on there stays on you, a fix being typed in a card ends
 - His answers (2026-12-16): "Jump and open" - "Tapping Overlay or Sound while on the video before moves to your
   first word and opens it. No slide." - and "On that phrase" - "With a caption card showing, it opens on that
