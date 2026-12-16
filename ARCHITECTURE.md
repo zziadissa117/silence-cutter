@@ -728,14 +728,22 @@ editor (`endsOn`: not on the quick check, not `cutsOnly`):
   playhead back in it, the panel open over it) - then the tool opens as if tapped there. Extra edits never had
   the note. In the clip after, Overlay and Sound - and a pick from a picker left open in either clip - say to
   move onto his video (`ON_END_CLIP`, gone with `leaveEnd`); the headline's bar and a bar tapped take the
-  playhead onto his video.
+  playhead onto his video. Every scroll after such a move too (tried hard, 2026-12-16): on his own video
+  (`!spot`), a scroll within 1.5 px of where the playhead is that `placeAt` puts in a clip joined on is left
+  alone - the mirror of the guard below for a playhead put in a clip. The jump, `pickPicture` and
+  `goToHeadline` put it on his first moment exactly (`rawPos` = `lead`), the timeline lands on a whole pixel
+  inside the clip before, and a row slid up or down fires `scroll` with `scrollLeft` unchanged (the picked bar
+  slid into sight, his finger on the rows): taken for his finger, the playhead went back into the clip before -
+  his words just put on thrown away as he began typing, the bar just tapped not shown.
 - Where the playhead opens (his answer, 2026-12-15, to "Open at the very start instead, so Play shows the clip
   first?": "Open at the very start"): on the clip before's first frame when there is one - `endSpot`/`endSpotRef`
   start at `endClips.openSpotFor(lead)` (a screen opened straight on the timeline editor), the first scroll goes
   there; without one, on his first moment as before. `laidEnds` (keyed on `lead`, `tail`, `quick` and the clip
   before's id) asks `endClips.beforeMove`: `start` - the clip before came (the timeline editor shown from the
   quick check, the +, Undo / Redo, another in its place): `followEnd('before', 0)`; `his` - it went (Delete,
-  Undo / Redo, its file not on the phone): `headTo` his first moment (`nearestRaw`), its `t` state set at once.
+  Undo / Redo, its file not on the phone): `headTo` his first moment (`nearestRaw`), its `t` state set at once -
+  except its file found gone (`endFiles[id] === null`, read as the timeline editor first shows it) with the
+  playhead on his own video (a caption card's phrase): it stays on his moment (tried hard, 2026-12-16).
   Either way a Play running is stopped first (`stopRef`) and the canvas it drew last taken down. Anything else
   (the clip after, Muted, any other Undo) leaves the playhead where it is. The quick check never shows the clips
   (`endsOn`), so it is unchanged. `.at-end` hides his own video too (black while the clip's view is read off the
@@ -755,7 +763,10 @@ editor (`endsOn`: not on the quick check, not `cutsOnly`):
   loaded (`onLoadedMetadata`) never waits on a seek sent to the copy before (`seeking.busy` cleared): the
   recording is read again as the edit screen opens after Back (`CampaignApp` `reviewFile`), and the card's
   seek, dying with the first copy, left the quick check's picture on the first frame under the card (seen in
-  demo mode, 2026-12-16).
+  demo mode, 2026-12-16). A fix being typed in the card ends as Timeline editor is tapped (`onTyping(false)`):
+  the card's input goes without a blur, and `typing` left on kept the timeline editor in the keyboard's layout
+  (`.cuts.typing`: the video 22svh, the captions' arrow hidden) - so on the deploy branch too (tried hard,
+  2026-12-16).
 - The clips at the ends as the video has them (`ends.start`, the questions page's `job.day.clips`) are read
   again while nothing at the ends has been changed on this screen (`endsChanged`, set by `applyEnds`): a video
   before or after picked on the questions page, still being kept (`clips.addClip`) when Next was tapped, is

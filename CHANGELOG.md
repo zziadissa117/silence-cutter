@@ -3,6 +3,60 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Edit screen, "Jump and open" and "On that phrase" tried hard: what is put on there stays on you, a fix being typed in a card ends
+- His answers (2026-12-16): "Jump and open" - "Tapping Overlay or Sound while on the video before moves to your
+  first word and opens it. No slide." - and "On that phrase" - "With a caption card showing, it opens on that
+  phrase. With no card showing, it opens at 0:00 on the video before." Tried hard on top of them, in demo mode at
+  390x844 (Chrome for Testing) and in tests: Overlay, Sound and Extra edits in the video before at 0, in its
+  middle, on its last frame, while Play plays it, on the angle's, a muted one, right after the +, after Undo and
+  Redo of it, two quick taps, Sound closed with Cancel; what is put on there next to the same thing put on after
+  sliding there by hand; the video after and your own video next to the deploy branch; the quick check's first
+  card, a later one, one being fixed, its phrase playing, Claude reading, every caption right, past the last,
+  Go through them again, captions on the hook switched, Back and Next; a video with no video before next to the
+  deploy branch (the same). All held but four, now fixed:
+- After Overlay or Sound took you onto your first word, with a video before not a whole number of the timeline's
+  dots long (most real ones - a 3.367 s clip in the tests), anything that slid the timeline's rows up or down
+  took the playhead back into the video before: Words put on with three rows already there (the rows slide up
+  to show the new one) vanished as you started typing - nothing put on, the video before's last frame on the
+  screen; your finger sliding the rows did the same. Now the playhead stays on you.
+- Tapping a bar at your first word (what Overlay or Sound just put there) or the headline's bar while in the
+  video before took the playhead onto you and straight back into the video before's last frame: what you tapped
+  picked but not shown. It was so before; it is more likely now that things go on there. Now it lands on you.
+- A caption card showing, but the video before no longer on the phone (its file gone): the timeline editor
+  opened on your first word, not on the phrase. Now on the phrase (the video before is left out, as always).
+- A fix being typed in a caption card (no Done) when you tap Timeline editor: the editor stayed in the
+  keyboard's layout - the video small, the captions' up arrow gone - for the rest of that visit. It was so
+  before. Now it opens as usual.
+- Still as it was (for you to decide): with Overlay's or Sound's panel already open, sliding back into the video
+  before and then picking something says "Move the playhead onto your own video" (the panel even reads "Put on
+  at 0:01.000" there). And a video with no captions at all (no words heard, or every word under the headline)
+  has no Timeline editor button on the quick check - only Approve.
+- **Not tried on an iPhone.** One test: a video with a video before, Timeline editor, Overlay (onto your first
+  word), Words, type, Done - three more times, so the rows have to slide: every one stays, the playhead on you.
+  Then slide back into the video before and tap one of their bars: you land on it, its words showing.
+- Underneath:
+  - `CutsEditor` `onScroll`: on his own video (`!spot`), a scroll within 1.5 px of where the playhead is that
+    `placeAt` puts in a clip joined on is left alone - the mirror of the guard for a playhead put in a clip.
+    The jump (`offBefore`), a bar tapped from the clip before (`pickPicture`) and the headline's bar
+    (`goToHeadline`) put the playhead on his first moment exactly (`rawPos` = `lead`, 370.33 px for 3.367 s);
+    the timeline lands on a whole pixel (370), and `scrollHereOwn`'s `ownScroll` only covered the first scroll
+    event. A row slid up or down fires `scroll` with `scrollLeft` unchanged (the picked bar slid into sight:
+    `scrollTop` 26, then 34, in demo mode at both 1x and 3x), and `onScroll` took 370 for his finger:
+    `followEnd('before', 3.364)`, `.at-end`, the words being typed thrown away.
+  - `laidEnds`: `beforeMove` says `his` because the clip before's file came back empty (`endFiles[id] ===
+    null`, read only as the timeline editor first shows it) while the playhead is on his own video - a caption
+    card's phrase: no move, `scrollHere` keeps his moment. In the clip before (no card), `toHisFirst` as ever.
+  - `QuickCheck`'s Timeline editor calls `onTyping(false)` first: the card's input unmounts without a blur, so
+    `CaptionReview`'s `typing` stayed on, and with it `EditScreen` `typing` -> `.cuts.typing` (`.review-frame`
+    22svh, `.caption-sheet-open` hidden) - the same on the deploy branch.
+  - Tests: `endClipsEditor.test.tsx` "tried hard (2026-12-16)" (the rows slid after Overlay's jump with Words
+    being typed, after Sound's, a picture's and the headline's bar from the clip before, what Overlay puts on
+    after its jump the same as by hand, a card with the clip before's file gone); `clipOpenStart.test.tsx` a fix
+    being typed in the card, with and without a video before. Five fail on the code before. Demo mode: the four
+    Words put on one after another at 1x and 3x (two of the four lost before), the bars tapped, a song from the
+    music bank put on after Sound's jump and played from 0, the deploy branch's quick check, Overlay, Sound and
+    the video after's note step for step the same with no video before.
+
 ## Edit screen: Overlay and Sound jump off the video before; Timeline editor opens on the caption card's phrase (his answers)
 - Asked "With a video before, the timeline editor now opens on that video. Tapping Overlay or Sound there says
   "Move the playhead onto your own video", so you have to slide first. Should Overlay and Sound jump to your first

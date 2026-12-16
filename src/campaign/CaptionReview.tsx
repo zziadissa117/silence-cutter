@@ -1390,8 +1390,18 @@ function QuickCheck({
         </button>
         {onTimeline ? (
           // The card up (its phrase on the video), or none: the reading
-          // card, the done card, past the last one.
-          <button type="button" className="btn wide" onClick={() => onTimeline(checking || done ? undefined : k)}>
+          // card, the done card, past the last one. A fix being typed in the
+          // card ends here: left on, the timeline editor stayed in the
+          // keyboard's layout - the video small, the captions' arrow gone
+          // (2026-12-16, tried; it was so before).
+          <button
+            type="button"
+            className="btn wide"
+            onClick={() => {
+              onTyping(false)
+              onTimeline(checking || done ? undefined : k)
+            }}
+          >
             Timeline editor
           </button>
         ) : null}

@@ -1385,3 +1385,115 @@ describe('the timeline editor shown from the quick check with a caption card up:
     expect(timer()).toBe('0:03.000 / 0:17.000')
   })
 })
+
+// Both answers tried hard (2026-12-16) - "Jump and open" and "On that phrase".
+describe('tried hard (2026-12-16): Overlay and Sound jumping onto him, the timeline editor opening on the card', () => {
+  const BOTH: EndState = { picks: { before: 'hook', after: 'showcase' }, mute: {} }
+  /** The video before not a whole number of pixels long: 2.537 s, 279.07 px. */
+  const ODD_BEFORE: EndState = { picks: { before: 'odd' }, mute: {} }
+  const atEnd = () => host.querySelector('section.cuts')!.classList.contains('at-end')
+  const typingBox = () => host.querySelector('textarea.headline-typing')
+  /** The rows of what is put on slid up or down inside the timeline - by his
+   *  finger, or to show a bar just picked: the timeline not moved sideways. */
+  async function rows(top: number) {
+    const strip = host.querySelector('.cuts-strip') as HTMLElement
+    strip.scrollTop = top
+    await act(async () => strip.dispatchEvent(new Event('scroll')))
+    await act(async () => new Promise((r) => setTimeout(r, 150)))
+  }
+  async function card(control: { current: CutsControl | null }, at: number) {
+    await act(async () => control.current!.seek(at))
+    await act(async () => new Promise((r) => setTimeout(r, 150)))
+  }
+
+  it('Overlay jumps onto him, Words put on there: the rows sliding up to show its bar, or slid by his finger, leave the playhead on him - the words being typed stay', async () => {
+    await open({ start: ODD_BEFORE })
+    await tap(tool('Overlay'))
+    expect(timer()).toBe('0:02.537 / 0:12.537')
+    // The jump's own scroll lands on a whole pixel, inside the video before: 279 of 279.07.
+    await slide(279)
+    expect(atEnd()).toBe(false)
+    await tap(host.querySelector('.pic-picker button.pic-words'))
+    expect(typingBox()).not.toBeNull()
+    // Its bar in a row out of sight: the rows slid up to show it.
+    await rows(34)
+    expect(atEnd()).toBe(false)
+    expect(timer()).toBe('0:02.537 / 0:12.537')
+    expect(typingBox()).not.toBeNull()
+    // His finger sliding the rows back down: the same.
+    await rows(0)
+    expect(atEnd()).toBe(false)
+    expect(timer()).toBe('0:02.537 / 0:12.537')
+    // His finger sliding the timeline sideways into the video before: in it, as ever.
+    await slide(200)
+    expect(atEnd()).toBe(true)
+    expect(timer()).toBe('0:01.818 / 0:12.537')
+  })
+
+  it('Sound jumps onto him, then the rows slid: on him still, Sound open there', async () => {
+    await open({ start: ODD_BEFORE })
+    await tap(tool('Sound'))
+    await slide(279)
+    await rows(20)
+    expect(atEnd()).toBe(false)
+    expect(timer()).toBe('0:02.537 / 0:12.537')
+    expect(host.querySelector('.pic-picker.sound-picker .group-title')?.textContent).toBe('Add a sound at 0:02.537')
+  })
+
+  it("a bar at his first moment - a picture, the headline - tapped from the video before: the playhead on him, its scroll landing a hair inside the video before leaves it there", async () => {
+    const overlays: ManualPicture[] = [{ id: 'p1', source: { kind: 'phone', name: 'logo.png', type: 'image/png' }, at: 0, seconds: 3, position: 'middle', widthPct: 40 }]
+    await open({ start: ODD_BEFORE, overlays })
+    expect(atEnd()).toBe(true)
+    await tap(host.querySelector('.tl-bar.picture'))
+    await slide(279)
+    expect(atEnd()).toBe(false)
+    expect(timer()).toBe('0:02.537 / 0:12.537')
+    await tap(tool('Done'))
+    await slide(100)
+    expect(atEnd()).toBe(true)
+    await tap(host.querySelector('.tl-bar.headline'))
+    await slide(279)
+    expect(atEnd()).toBe(false)
+    expect(timer()).toBe('0:02.537 / 0:12.537')
+  })
+
+  it('what Overlay puts on after its jump is put on exactly as one put on there by hand, sliding there first', async () => {
+    const photo = async () => {
+      const input = host.querySelector('.pic-picker input[type="file"]') as HTMLInputElement
+      Object.defineProperty(input, 'files', { configurable: true, value: [new File(['png'], 'logo.png', { type: 'image/png' })] })
+      await act(async () => input.dispatchEvent(new Event('change', { bubbles: true })))
+      await act(async () => {})
+    }
+    for (const initial of [[{ start: 2.005, end: 10 }], [{ start: 1.237, end: 4 }, { start: 5, end: 9 }]]) {
+      await open({ start: BOTH, initial })
+      await tap(tool('Overlay'))
+      await photo()
+      const jumped = (host.querySelector('.tl-bar.on') as HTMLElement).style.left
+      const jumpedTimer = timer()
+      await open({ start: BOTH, initial })
+      await slide(3 * 110)
+      await tap(tool('Overlay'))
+      await photo()
+      expect((host.querySelector('.tl-bar.on') as HTMLElement).style.left).toBe(jumped)
+      expect(timer()).toBe(jumpedTimer)
+    }
+  })
+
+  it('a card up, the video before not on this phone after all (its file gone): on the phrase still, the video before left out - with no card, on his first moment', async () => {
+    const control: { current: CutsControl | null } = { current: null }
+    const gone = async (id: string) => (id === 'hook' ? null : new Blob([id], { type: 'video/mp4' }))
+    const screen = await open({ quick: true, start: BOTH, control, load: gone })
+    await card(control, 5.02)
+    await screen.toTimeline(5.02)
+    expect(tile('before')).toBeNull()
+    expect(atEnd()).toBe(false)
+    expect(timer()).toBe('0:05.020 / 0:14.000')
+
+    const none = await open({ quick: true, start: BOTH, control, load: gone })
+    await card(control, 5.02)
+    await none.toTimeline()
+    expect(tile('before')).toBeNull()
+    expect(atEnd()).toBe(false)
+    expect(timer()).toBe('0:00.000 / 0:14.000')
+  })
+})

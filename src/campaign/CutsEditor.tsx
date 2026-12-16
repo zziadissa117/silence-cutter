@@ -1767,7 +1767,13 @@ export function CutsEditor({
     const was = laidEnds.current
     if (was.lead === lead && was.tail === tail && was.quick === quick && was.before === beforeId) return
     laidEnds.current = { lead, tail, quick, before: beforeId }
-    const move = beforeMove({ id: was.before, lead: was.lead }, { id: beforeId, lead })
+    const moved = beforeMove({ id: was.before, lead: was.lead }, { id: beforeId, lead })
+    // The video before not on this phone after all - its file, read as the
+    // timeline first showed it, gone: it went by itself, not by him. With the
+    // playhead on his own video (where a caption card put it), it stays on
+    // his moment - taken to his first moment, the phrase was lost
+    // (2026-12-16, tried). In the video before, on his first moment as ever.
+    const move = moved === 'his' && !endSpotRef.current && was.before !== null && endFilesRef.current[was.before] === null ? null : moved
     const card = move === 'start' && was.quick && !quick ? phraseAtRef.current : null
     if (move) dropPlay()
     if (card !== null) {
@@ -2018,6 +2024,14 @@ export function CutsEditor({
     // on his own, his moment there - past his last frame, on it.
     const place = placeAt(k, ends, pos)
     if ('end' in place) {
+      // The same on his own video, a hair from a video joined on: put on his
+      // first moment, right after the video before (Overlay or Sound tapped
+      // in it, a bar or the headline tapped from it), the timeline lands on
+      // a whole pixel a hair inside the video before - and every scroll
+      // after, the rows slid up or down (by his finger, or to show what he
+      // just put on), took the playhead back into it: the words just put on
+      // gone, the bar just tapped out of sight (2026-12-16, tried). Left there.
+      if (!spot && s.scrollLeft > 0 && Math.abs(rawPos(k, ends, tRef.current) - pos) * pxRef.current < 1.5) return
       followEnd(place.end.place, place.end.local)
       scrubEnd(place.end.place, place.end.local)
       return

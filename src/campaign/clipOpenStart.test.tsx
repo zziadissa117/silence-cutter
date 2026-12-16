@@ -568,4 +568,29 @@ describe('the quick check, then Timeline editor, with a video before (his answer
     expect(runs[runs.length - 1].stopped).toBe(false)
     expect(button('Pause')).not.toBeUndefined()
   })
+
+  it("a fix being typed in the card as Timeline editor is tapped (no Done): the editor opens on the phrase, not left in the keyboard's layout - the video small, the captions' arrow gone (tried, 2026-12-16; it was so before)", async () => {
+    const typing = () => host.querySelector('section.cuts')!.classList.contains('typing')
+    for (const start of [before, { picks: {}, mute: {} }] as EndState[]) {
+      act(() => root.unmount())
+      root = createRoot(host)
+      await act(async () => root.render(<Flow start={start} said={said} check={unsure} />))
+      await click(button('Edit'))
+      await click(button('Next'))
+      await click(button('Fix'))
+      const input = host.querySelector('input.quick-fix') as HTMLInputElement
+      await act(async () => input.focus())
+      const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+      await act(async () => {
+        setValue.call(input, 'Get it right now.')
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      expect(typing()).toBe(true)
+      await click(button('Timeline editor'))
+      expect(host.querySelector('.cuts.quick')).toBeNull()
+      expect(typing()).toBe(false)
+      expect(atEnd()).toBe(false)
+      expect(timer()).toBe(start.picks.before ? '0:05.020 / 0:07.000' : '0:02.020 / 0:04.000')
+    }
+  })
 })
