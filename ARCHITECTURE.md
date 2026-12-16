@@ -719,8 +719,16 @@ editor (`endsOn`: not on the quick check, not `cutsOnly`):
   `followOverlays(to, at)`), React told only coming in or going out (and as `t`, at idle / redraw moments).
   Still, the clip's own `<video class="end-view">` shows its frame (`scrubEnd`/`seekEnd`, `fastSeek` while
   moving, from its `first` frame; `load()` asked once its file is set, as for his own video on iOS; full
-  screen, in the box his picture takes, not the whole phone). Overlay, Sound and their picks say to move onto his video (`ON_END_CLIP`,
-  gone with `leaveEnd`); the headline's bar and a bar tapped take the playhead onto his video.
+  screen, in the box his picture takes, not the whole phone). Overlay or Sound tapped in the clip before (his
+  answer, 2026-12-16, to "Should Overlay and Sound jump to your first word and open by themselves?": "Jump and
+  open"): `offBefore` - a Play running stopped and its canvas taken down (`dropPlay`), the playhead on his first
+  moment as Delete of the clip before leaves it (`toHisFirst`: `nearestRaw`, `headTo`), the timeline scrolled
+  there with that scroll not taken for his finger (`scrollHereOwn` sets `ownScroll`: on whole pixels it landed a
+  hair inside a clip whose length isn't whole pixels - 370 of 370.33 px in Chrome - and `onScroll` put the
+  playhead back in it, the panel open over it) - then the tool opens as if tapped there. Extra edits never had
+  the note. In the clip after, Overlay and Sound - and a pick from a picker left open in either clip - say to
+  move onto his video (`ON_END_CLIP`, gone with `leaveEnd`); the headline's bar and a bar tapped take the
+  playhead onto his video.
 - Where the playhead opens (his answer, 2026-12-15, to "Open at the very start instead, so Play shows the clip
   first?": "Open at the very start"): on the clip before's first frame when there is one - `endSpot`/`endSpotRef`
   start at `endClips.openSpotFor(lead)` (a screen opened straight on the timeline editor), the first scroll goes
@@ -735,6 +743,19 @@ editor (`endsOn`: not on the quick check, not `cutsOnly`):
   Slid right back to 0, the playhead is on the very start again: `onScroll`'s "still where it was put" guard
   (a scroll to a spot lands on whole pixels) is skipped at `scrollLeft` 0 - left a pixel in, the timer said
   0:00.009 and Play started there (tried hard, 2026-12-15).
+- Shown from the quick check with a caption card up (his answer, 2026-12-16, to "If you tap Timeline editor
+  while a card is showing, and the video has a video before, it now opens at 0:00 on that video instead of on
+  the phrase. Which do you want?": "On that phrase"): on that phrase, the clip before or not. `QuickCheck`'s
+  Timeline editor says which card is up (`onTimeline(card)`: none while Claude reads, on the done card, past the
+  last); `CaptionReview` turns it into where the card put the video (`cardSpot`: its first word + 0.02 s, as
+  `onShow` seeks); `EditScreen` keeps it (`phraseAt`) as it sets `quick` off; `laidEnds`, on the quick check's
+  way out (`was.quick`) with the clip before coming (`start`), takes it over the very start: Play stopped and
+  its canvas down (`dropPlay`), `headTo(phraseAt)`, `scrollHereOwn`. No card: 0:00 on the clip before as
+  before; no clip before: nothing changes (where the quick check left it, a Play going on). His video freshly
+  loaded (`onLoadedMetadata`) never waits on a seek sent to the copy before (`seeking.busy` cleared): the
+  recording is read again as the edit screen opens after Back (`CampaignApp` `reviewFile`), and the card's
+  seek, dying with the first copy, left the quick check's picture on the first frame under the card (seen in
+  demo mode, 2026-12-16).
 - The clips at the ends as the video has them (`ends.start`, the questions page's `job.day.clips`) are read
   again while nothing at the ends has been changed on this screen (`endsChanged`, set by `applyEnds`): a video
   before or after picked on the questions page, still being kept (`clips.addClip`) when Next was tapped, is

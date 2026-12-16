@@ -27,8 +27,9 @@ const { runs, joins, held, phonePlays, drawing } = vi.hoisted(() => ({
   held: { on: false, release: [] as (() => void)[] },
   // The Cutter's own Play not on this phone: the phone's player plays.
   phonePlays: { on: false },
-  // Play draws its frames (its canvas up) and stops on his video at `at`.
-  drawing: { on: false, at: 0 },
+  // Play draws its frames (its canvas up) and stops on his video at `at` -
+  // or, `clip` given, `at` into that video joined on.
+  drawing: { on: false, at: 0, clip: null as null | { place: 'before' | 'after'; origin: number } },
 }))
 vi.mock('./previewPlayer', () => {
   class PreviewPlayer {
@@ -44,7 +45,8 @@ vi.mock('./previewPlayer', () => {
       return joins.get(place) ? { first: 0, end: place === 'before' ? 3 : 4 } : null
     }
     lastSegment() {
-      return drawing.on ? { start: 0, end: 10, speed: 1, at: 0 } : null
+      if (!drawing.on) return null
+      return drawing.clip ? { start: 0, end: 3, speed: 1, at: 0, clip: { ...drawing.clip, muted: false } } : { start: 0, end: 10, speed: 1, at: 0 }
     }
     play(segs: PlaySegment[], _canvas: unknown, _sound: unknown, events?: { onStarted?: () => void }) {
       for (const r of runs) r.stopped = true
@@ -82,6 +84,7 @@ beforeEach(() => {
   held.on = false
   phonePlays.on = false
   drawing.on = false
+  drawing.clip = null
   held.release.length = 0
   host = document.createElement('div')
   document.body.appendChild(host)
@@ -140,6 +143,8 @@ const SHOWCASE = clip('showcase', 4)
 const NEW = clip('new', 2.5)
 const TINY = clip('tiny', 0.4)
 const LONG = clip('long', 30)
+/** Its length not a whole number of the timeline's pixels (110 a second). */
+const ODD = clip('odd', 2.537)
 
 /** The edit screen's timeline editor over a 10 s take kept whole, with the
  *  videos joined on given. */
@@ -155,6 +160,7 @@ async function open({
   paintOver,
   control,
   overlays,
+  extra = false,
 }: {
   start?: EndState
   angle?: EndClips['angle']
@@ -167,6 +173,8 @@ async function open({
   paintOver?: (ctx: CanvasRenderingContext2D, width: number, height: number, t: number, playing: boolean) => void
   control?: { current: CutsControl | null }
   overlays?: ManualPicture[]
+  /** Extra edits in the toolbar: Pop-in and Zooms to switch. */
+  extra?: boolean
 } = {}) {
   const onChange = vi.fn<(state: EndState) => void>()
   const add = vi.fn(async (file: File) => {
@@ -176,7 +184,7 @@ async function open({
   const ends: EndClips = {
     start,
     angle,
-    all: [HOOK, SHOWCASE, TINY, LONG],
+    all: [HOOK, SHOWCASE, TINY, LONG, ODD],
     load,
     add,
     onChange,
@@ -186,6 +194,9 @@ async function open({
   // under it (rerender), the quick check give way to the timeline (toTimeline).
   let shownEnds = ends
   let shownQuick = quick
+  // Where the quick check's caption card had the video as the timeline was
+  // asked for (EditScreen phraseAt): none.
+  let shownPhrase: number | null = null
   // One recording for the screen, as the edit screen has it: a new one each
   // time it is drawn opened the Cutter's Play again under it.
   const recording = new Blob(['mp4'], { type: 'video/mp4' })
@@ -209,15 +220,20 @@ async function open({
       onCancel={() => {}}
       ends={withEnds ? shownEnds : undefined}
       approve={approve}
+      pops={extra ? { on: true, onChange: () => {} } : undefined}
+      zooms={extra ? { on: true, onChange: () => {} } : undefined}
+      phraseAt={shownPhrase}
     />
   )
   await act(async () => root.render(screen(quick)))
   // The pretend player opened; the clips' files read.
   await act(async () => {})
   await act(async () => {})
-  /** The quick check's "Timeline editor": the same screen, its timeline shown. */
-  const toTimeline = async () => {
+  /** The quick check's "Timeline editor": the same screen, its timeline
+   *  shown - `phraseAt`: where a caption card up there had the video. */
+  const toTimeline = async (phraseAt: number | null = null) => {
     shownQuick = false
+    shownPhrase = phraseAt
     await act(async () => root.render(screen(false)))
     await act(async () => {})
     await act(async () => {})
@@ -426,10 +442,10 @@ describe('his video after the video before, as in the finished video', () => {
     expect(segs[0].start).toBeCloseTo(1)
   })
 
-  it('nothing is put over a video joined on: the playhead is to go onto his video first', async () => {
-    await open({ start: { picks: { before: 'hook' }, mute: {} } })
+  it('nothing is put over the video after: the playhead is to go onto his video first (the video before: Overlay and Sound jump onto him, below)', async () => {
+    await open({ start: { picks: { after: 'showcase' }, mute: {} } })
     const strip = host.querySelector('.cuts-strip') as HTMLElement
-    strip.scrollLeft = 110
+    strip.scrollLeft = 11 * 110
     await act(async () => strip.dispatchEvent(new Event('scroll')))
     await tap(tool('Overlay'))
     expect(host.querySelector('.pic-picker')).toBeNull()
@@ -1028,5 +1044,344 @@ describe('a video before picked on the questions page lands after the edit scree
     await screen.rerender({ start: { picks: { before: 'hook' }, mute: {} } })
     expect(tile('before')).toBeNull()
     expect(screen.onChange).toHaveBeenCalledTimes(1)
+  })
+})
+
+// Asked "With a video before, the timeline editor now opens on that video.
+// Tapping Overlay or Sound there says "Move the playhead onto your own
+// video", so you have to slide first. Should Overlay and Sound jump to your
+// first word and open by themselves?", his answer (2026-12-16): "Jump and
+// open" - "Tapping Overlay or Sound while on the video before moves to your
+// first word and opens it. No slide."
+describe('Overlay and Sound tapped on the video before: onto his first moment, opened there (his answer, 2026-12-16: "Jump and open")', () => {
+  const BOTH: EndState = { picks: { before: 'hook', after: 'showcase' }, mute: {} }
+  /** His recording kept from 2 s: his first moment is raw 2, 3 s into the timeline. */
+  const LATE = [{ start: 2, end: 10 }]
+  const NOTE = 'Move the playhead onto your own video'
+  const atEnd = () => host.querySelector('section.cuts')!.classList.contains('at-end')
+  const scrolled = () => (host.querySelector('.cuts-strip') as HTMLElement).scrollLeft
+  const views = () => [...host.querySelectorAll('video.end-view')].map((v) => v.classList.contains('on'))
+  /** Overlay's panel ("Put on at ...") and Sound's ("Add a sound at ..."). */
+  const overlayPanel = () => host.querySelector('.pic-picker:not(.sound-picker)')
+  const soundPanel = () => host.querySelector('.pic-picker.sound-picker')
+  const titleOf = (panel: Element | null) => panel?.querySelector('.group-title')?.textContent
+  const playButton = () => host.querySelector('button.tl-play') as HTMLButtonElement
+  async function playsFrom() {
+    await tap(playButton())
+    const segs = runs[runs.length - 1].segs
+    await tap(playButton())
+    return segs.map((s) => `${s.clip?.place ?? 'him'}@${s.start}`)
+  }
+
+  it("at 0:00 on the video before, Overlay: the playhead on his first moment, the timer on it, Overlay's panel open there - no note", async () => {
+    await open({ start: BOTH, initial: LATE })
+    expect(timer()).toBe('0:00.000 / 0:15.000')
+    expect(atEnd()).toBe(true)
+    await tap(tool('Overlay'))
+    expect(atEnd()).toBe(false)
+    expect(timer()).toBe('0:03.000 / 0:15.000')
+    expect(scrolled()).toBe(3 * 110)
+    expect(views()).toEqual([false, false])
+    expect(titleOf(overlayPanel())).toBe('Put on at 0:03.000')
+    expect(tool('Overlay').classList.contains('on')).toBe(true)
+    expect(host.textContent).not.toContain(NOTE)
+    // What he picks goes on there: his first moment.
+    expect(await playsFrom()).toEqual(['him@2', 'after@0'])
+  })
+
+  it("Sound: the same - the playhead on his first moment, Sound's panel open there", async () => {
+    await open({ start: BOTH, initial: LATE })
+    await tap(tool('Sound'))
+    expect(atEnd()).toBe(false)
+    expect(timer()).toBe('0:03.000 / 0:15.000')
+    expect(scrolled()).toBe(3 * 110)
+    expect(titleOf(soundPanel())).toBe('Add a sound at 0:03.000')
+    expect(tool('Sound').classList.contains('on')).toBe(true)
+    expect(overlayPanel()).toBeNull()
+    expect(host.textContent).not.toContain(NOTE)
+    expect(await playsFrom()).toEqual(['him@2', 'after@0'])
+  })
+
+  it("anywhere in the video before - the angle's too: his first moment", async () => {
+    await open({ angle: { before: 'hook' }, initial: LATE })
+    await slide(1.5 * 110)
+    expect(timer()).toBe('0:01.500 / 0:11.000')
+    expect(atEnd()).toBe(true)
+    await tap(tool('Overlay'))
+    expect(atEnd()).toBe(false)
+    expect(timer()).toBe('0:03.000 / 0:11.000')
+    expect(titleOf(overlayPanel())).toBe('Put on at 0:03.000')
+
+    await open({ angle: { before: 'hook' }, initial: LATE })
+    await slide(2.9 * 110)
+    await tap(tool('Sound'))
+    expect(atEnd()).toBe(false)
+    expect(timer()).toBe('0:03.000 / 0:11.000')
+    expect(titleOf(soundPanel())).toBe('Add a sound at 0:03.000')
+  })
+
+  it("Play playing the video before: stopped first, its last frame taken down, then onto his first moment and opened", async () => {
+    for (const which of ['Overlay', 'Sound'] as const) {
+      drawing.on = true
+      drawing.at = 1.2
+      drawing.clip = { place: 'before', origin: 0 }
+      await open({ start: BOTH, initial: LATE })
+      await tap(playButton())
+      expect(runs[runs.length - 1].stopped).toBe(false)
+      expect(runs[runs.length - 1].segs[0].clip?.place).toBe('before')
+      const drawn = host.querySelector('canvas.play-canvas') as HTMLCanvasElement
+      expect(drawn.classList.contains('on')).toBe(true)
+      await tap(tool(which))
+      expect(runs[runs.length - 1].stopped).toBe(true)
+      expect(playButton().getAttribute('aria-label')).toBe('Play')
+      expect(drawn.classList.contains('on')).toBe(false)
+      expect(atEnd()).toBe(false)
+      expect(timer()).toBe('0:03.000 / 0:15.000')
+      expect(titleOf(which === 'Overlay' ? overlayPanel() : soundPanel())).toBe(which === 'Overlay' ? 'Put on at 0:03.000' : 'Add a sound at 0:03.000')
+      expect(host.textContent).not.toContain(NOTE)
+    }
+  })
+
+  it('what is picked there goes on at his first moment - words, a picture', async () => {
+    await open({ start: BOTH, initial: LATE })
+    await tap(tool('Overlay'))
+    await tap(host.querySelector('.pic-picker button.pic-words'))
+    // His words, on at his first moment: on the timeline right after the video before.
+    const bar = host.querySelector('.tl-bar.on') as HTMLElement
+    expect(bar).not.toBeNull()
+    expect(parseFloat(bar.style.left)).toBe(3 * 110)
+    expect(host.textContent).not.toContain(NOTE)
+  })
+
+  it('tapped again, Overlay closes - the playhead stays on his first moment', async () => {
+    await open({ start: BOTH, initial: LATE })
+    await tap(tool('Overlay'))
+    await tap(tool('Overlay'))
+    expect(overlayPanel()).toBeNull()
+    expect(atEnd()).toBe(false)
+    expect(timer()).toBe('0:03.000 / 0:15.000')
+    await tap(tool('Sound'))
+    await tap(tool('Sound'))
+    expect(soundPanel()).toBeNull()
+    expect(timer()).toBe('0:03.000 / 0:15.000')
+  })
+
+  it("a video before not a whole number of pixels long (2.537 s): the scroll to his first moment comes back a hair inside it - the playhead stays on him, the panel open", async () => {
+    await open({ start: { picks: { before: 'odd' }, mute: {} } })
+    expect(timer()).toBe('0:00.000 / 0:12.537')
+    await tap(tool('Overlay'))
+    expect(timer()).toBe('0:02.537 / 0:12.537')
+    expect(atEnd()).toBe(false)
+    // The phone scrolls on whole pixels: 279 of 279.07 - inside the video before.
+    expect(scrolled()).toBeCloseTo(2.537 * 110)
+    await slide(279)
+    expect(atEnd()).toBe(false)
+    expect(timer()).toBe('0:02.537 / 0:12.537')
+    expect(titleOf(overlayPanel())).toBe('Put on at 0:02.537')
+    // His own finger there afterwards: in the video before, as always.
+    await slide(200)
+    expect(atEnd()).toBe(true)
+    expect(timer()).toBe('0:01.818 / 0:12.537')
+  })
+
+  it('the video after keeps its note - Overlay and Sound there say to move onto his video, and the playhead stays', async () => {
+    await open({ start: BOTH, initial: LATE })
+    await slide(12 * 110)
+    expect(timer()).toBe('0:12.000 / 0:15.000')
+    expect(atEnd()).toBe(true)
+    await tap(tool('Overlay'))
+    expect(overlayPanel()).toBeNull()
+    expect(host.textContent).toContain(NOTE)
+    expect(timer()).toBe('0:12.000 / 0:15.000')
+    expect(atEnd()).toBe(true)
+    await tap(tool('Sound'))
+    expect(soundPanel()).toBeNull()
+    expect(host.textContent).toContain(NOTE)
+    expect(timer()).toBe('0:12.000 / 0:15.000')
+    expect(atEnd()).toBe(true)
+  })
+
+  it('nothing changes on his own video: Overlay and Sound open where the playhead is; Overlay leaves Play playing, Sound stops it, as before', async () => {
+    await open({ start: BOTH, initial: LATE })
+    await slide(5 * 110)
+    expect(timer()).toBe('0:05.000 / 0:15.000')
+    await tap(tool('Overlay'))
+    expect(timer()).toBe('0:05.000 / 0:15.000')
+    expect(titleOf(overlayPanel())).toBe('Put on at 0:05.000')
+    await tap(tool('Overlay'))
+    await tap(tool('Sound'))
+    expect(timer()).toBe('0:05.000 / 0:15.000')
+    expect(titleOf(soundPanel())).toBe('Add a sound at 0:05.000')
+    await tap(tool('Sound'))
+
+    // Playing on his video: Overlay opens with Play going on, as before.
+    await tap(playButton())
+    expect(runs[runs.length - 1].segs[0].clip).toBeUndefined()
+    await tap(tool('Overlay'))
+    expect(runs[runs.length - 1].stopped).toBe(false)
+    expect(overlayPanel()).not.toBeNull()
+    await tap(tool('Overlay'))
+    // Sound stops it, as it always did.
+    await tap(tool('Sound'))
+    expect(runs[runs.length - 1].stopped).toBe(true)
+    expect(soundPanel()).not.toBeNull()
+    expect(atEnd()).toBe(false)
+  })
+
+  it('without a video before nothing changes: Overlay and Sound open on his first moment, where it opens', async () => {
+    await open({ start: { picks: { after: 'showcase' }, mute: {} }, initial: LATE })
+    expect(timer()).toBe('0:00.000 / 0:12.000')
+    await tap(tool('Overlay'))
+    expect(timer()).toBe('0:00.000 / 0:12.000')
+    expect(titleOf(overlayPanel())).toBe('Put on at 0:00.000')
+  })
+
+  it('Extra edits on the video before: its row - Pop-in, Zooms - with no note, the playhead where it was, as before (it never had the note)', async () => {
+    await open({ start: BOTH, initial: LATE, extra: true })
+    await tap(tool('Extra edits'))
+    expect(tool('Pop-in on')).not.toBeNull()
+    expect(tool('Zooms on')).not.toBeNull()
+    expect(host.textContent).not.toContain(NOTE)
+    expect(timer()).toBe('0:00.000 / 0:15.000')
+    expect(atEnd()).toBe(true)
+  })
+
+  it('opened again (Back to the questions page, then Next): at 0:00 on the video before again, Overlay jumps again', async () => {
+    await open({ start: BOTH, initial: LATE })
+    await tap(tool('Overlay'))
+    expect(timer()).toBe('0:03.000 / 0:15.000')
+    await open({ start: BOTH, initial: LATE })
+    expect(timer()).toBe('0:00.000 / 0:15.000')
+    expect(atEnd()).toBe(true)
+    await tap(tool('Sound'))
+    expect(timer()).toBe('0:03.000 / 0:15.000')
+    expect(titleOf(soundPanel())).toBe('Add a sound at 0:03.000')
+  })
+})
+
+// Asked "On the quick check, Claude's caption cards move the video to the
+// phrase being checked. If you tap Timeline editor while a card is showing,
+// and the video has a video before, it now opens at 0:00 on that video
+// instead of on the phrase. Which do you want?", his answer (2026-12-16):
+// "On that phrase" - "With a caption card showing, it opens on that phrase.
+// With no card showing, it opens at 0:00 on the video before."
+describe('the timeline editor shown from the quick check with a caption card up: on that phrase (his answer, 2026-12-16: "On that phrase")', () => {
+  const BOTH: EndState = { picks: { before: 'hook', after: 'showcase' }, mute: {} }
+  const atEnd = () => host.querySelector('section.cuts')!.classList.contains('at-end')
+  const scrolled = () => (host.querySelector('.cuts-strip') as HTMLElement).scrollLeft
+  const views = () => [...host.querySelectorAll('video.end-view')].map((v) => v.classList.contains('on'))
+  const playButton = () => host.querySelector('button.tl-play') as HTMLButtonElement
+  async function playsFrom() {
+    await tap(playButton())
+    const segs = runs[runs.length - 1].segs
+    await tap(playButton())
+    return segs.map((s) => `${s.clip?.place ?? 'him'}@${s.start}`)
+  }
+  /** The card puts the video on its phrase (CaptionReview onShow: its first word, a hair in). */
+  async function card(control: { current: CutsControl | null }, at: number) {
+    await act(async () => control.current!.seek(at))
+    await act(async () => new Promise((r) => setTimeout(r, 150)))
+  }
+
+  it("a card up: on its phrase - his video, the timer on it - though there is a video before; Play from there", async () => {
+    const control: { current: CutsControl | null } = { current: null }
+    const screen = await open({ quick: true, start: BOTH, control })
+    await card(control, 5.02)
+    await screen.toTimeline(5.02)
+    expect(atEnd()).toBe(false)
+    expect(timer()).toBe('0:08.020 / 0:17.000')
+    expect(scrolled()).toBeCloseTo(8.02 * 110)
+    expect(views()).toEqual([false, false])
+    expect(await playsFrom()).toEqual(['him@5.02', 'after@0'])
+    // The video before is still there, at the start of the timeline.
+    expect(tile('before')).not.toBeNull()
+  })
+
+  it('no card up: at 0:00 on the video before, as now', async () => {
+    const control: { current: CutsControl | null } = { current: null }
+    const screen = await open({ quick: true, start: BOTH, control })
+    await card(control, 5.02)
+    await screen.toTimeline(null)
+    expect(atEnd()).toBe(true)
+    expect(timer()).toBe('0:00.000 / 0:17.000')
+    expect(scrolled()).toBe(0)
+    expect(await playsFrom()).toEqual(['before@0', 'him@0', 'after@0'])
+  })
+
+  it("the card's phrase still playing: Play stops, its last frame taken down, the editor opens on that phrase", async () => {
+    drawing.on = true
+    drawing.at = 6.4
+    const control: { current: CutsControl | null } = { current: null }
+    const screen = await open({ quick: true, start: BOTH, control })
+    await card(control, 5.02)
+    // "Play it": from just before the phrase.
+    await act(async () => control.current!.playFrom(4.72))
+    expect(runs[runs.length - 1].stopped).toBe(false)
+    const drawn = host.querySelector('canvas.play-canvas') as HTMLCanvasElement
+    expect(drawn.classList.contains('on')).toBe(true)
+    await screen.toTimeline(5.02)
+    expect(runs[runs.length - 1].stopped).toBe(true)
+    expect(playButton().getAttribute('aria-label')).toBe('Play')
+    expect(drawn.classList.contains('on')).toBe(false)
+    expect(atEnd()).toBe(false)
+    expect(timer()).toBe('0:08.020 / 0:17.000')
+  })
+
+  it("the angle's video before: the same", async () => {
+    const control: { current: CutsControl | null } = { current: null }
+    const screen = await open({ quick: true, angle: { before: 'hook' }, initial: [{ start: 2, end: 10 }], control })
+    await card(control, 2.52)
+    await screen.toTimeline(2.52)
+    expect(atEnd()).toBe(false)
+    expect(timer()).toBe('0:03.520 / 0:11.000')
+  })
+
+  it('without a video before nothing changes: where the quick check had it - on the phrase, or still playing', async () => {
+    const control: { current: CutsControl | null } = { current: null }
+    const quiet = await open({ quick: true, start: { picks: { after: 'showcase' }, mute: {} }, control })
+    await card(control, 5.02)
+    await quiet.toTimeline(5.02)
+    expect(atEnd()).toBe(false)
+    expect(timer()).toBe('0:05.020 / 0:14.000')
+
+    // Playing as the timeline is asked for: it plays on, as it did.
+    const playing = await open({ quick: true, start: { picks: { after: 'showcase' }, mute: {} }, control })
+    await card(control, 5.02)
+    await act(async () => control.current!.playFrom(4.72))
+    await playing.toTimeline(5.02)
+    expect(runs[runs.length - 1].stopped).toBe(false)
+    expect(playButton().getAttribute('aria-label')).toBe('Pause')
+  })
+
+  it("the recording read again as the screen opens (Back, then Next): the card's phrase still shows - a seek that died with the first copy isn't waited for", async () => {
+    const control: { current: CutsControl | null } = { current: null }
+    await open({ quick: true, start: BOTH, control })
+    const own = host.querySelector('.review-frame > video:not(.end-view)') as HTMLVideoElement
+    const sent: number[] = []
+    let at = 0
+    Object.defineProperty(own, 'readyState', { configurable: true, get: () => 1 })
+    Object.defineProperty(own, 'currentTime', { configurable: true, get: () => at, set: (to: number) => void sent.push((at = to)) })
+    await act(async () => own.dispatchEvent(new Event('loadedmetadata')))
+    // The card puts it on its phrase: sent there, still seeking...
+    await card(control, 5.02)
+    expect(sent[sent.length - 1]).toBe(5.02)
+    // ...when the copy read again replaces it: loaded afresh, on its first frame.
+    at = 0
+    await act(async () => own.dispatchEvent(new Event('loadedmetadata')))
+    expect(sent[sent.length - 1]).toBe(5.02)
+    expect(sent.filter((t) => t === 5.02)).toHaveLength(2)
+  })
+
+  it('once on the phrase, the video before is as it always is: slid back to 0, its first frame; Overlay there jumps to his first moment', async () => {
+    const control: { current: CutsControl | null } = { current: null }
+    const screen = await open({ quick: true, start: BOTH, control })
+    await card(control, 5.02)
+    await screen.toTimeline(5.02)
+    await slide(0)
+    expect(atEnd()).toBe(true)
+    expect(timer()).toBe('0:00.000 / 0:17.000')
+    await tap(tool('Overlay'))
+    expect(atEnd()).toBe(false)
+    expect(timer()).toBe('0:03.000 / 0:17.000')
   })
 })

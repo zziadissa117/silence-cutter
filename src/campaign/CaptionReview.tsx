@@ -324,8 +324,11 @@ export function CaptionReview({
    *  the timeline editor. His words (2026-11-02): "Okay, good, good, good,
    *  next" instead of scrolling every phrase with the keyboard up. */
   quick?: boolean
-  /** Leaves the quick check for the full timeline editor, same video. */
-  onTimeline?: () => void
+  /** Leaves the quick check for the full timeline editor, same video - with
+   *  a caption card up, `phraseAt`: where that card put the video (a moment
+   *  of the recording), for the timeline editor to open on (his answer,
+   *  2026-12-16, "On that phrase"); absent with none up. */
+  onTimeline?: (phraseAt?: number) => void
   /** Shown with the video, above it - a batch clip's step (DropCheck.tsx). */
   top?: ReactNode
   /** Shown at the bottom, above Approve - a batch clip's Timeline editor (DropCheck.tsx). */
@@ -791,6 +794,12 @@ export function CaptionReview({
     ) : null
 
   if (embedded && quick) {
+    /** Where a caption card puts the video for phrase `k`: its first word,
+     *  a hair in - null when it has none. */
+    const cardSpot = (k: number) => {
+      const first = firstWordOf(k)
+      return first >= 0 ? words[first].start + 0.02 : null
+    }
     return (
       <>
       {umsCut}
@@ -805,8 +814,8 @@ export function CaptionReview({
         read={rechecked !== null && !rechecked.error}
         approveLabel={approveLabel}
         onShow={(k) => {
-          const first = firstWordOf(k)
-          if (first >= 0) embedded.seek(words[first].start + 0.02)
+          const at = cardSpot(k)
+          if (at !== null) embedded.seek(at)
           setCurrent(k)
         }}
         onPlay={(k) => {
@@ -818,7 +827,9 @@ export function CaptionReview({
         onTyping={setTyping}
         onApprove={() => onApprove(words)}
         onSkip={() => onSkip(words)}
-        onTimeline={onTimeline}
+        // With a card up: the timeline editor opens on its phrase, where
+        // the card put the video (his answer, 2026-12-16, "On that phrase").
+        onTimeline={onTimeline ? (card) => onTimeline(card === undefined ? undefined : (cardSpot(card) ?? undefined)) : undefined}
         hook={hook}
       />
       </>
@@ -1251,7 +1262,9 @@ function QuickCheck({
   onTyping: (typing: boolean) => void
   onApprove: () => void
   onSkip: () => void
-  onTimeline?: () => void
+  /** The timeline editor asked for - with the phrase of the card up, if one
+   *  is (not while Claude reads them, not once they are all looked at). */
+  onTimeline?: (card?: number) => void
   /** Captions on the hook, switched just above Approve. */
   hook?: { on: boolean; onChange: (on: boolean) => void }
 }) {
@@ -1376,7 +1389,9 @@ function QuickCheck({
           {approveLabel}
         </button>
         {onTimeline ? (
-          <button type="button" className="btn wide" onClick={onTimeline}>
+          // The card up (its phrase on the video), or none: the reading
+          // card, the done card, past the last one.
+          <button type="button" className="btn wide" onClick={() => onTimeline(checking || done ? undefined : k)}>
             Timeline editor
           </button>
         ) : null}

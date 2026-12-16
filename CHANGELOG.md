@@ -3,6 +3,63 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Edit screen: Overlay and Sound jump off the video before; Timeline editor opens on the caption card's phrase (his answers)
+- Asked "With a video before, the timeline editor now opens on that video. Tapping Overlay or Sound there says
+  "Move the playhead onto your own video", so you have to slide first. Should Overlay and Sound jump to your first
+  word and open by themselves?", his answer (2026-12-16): "Jump and open" - "Tapping Overlay or Sound while on the
+  video before moves to your first word and opens it. No slide."
+- Asked "On the quick check, Claude's caption cards move the video to the phrase being checked. If you tap
+  Timeline editor while a card is showing, and the video has a video before, it now opens at 0:00 on that video
+  instead of on the phrase. Which do you want?", his answer (2026-12-16): "On that phrase" - "With a caption card
+  showing, it opens on that phrase. With no card showing, it opens at 0:00 on the video before."
+- What you see now:
+  - In the timeline editor, with the playhead anywhere in the video before (yours or the angle's), tap Overlay or
+    Sound: the playhead goes to your first moment - where your own video starts, right after the video before -
+    and its panel opens right there ("Put on at 0:02.500" after a 2.5 s video before). No note, no slide. If Play
+    is playing the video before, it stops first.
+  - The video after still says "Move the playhead onto your own video" (your answer was about the video before).
+    Extra edits never showed that note and is unchanged. On your own video nothing changes.
+  - On the quick check, with a caption card showing, Timeline editor opens on that card's phrase - the timer on
+    it, your video with that caption up - even with a video before. If the card's phrase is playing (Play it),
+    Play stops and it opens on the phrase. With no card showing (Claude still reading, "Every caption looks
+    right", "All 1 checked") it opens at 0:00 on the video before, as now. No video before: nothing changes.
+  - Back to the questions page, then Next: the same again.
+- Found while trying it: after Back and Next, the quick check's caption card moved the timer to its phrase but
+  the picture could stay on the video's first frame. Now the picture is on the phrase too.
+- **Not tried on an iPhone.** Two tests: (1) a video with a video before: Next, Timeline editor (0:00 on the video
+  before), tap Overlay - the panel opens and the playhead is on your first word; put Words on and they start
+  right there. Same with Sound. (2) A video with a video before and a caption card on the quick check: tap
+  Timeline editor - it opens on that phrase; Back, Next, Good on the last card, then Timeline editor - 0:00 on the
+  video before.
+- Underneath:
+  - `CutsEditor` `offBefore` (Overlay's `togglePicker` and Sound's `openSounds`, when opening): with
+    `endSpotRef` in the clip before - `dropPlay` (Play stopped, its canvas taken down; now shared with
+    `laidEnds`), `toHisFirst` (`nearestRaw(keep, 'before')`, `headTo`, `seek`; `laidEnds` `his` uses it too),
+    `scrollHereOwn`, the timer - then the tool opens as before. The clip after and every pick (`addOverlay`,
+    `addText`, `addSound`) keep `ON_END_CLIP`. `scrollHereOwn` marks that scroll as not his finger
+    (`ownScroll`): a video before not a whole number of pixels long (3.367 s = 370.33 px) came back from Chrome
+    at 370 - inside it - and `onScroll` put the playhead back in the clip with the panel open over it (seen in
+    demo mode with the guard taken out).
+  - `phraseAt`: `QuickCheck`'s Timeline editor passes the card up (`onTimeline(card)`; none while `checking`,
+    on the done card or past the last), `CaptionReview` turns it into where the card put the video (`cardSpot`:
+    the phrase's first word + 0.02 s, as `onShow` seeks), `EditScreen` keeps it as it sets `quick` off and
+    hands it to `CutsEditor`; `laidEnds`, on the quick check's way out with the clip before coming
+    (`beforeMove` `start`), goes there instead of `followEnd('before', 0)`: `dropPlay`, `headTo(phraseAt)`,
+    `seek`, `scrollHereOwn`. MotionView's quick check ignores it.
+  - His video's `onLoadedMetadata` clears `seeking.busy`: a seek sent to the copy before (`CampaignApp`
+    `reviewFile` reads the recording again as the edit screen opens after Back) never answers, and `pumpSeek`
+    waited on it - in demo mode the picture stayed at 0.000 s under a timer at 0:06.088; now 8.306 s, the phrase.
+  - Tests: `endClipsEditor.test.tsx` "Overlay and Sound tapped on the video before" (at 0, anywhere in it, the
+    angle's, playing - its canvas down -, Words put on at his first moment, tapped again closes, a 2.537 s clip's
+    whole-pixel scroll, the clip after's note, nothing changes on his video or without a video before, Extra
+    edits, opened again) and "the timeline editor shown from the quick check with a caption card up" (a card,
+    none, its phrase playing, the angle's, no video before - on the phrase, still playing -, the recording read
+    again, then Overlay from 0); the old "nothing is put over a video joined on" test is now the clip after's.
+    `clipOpenStart.test.tsx`: the whole flow - Claude's card, Claude still reading, all checked and none to
+    check, Play it, Back and Next twice, the angle's, no video before. 17 fail on the code before. Demo mode at
+    390x844 (Chrome for Testing): no card -> 0:00, Overlay and Sound from it, Overlay while Play plays the video
+    before, a card (a phrase made to say "moon brew") -> on the phrase, with Play it running, all checked -> 0:00.
+
 ## Edit screen, opening at the very start, tried hard: a video before picked just before Next shows, sliding back lands on 0:00
 - His answer (2026-12-15): "Open at the very start". Tried hard on top of it, in demo mode at 390x844 and in
   tests: his own video before and the angle's, a 0.4 s one and a 25 s one, added, deleted, Undo and Redo, Play

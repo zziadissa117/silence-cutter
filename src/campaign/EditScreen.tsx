@@ -89,6 +89,11 @@ export function EditScreen({
   // Opens on the quick check: the video and the captions to look at, one at a
   // time. The timeline and its tools only when he asks (2026-11-02).
   const [quick, setQuick] = useState(!startFull)
+  // Where the caption card up on the quick check had the video when he asked
+  // for the timeline editor: it opens there, on that phrase, even with a
+  // video before him (his answer, 2026-12-16, "On that phrase"). Null: no
+  // card up - at the very start, on the video before.
+  const [phraseAt, setPhraseAt] = useState<number | null>(null)
   // The captions' sheet over the editor (his ask, 2026-11-13): closed to
   // start, so the screen is his for the cuts; the up arrow over the toolbar
   // opens it (no Captions tool since 2026-12-15), and it stays as he leaves it.
@@ -209,6 +214,7 @@ export function EditScreen({
       // The video before and after him, added with the white + at each end
       // of the timeline (his ask, 2026-12-15).
       ends={cuts.ends}
+      phraseAt={phraseAt}
       onDone={() => finish(false, words.current)}
       onCancel={() => finish(false, words.current)}
       paintOver={paintOver}
@@ -268,7 +274,10 @@ export function EditScreen({
               : undefined
           }
           sheet={{ open: sheetOpen, onOpen: setSheetOpen }}
-          onTimeline={() => setQuick(false)}
+          onTimeline={(at) => {
+            setPhraseAt(at ?? null)
+            setQuick(false)
+          }}
           onChange={(next) => {
             words.current = next
             control.current?.repaint()

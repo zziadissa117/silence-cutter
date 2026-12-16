@@ -956,6 +956,7 @@ export function CutsEditor({
   fitScreen = false,
   approve,
   ends,
+  phraseAt = null,
 }: {
   name: string
   /** The recording, or null while it is being fetched from storage. */
@@ -1077,6 +1078,12 @@ export function CutsEditor({
    *  editor, not the quick check or a clip's own timeline (cutsOnly).
    *  Absent: none here (a reaction). */
   ends?: EndClips
+  /** Where the quick check's caption card had his video (a moment of his
+   *  recording) when its Timeline editor was tapped; null when no card was
+   *  up (Claude still reading, every caption looked at, none to look at).
+   *  The timeline editor opens there - on his video, the timer on it - even
+   *  with a video before him (his answer, 2026-12-16, "On that phrase"). */
+  phraseAt?: number | null
 }) {
   const [keep, setKeep] = useState(initial)
   /** On one screen (fitScreen): the timeline editor, not the quick check. */
@@ -1710,6 +1717,36 @@ export function CutsEditor({
 
   /** Stops Play (`stop`, below), for what is laid out before it. */
   const stopRef = useRef<() => void>(() => {})
+  /** Play stopped, and what it drew last taken down - the playhead is put
+   *  somewhere else: the frame under it is the clip's own view, or his
+   *  video's. Its canvas was seen still up over the video before as the
+   *  timeline editor opened from the quick check's Play (2026-12-15) - his
+   *  last frame, over the clip. */
+  const dropPlay = useCallback(() => {
+    if (playingRef.current) stopRef.current()
+    drawnUp.current = false
+    playCanvas.current?.classList.remove('on')
+  }, [])
+  /** The playhead on his first moment - the start of his own video in the
+   *  finished video, right after the video before (endClips.nearestRaw). */
+  const toHisFirst = useCallback(() => {
+    const first = nearestRaw(keepRef.current, 'before')
+    headTo(first)
+    seek(first)
+  }, [headTo, seek])
+  /** The timeline under the playhead, and that scroll not taken for his
+   *  finger when it comes: it lands on whole pixels, and where the playhead
+   *  was put right after the video before, a hair inside it took the
+   *  playhead back into the video before. */
+  const scrollHereOwn = useCallback(() => {
+    scrollHere()
+    const s = strip.current
+    if (s && !slid.current) ownScroll.current = s.scrollLeft
+  }, [scrollHere])
+  /** Where the caption card had his video as the timeline editor is shown
+   *  from the quick check (phraseAt). */
+  const phraseAtRef = useRef(phraseAt)
+  phraseAtRef.current = phraseAt
   // A video joined on put on or taken off, and the timeline shown from the
   // quick check: laid out again around where the playhead is - in the clip
   // (the one just added: on its first frame), or on the same moment of his
@@ -1719,30 +1756,28 @@ export function CutsEditor({
   // its first frame as it comes - the timeline editor shown on a video with
   // one, one added with the +, one put back by Undo or Redo - and on his
   // first moment as it goes, whatever moment he was on. Play stops first:
-  // left on, it went on from where it was, past the start.
+  // left on, it went on from where it was, past the start. Shown from the
+  // quick check with a caption card up, though, on that card's phrase -
+  // where the card had put his video - even with a video before him (his
+  // answer, 2026-12-16, "On that phrase": "With a caption card showing, it
+  // opens on that phrase. With no card showing, it opens at 0:00 on the
+  // video before"). Without a video before, as it always was.
   const laidEnds = useRef({ lead, tail, quick, before: beforeId })
   useLayoutEffect(() => {
     const was = laidEnds.current
     if (was.lead === lead && was.tail === tail && was.quick === quick && was.before === beforeId) return
     laidEnds.current = { lead, tail, quick, before: beforeId }
     const move = beforeMove({ id: was.before, lead: was.lead }, { id: beforeId, lead })
-    if (move) {
-      if (playingRef.current) stopRef.current()
-      // What Play drew last is from another place now: the frame under the
-      // playhead is the clip's own view, or his video's. Its canvas was seen
-      // still up over the video before as the timeline editor opened from
-      // the quick check's Play (2026-12-15) - his last frame, over the clip.
-      drawnUp.current = false
-      playCanvas.current?.classList.remove('on')
-    }
-    if (move === 'start') {
+    const card = move === 'start' && was.quick && !quick ? phraseAtRef.current : null
+    if (move) dropPlay()
+    if (card !== null) {
+      headTo(card)
+      seek(card)
+    } else if (move === 'start') {
       followEnd('before', 0)
       seek(tRef.current)
-    } else if (move === 'his') {
-      const first = nearestRaw(keepRef.current, 'before')
-      headTo(first)
-      seek(first)
-    } else {
+    } else if (move === 'his') toHisFirst()
+    else {
       const spot = endSpotRef.current
       const length = spot ? (spot.place === 'before' ? lead : tail) : 0
       if (spot && length <= 0) {
@@ -1750,10 +1785,11 @@ export function CutsEditor({
         seek(tRef.current)
       } else if (spot && spot.local > length - 0.001) endSpotRef.current = { ...spot, local: Math.max(0, length - 0.001) }
     }
-    scrollHere()
+    if (card !== null) scrollHereOwn()
+    else scrollHere()
     if (timer.current) timer.current.textContent = timerText(hereNow())
     repaintRef.current()
-  }, [lead, tail, quick, beforeId, leaveEnd, followEnd, headTo, scrollHere, seek, timerText, hereNow])
+  }, [lead, tail, quick, beforeId, leaveEnd, followEnd, headTo, scrollHere, scrollHereOwn, seek, timerText, hereNow, dropPlay, toHisFirst])
 
   // Counts each Play and each stop: what a Play left waiting (a clip's end, a
   // jump being made) knows it is no longer the one playing.
@@ -2158,14 +2194,32 @@ export function CutsEditor({
 
   const onCutPart = 'Move the playhead onto a part of the video that is kept - what you put on comes up there.'
 
+  /** Overlay or Sound tapped with the playhead in the video before (his
+   *  answer, 2026-12-16, to "Should Overlay and Sound jump to your first
+   *  word and open by themselves?": "Jump and open" - "Tapping Overlay or
+   *  Sound while on the video before moves to your first word and opens it.
+   *  No slide."): Play stopped, the playhead on his first moment, where
+   *  Delete of the video before leaves it - the tool then opens there, as
+   *  if he had tapped it there. In the video after: its note, as before. */
+  const offBefore = () => {
+    if (endSpotRef.current?.place !== 'before') return
+    dropPlay()
+    toHisFirst()
+    scrollHereOwn()
+    if (timer.current) timer.current.textContent = timerText(hereNow())
+    repaintRef.current()
+  }
+
   /** Opens the overlay picker - or, with the playhead on a part that is cut
    *  out, says so at once, not after something has been chosen. Either way
-   *  the Sound picker closes. */
+   *  the Sound picker closes. In the video before, onto his first moment
+   *  first (offBefore). */
   const togglePicker = () => {
     if (picking) {
       setPanel(null)
       return
     }
+    offBefore()
     if (endSpotRef.current) {
       setPanel(null)
       setPicNote(ON_END_CLIP)
@@ -3485,13 +3539,16 @@ export function CutsEditor({
   const soundBars = overlays.filter(isSound).map((o): Bar => ({ id: o.id, at: lead + outputTime(keep, o.at), seconds: o.seconds, kind: 'sound', label: `♪ ${o.source.name}` }))
   const soundRows = overlayRows(soundBars).rows
   const rowCount = soundRows + overlayRows(bars).rows
-  /** The Sound picker opened (the Overlay picker closing), or closed. */
+  /** The Sound picker opened (the Overlay picker closing), or closed. In
+   *  the video before, opened on his first moment (offBefore). */
   const openSounds = () => {
     stop()
     setSelected(null)
     setSelectedPic(null)
+    if (panel !== 'sound') offBefore()
     if (endSpotRef.current && panel !== 'sound') {
-      // A sound starts on his own video, never in a video joined on.
+      // A sound starts on his own video, never in a video joined on - the
+      // video after keeps this note.
       setPanel(null)
       setPicNote(ON_END_CLIP)
       return
@@ -3910,6 +3967,12 @@ export function CutsEditor({
               onLoadedMetadata={(e) => {
                 const v = e.currentTarget
                 if (v.videoWidth && v.videoHeight) setAspect(v.videoWidth / v.videoHeight)
+                // Freshly loaded, nothing of ours is seeking in it: a seek
+                // sent to the copy before (the recording is read again as the
+                // edit screen opens - Back, then Next) died with it, and
+                // waited for, it left the picture on the first frame under
+                // the quick check's caption card (2026-12-16, tried).
+                seeking.current.busy = false
                 seek(tRef.current)
               }}
               onSeeked={() => {

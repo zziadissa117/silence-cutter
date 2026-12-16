@@ -6,10 +6,11 @@
 // CampaignApp has it: the questions page, Next, the quick check, its
 // Timeline editor - and round again after Back.
 
-import { act, useState } from 'react'
+import { act, useState, type ComponentProps } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { CaptionWord } from './captions'
 import { CheckQuestions } from './CheckQuestions'
 import type { ClipInfo } from './clips'
 import { ClipsField } from './ClipsField'
@@ -20,6 +21,7 @@ import type { EndState } from './endClips'
 import type { Job } from './jobs'
 import type { Angle, Campaign } from './look'
 import type { PlaySegment } from './playClock'
+import type { RecheckResult } from './posting'
 
 // A pretend Cutter's Play: the clips joined on ready at once, the segments
 // it is asked to play kept, nothing drawn.
@@ -149,7 +151,21 @@ const job = {
 /** The list, the questions page and the edit screen, as CampaignApp has
  *  them: the clips at the ends kept for the video (job.day.clips) as the
  *  edit screen changes them, and read again each time it opens. */
-function Flow({ start, angleClips = {}, adding }: { start: EndState; angleClips?: EndClips['angle']; adding?: Promise<void> }) {
+function Flow({
+  start,
+  angleClips = {},
+  adding,
+  said = words,
+  check = {},
+}: {
+  start: EndState
+  angleClips?: EndClips['angle']
+  adding?: Promise<void>
+  /** What he says in the video (its captions). */
+  said?: CaptionWord[]
+  /** What the quick check's cards come from: sounds the cutter was unsure of, Claude's check. */
+  check?: Pick<ComponentProps<typeof EditScreen>['review'], 'riskSpans' | 'onRecheck' | 'recheckKey'>
+}) {
   const [asking, setAsking] = useState<string[] | null>(null)
   const [reviewing, setReviewing] = useState<string[] | null>(null)
   const [fromQuestions, setFromQuestions] = useState(false)
@@ -211,7 +227,7 @@ function Flow({ start, angleClips = {}, adding }: { start: EndState; angleClips?
         cuts={{
           duration: 5,
           initial: [{ start: 0, end: 4 }],
-          words,
+          words: said,
           headline: { look: { text: 'Stop scrolling', position: 'top', style: 'box', size: 'medium' }, seconds: 2, place: null, onPlace: none },
           ends: {
             start: kept,
@@ -225,8 +241,8 @@ function Flow({ start, angleClips = {}, adding }: { start: EndState; angleClips?
             onChange: setKept,
           },
         }}
-        shown={words}
-        review={{ approveLabel: 'Approve', captionStyle: 'word' }}
+        shown={said}
+        review={{ approveLabel: 'Approve', captionStyle: 'word', ...check }}
         onKeep={none}
         onChange={none}
         onFinish={(how) => {
@@ -405,5 +421,151 @@ describe('the edit screen of a video with a video before it (his answer, 2026-12
     painted.length = 0
     await slide((3 + 1) * 110)
     expect(painted).toContain('fillText')
+  })
+})
+
+// Asked "On the quick check, Claude's caption cards move the video to the
+// phrase being checked. If you tap Timeline editor while a card is showing,
+// and the video has a video before, it now opens at 0:00 on that video
+// instead of on the phrase. Which do you want?", his answer (2026-12-16):
+// "On that phrase" - "With a caption card showing, it opens on that phrase.
+// With no card showing, it opens at 0:00 on the video before."
+describe('the quick check, then Timeline editor, with a video before (his answer, 2026-12-16: "On that phrase")', () => {
+  /** Two phrases: "This app rocks." and "Get it now." (from 2 s, 5 s into the finished video). */
+  const said: CaptionWord[] = [
+    { text: 'This', start: 0.5, end: 0.8 },
+    { text: 'app', start: 0.9, end: 1.2 },
+    { text: 'rocks.', start: 1.3, end: 1.7 },
+    { text: 'Get', start: 2.0, end: 2.3 },
+    { text: 'it', start: 2.4, end: 2.6 },
+    { text: 'now.', start: 2.7, end: 3.2 },
+  ]
+  /** A sound the cutter was unsure of in "Get it now.": its card. */
+  const unsure = { riskSpans: [{ start: 2.45, end: 2.55 }] }
+  const before: EndState = { picks: { before: 'hook' }, mute: {} }
+  const cardText = () => host.querySelector('.quick-card .quick-text')?.textContent
+  /** Claude's check, answered when the test says. */
+  function claude() {
+    let answer: (result: RecheckResult) => void = () => {}
+    const onRecheck = vi.fn(() => new Promise<RecheckResult>((resolve) => (answer = resolve)))
+    return { check: { onRecheck, recheckKey: `j1:${Math.random()}` }, answer: (result: RecheckResult) => act(async () => answer(result)) }
+  }
+
+  it("Claude's card up on \"Get it now.\": the timeline editor opens on that phrase - his video, the timer on it - not at 0:00 on the video before", async () => {
+    const asked = claude()
+    await act(async () => root.render(<Flow start={before} said={said} check={asked.check} />))
+    await click(button('Edit'))
+    await click(button('Next'))
+    expect(host.textContent).toContain('Claude is reading the captions')
+    await asked.answer({ phrases: ['This app rocks.', 'Get it now!'], changed: [1], unsure: [], costCents: 1 })
+    expect(host.textContent).toContain('1 of 1 to look at')
+    expect(cardText()).toBe('Get it now!')
+    await click(button('Timeline editor'))
+    expect(host.querySelector('.cuts.quick')).toBeNull()
+    expect(atEnd()).toBe(false)
+    expect(timer()).toBe('0:05.020 / 0:07.000')
+    expect((host.querySelector('.cuts-strip') as HTMLElement).scrollLeft).toBeCloseTo(5.02 * 110)
+    expect(await playsFrom()).toEqual(['him@2.02'])
+    // The video before is still at the start of the timeline.
+    expect(host.querySelector('.tl-end.before')).not.toBeNull()
+  })
+
+  it('Claude still reading: no card - at 0:00 on the video before', async () => {
+    const asked = claude()
+    await act(async () => root.render(<Flow start={before} said={said} check={{ ...asked.check, ...unsure }} />))
+    await click(button('Edit'))
+    await click(button('Next'))
+    expect(host.textContent).toContain('Claude is reading the captions')
+    await click(button('Timeline editor'))
+    expect(atEnd()).toBe(true)
+    expect(timer()).toBe('0:00.000 / 0:07.000')
+    expect(await playsFrom()).toEqual(['before@0', 'him@0'])
+  })
+
+  it('every card looked at (past the last one), or none to look at: at 0:00 on the video before', async () => {
+    await act(async () => root.render(<Flow start={before} said={said} check={unsure} />))
+    await click(button('Edit'))
+    await click(button('Next'))
+    expect(cardText()).toBe('Get it now.')
+    await click(button('Good'))
+    expect(host.textContent).toContain('All 1 checked')
+    await click(button('Timeline editor'))
+    expect(atEnd()).toBe(true)
+    expect(timer()).toBe('0:00.000 / 0:07.000')
+
+    act(() => root.unmount())
+    root = createRoot(host)
+    await act(async () => root.render(<Flow start={before} said={said} />))
+    await click(button('Edit'))
+    await click(button('Next'))
+    expect(host.textContent).toContain('Every caption looks right')
+    await click(button('Timeline editor'))
+    expect(atEnd()).toBe(true)
+    expect(timer()).toBe('0:00.000 / 0:07.000')
+  })
+
+  it("the card's phrase still playing (Play it): Play stops and the editor opens on that phrase", async () => {
+    await act(async () => root.render(<Flow start={before} said={said} check={unsure} />))
+    await click(button('Edit'))
+    await click(button('Next'))
+    await click(button('▶ Play it'))
+    expect(runs[runs.length - 1].stopped).toBe(false)
+    expect(runs[runs.length - 1].segs[0].start).toBeCloseTo(1.7)
+    await click(button('Timeline editor'))
+    expect(runs[runs.length - 1].stopped).toBe(true)
+    expect(button('Play')).not.toBeUndefined()
+    expect(atEnd()).toBe(false)
+    expect(timer()).toBe('0:05.020 / 0:07.000')
+  })
+
+  it('Back to the questions page, then Next again: the same rule again', async () => {
+    await act(async () => root.render(<Flow start={before} said={said} check={unsure} />))
+    await click(button('Edit'))
+    await click(button('Next'))
+    await click(button('Timeline editor'))
+    expect(timer()).toBe('0:05.020 / 0:07.000')
+    await click(button('Back'))
+    expect(host.querySelector('.check-questions')).not.toBeNull()
+    await click(button('Next'))
+    // Its card up again: on the phrase again.
+    expect(cardText()).toBe('Get it now.')
+    await click(button('Timeline editor'))
+    expect(atEnd()).toBe(false)
+    expect(timer()).toBe('0:05.020 / 0:07.000')
+    // Round again, the card looked at first: at 0:00 on the video before.
+    await click(button('Back'))
+    await click(button('Next'))
+    await click(button('Good'))
+    await click(button('Timeline editor'))
+    expect(atEnd()).toBe(true)
+    expect(timer()).toBe('0:00.000 / 0:07.000')
+  })
+
+  it("the angle's video before: the same", async () => {
+    await act(async () => root.render(<Flow start={{ picks: {}, mute: {} }} angleClips={{ before: 'hook' }} said={said} check={unsure} />))
+    await click(button('Edit'))
+    await click(button('Next'))
+    await click(button('Timeline editor'))
+    expect(atEnd()).toBe(false)
+    expect(timer()).toBe('0:05.020 / 0:07.000')
+  })
+
+  it('without a video before nothing changes: on the phrase as the quick check had it - and a phrase playing plays on', async () => {
+    await act(async () => root.render(<Flow start={{ picks: {}, mute: {} }} said={said} check={unsure} />))
+    await click(button('Edit'))
+    await click(button('Next'))
+    await click(button('Timeline editor'))
+    expect(atEnd()).toBe(false)
+    expect(timer()).toBe('0:02.020 / 0:04.000')
+
+    act(() => root.unmount())
+    root = createRoot(host)
+    await act(async () => root.render(<Flow start={{ picks: {}, mute: {} }} said={said} check={unsure} />))
+    await click(button('Edit'))
+    await click(button('Next'))
+    await click(button('▶ Play it'))
+    await click(button('Timeline editor'))
+    expect(runs[runs.length - 1].stopped).toBe(false)
+    expect(button('Pause')).not.toBeUndefined()
   })
 })
