@@ -16,9 +16,9 @@ const { fixSyncFor, SAME_SHIFT } = await import('./fixSync')
 const { judge } = await import('./lipSync')
 
 /** A read of the recording, judged by the real rule. */
-function read(lag: number, score: number, atZero: number, pieceLags: number[] = [lag, lag, lag]): LipSync {
+function read(lag: number, score: number, atZero: number, pieceLags: number[] = [lag, lag, lag], inLead = atZero): LipSync {
   const pieces: LagFit[] = pieceLags.map((l) => ({ lag: l, score, atZero }))
-  const m = { lag, score, atZero, seen: 1, pieces }
+  const m = { lag, score, atZero, inLead, seen: 1, pieces }
   return { ...m, ...judge(m) }
 }
 const recording = new Blob(['not looked at: measureLipSync is mocked'])
@@ -99,6 +99,36 @@ describe('Fix sync decides against the shift the video has now', () => {
       expect(answer.notice).toBe("Couldn't read your lips clearly enough to tell, so the video stays as it is.")
       expect(answer.report).toContain('left as filmed - fit 0.25 (needs 0.40)')
     }
+  })
+
+  it('an old guess an echo made - beating as filmed, not in sync - is taken off', async () => {
+    // Every stretch agreeing on -320 ms, a fit of 0.6 - but 0.55 in sync, within
+    // the lips' natural lead: the echo's side peak (lipSync.test.ts), held now.
+    measured.next = read(-0.32, 0.6, 0.38, [-0.32, -0.31, -0.33], 0.55)
+    expect(measured.next.verdict).toBe('unsure')
+    const answer = await fixSyncFor(recording, -0.32)
+    expect(answer.remake).toBe(0)
+    expect(answer.report).toContain('only 0.05 better than in sync (needs 0.08)')
+  })
+
+  it('tapped again, it settles: the second tap reads the shift the first one made, and makes nothing', async () => {
+    const twice = async (m: LipSync, now: number | undefined) => {
+      measured.next = m
+      const first = await fixSyncFor(recording, now)
+      // What the first tap left on the video (day.pictureLag): its new shift, or what it kept.
+      const second = await fixSyncFor(recording, first.remake ?? first.keep)
+      return { first, second }
+    }
+    // Sure: moved once, then "already in sync".
+    let { first, second } = await twice(read(-0.33, 0.6, 0.3), undefined)
+    expect([first.remake, second.remake, second.keep]).toEqual([-0.33, null, -0.33])
+    expect(second.notice).toContain('already in sync')
+    // A guess taken off, then left as filmed.
+    ;({ first, second } = await twice(read(-0.32, 0.31, 0.19), -0.32))
+    expect([first.remake, second.remake, second.keep]).toEqual([0, null, 0])
+    // In sync, never moved: nothing either time.
+    ;({ first, second } = await twice(read(-0.05, 0.55, 0.53), undefined))
+    expect([first.remake, first.keep, second.remake]).toEqual([null, 0, null])
   })
 
   it("can't read the recording: throws, nothing decided", async () => {

@@ -80,3 +80,16 @@ export function syncCheckDue(job: { day?: { pictureLag?: number }; raw?: boolean
 export async function pictureLagFor(decided: number | undefined, file: Blob, name: string, check: (file: Blob, name: string) => Promise<number> = autoPictureLag): Promise<number> {
   return decided ?? (await check(file, name))
 }
+
+/** The picture shift his Cutter server is told to make a video with
+ *  (CampaignApp.makeOrderFor): the one decided; else 0 for a recording that
+ *  is never checked - the Camera app's or the Cutter's own, told apart here
+ *  on the phone, which has it as filmed: the copy his server makes of an
+ *  HEVC or HDR recording for its Chrome (server/main.mjs `readable`) loses
+ *  the Camera app's tags, so there every one looked saved from an app and
+ *  was checked (adversarial test, 2026-12-17); else undefined - checked
+ *  there (pictureLagFor). */
+export async function orderPictureLag(decided: number | undefined, file: Blob | null, name: string): Promise<number | undefined> {
+  if (decided !== undefined || !file) return decided
+  return (await needsSyncCheck(file, name).catch(() => true)) ? undefined : 0
+}

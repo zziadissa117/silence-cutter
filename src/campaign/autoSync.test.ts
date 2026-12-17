@@ -18,7 +18,7 @@ vi.mock('./lipSync', async (original) => ({
 }))
 vi.mock('../report', () => ({ report: (r: { kind: string; phase?: string; message: string }) => void measured.reports.push(r) }))
 
-const { autoPictureLag, filmedByCamera, needsSyncCheck, pictureLagFor, recordedInCutter, syncCheckDue } = await import('./autoSync')
+const { autoPictureLag, filmedByCamera, needsSyncCheck, orderPictureLag, pictureLagFor, recordedInCutter, syncCheckDue } = await import('./autoSync')
 const { judge } = await import('./lipSync')
 
 beforeEach(() => {
@@ -77,7 +77,7 @@ describe('the automatic check moves the picture only when sure', () => {
     expect(measured.reports).toHaveLength(1)
     expect(measured.reports[0].phase).toBe('lip sync')
     expect(measured.reports[0].message).toBe(
-      'a028.mov (saved from an app): picture behind the voice by 320 ms · fit 0.60 (0.30 as filmed) · face seen 100% · each stretch: +320 ms 0.60, +320 ms 0.60, +320 ms 0.60 · moved 320 ms',
+      'a028.mov (saved from an app): picture behind the voice by 320 ms · fit 0.60 (0.30 as filmed, 0.30 in sync) · face seen 100% · each stretch: +320 ms 0.60, +320 ms 0.60, +320 ms 0.60 · moved 320 ms',
     )
   })
 
@@ -86,7 +86,7 @@ describe('the automatic check moves the picture only when sure', () => {
     measured.next = read(-0.33, 0.25, 0.21, [-0.33, 0.12, -0.7])
     expect(await autoPictureLag(saved, '6d71a1.mov')).toBe(0)
     expect(measured.reports[0].message).toMatch(
-      /^6d71a1\.mov \(saved from an app\): picture ahead of the voice by 330 ms .* each stretch: -330 ms 0\.25, \+120 ms 0\.25, -700 ms 0\.25 · left as filmed - fit 0\.25 \(needs 0\.40\); only 0\.04 better than as filmed \(needs 0\.08\); 1 of 3 stretches agree \(needs 3\)$/,
+      /^6d71a1\.mov \(saved from an app\): picture ahead of the voice by 330 ms .* each stretch: -330 ms 0\.25, \+120 ms 0\.25, -700 ms 0\.25 · left as filmed - fit 0\.25 \(needs 0\.40\); only 0\.04 better than in sync \(needs 0\.08\); 1 of 3 stretches agree \(needs 3\)$/,
     )
   })
 
@@ -94,7 +94,7 @@ describe('the automatic check moves the picture only when sure', () => {
     // Emile's 9a7c5d (2026-12-17), moved -90 ms.
     measured.next = read(-0.09, 0.5, 0.42)
     expect(await autoPictureLag(saved, '9a7c5d.mov')).toBe(0)
-    expect(measured.reports[0].message).toContain("left as filmed - in sync: within the lips' natural lead (-130..+70 ms)")
+    expect(measured.reports[0].message).toContain("left as filmed - in sync: within the lips' natural lead (-180..+70 ms)")
   })
 
   it("a recording it can't read: left as filmed, never thrown", async () => {
@@ -125,5 +125,32 @@ describe('a shift once decided is never checked again on top', () => {
     expect(syncCheckDue({ day: { pictureLag: -0.32 } })).toBe(false)
     expect(syncCheckDue({ day: {}, raw: true })).toBe(false)
     expect(syncCheckDue({})).toBe(false)
+  })
+})
+
+describe('his Cutter server is told which recordings are never checked', () => {
+  it.skipIf(!hasFfmpeg)("a Camera-app recording goes as filmed: his server's readable copy has lost the Camera tags", async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sync-'))
+    const path = join(dir, 'IMG_2256.mov')
+    execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=160x284:rate=30', '-t', '0.5', '-c:v', 'libx264', '-metadata', 'com.apple.quicktime.make=Apple', '-metadata', 'com.apple.quicktime.model=iPhone 16 Pro', '-movflags', 'use_metadata_tags', path])
+    // The copy server/main.mjs `readable` makes of an HEVC or HDR recording for
+    // its Chrome (the same output options): the Camera app's tags don't come along.
+    const copy = join(dir, 'IMG_2256.mov.h264.mp4')
+    execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', path, '-map', '0:v:0', '-map', '0:a?', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '16', '-pix_fmt', 'yuv420p', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-fps_mode', 'passthrough', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', copy])
+    const camera = new Blob([readFileSync(path)])
+    expect(await needsSyncCheck(camera, 'IMG_2256.mov')).toBe(false)
+    expect(await needsSyncCheck(new Blob([readFileSync(copy)]), 'IMG_2256.mov')).toBe(true)
+    // So the phone, which has it as filmed, decides: 0 - never checked there.
+    expect(await orderPictureLag(undefined, camera, 'IMG_2256.mov')).toBe(0)
+  })
+
+  it('a decided shift goes as decided; one saved from an app is left to the check there', async () => {
+    expect(await orderPictureLag(-0.32, saved, 'a028.mov')).toBe(-0.32)
+    expect(await orderPictureLag(0, saved, 'a028.mov')).toBe(0)
+    expect(await orderPictureLag(undefined, saved, 'a028.mov')).toBeUndefined()
+    // The Cutter's own camera: never checked, wherever it is made.
+    expect(await orderPictureLag(undefined, saved, 'REC 2026-12-04 10-11-12.mp4')).toBe(0)
+    // The recording not on the phone: the server decides as before.
+    expect(await orderPictureLag(undefined, null, 'IMG_2256.mov')).toBeUndefined()
   })
 })

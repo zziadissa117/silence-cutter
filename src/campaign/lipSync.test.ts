@@ -52,6 +52,9 @@ interface Filming {
   unrelated?: boolean
   /** Everything in it this much bigger (one stretch drowning the others). */
   scale?: number
+  /** A room's echo: the voice's loudness trails off this long (s) after
+   *  each sound - a phone at arm's length in an ordinary room, 0.05-0.1. */
+  echo?: number
 }
 
 type Read = { mouth: Series; voice: Series }
@@ -108,6 +111,14 @@ function filmed(f: Filming): (from: number, to: number) => Read {
     // The voice as loudness() gives it: a 10 ms grid, smoothed a touch.
     const raw: number[] = []
     for (let t = from; t + 0.01 <= to + 1e-9; t += 0.01) raw.push(scale * Math.max(0, voiceAt(t + 0.005)))
+    if (f.echo) {
+      // The room answering: each moment's loudness trailing on after it.
+      const k = Math.exp(-0.01 / f.echo)
+      for (let i = 1, tail = 0; i < raw.length; i++) {
+        tail = tail * k + raw[i - 1] * (1 - k)
+        raw[i] += 0.8 * tail
+      }
+    }
     const v = raw.map((_, i) => {
       const around = raw.slice(Math.max(0, i - 2), i + 3)
       return around.reduce((n, x) => n + x, 0) / around.length
@@ -183,7 +194,7 @@ describe('lip sync', () => {
 
 describe('only sure moves the picture (judge)', () => {
   const agreeing = (lag: number, n = 3): LagFit[] => Array.from({ length: n }, (_, i) => ({ lag: lag + (i - 1) * 0.02, score: 0.5, atZero: 0.3 }))
-  const sure = (lag: number, more: Partial<{ score: number; atZero: number; seen: number; pieces: LagFit[] }> = {}) =>
+  const sure = (lag: number, more: Partial<{ score: number; atZero: number; inLead: number; seen: number; pieces: LagFit[] }> = {}) =>
     judge({ lag, score: 0.6, atZero: 0.3, seen: 1, pieces: agreeing(lag), ...more })
   const pieces = (lags: number[]) => lags.map((lag) => ({ lag, score: 0.5, atZero: 0.3 }))
 
@@ -192,12 +203,12 @@ describe('only sure moves the picture (judge)', () => {
     expect(sure(-0.33).verdict).toBe('off')
   })
 
-  it("leaves the lips' natural lead alone: -130..+70 ms is in sync", () => {
-    for (const lag of [-0.13, -0.1, -0.07, -0.04, 0, 0.03, 0.07]) {
+  it("leaves the lips' natural lead alone, echo and all: -180..+70 ms is in sync", () => {
+    for (const lag of [-0.18, -0.15, -0.13, -0.1, -0.07, -0.04, 0, 0.03, 0.07]) {
       expect(inSync(lag)).toBe(true)
       expect(sure(lag).verdict).toBe('in-sync')
     }
-    for (const lag of [-0.14, 0.08]) {
+    for (const lag of [-0.19, 0.08]) {
       expect(inSync(lag)).toBe(false)
       expect(sure(lag).verdict).toBe('off')
     }
@@ -205,11 +216,21 @@ describe('only sure moves the picture (judge)', () => {
     expect(sure(-0.05, { score: 0.3 }).verdict).toBe('unsure')
   })
 
-  it('needs a clearly good fit, clearly better than as filmed, and his face seen', () => {
+  it('needs a clearly good fit, clearly better than in sync, and his face seen', () => {
     expect(sure(0.32, { score: 0.39 }).held).toEqual(['fit 0.39 (needs 0.40)'])
-    expect(sure(0.32, { score: 0.45, atZero: 0.38 }).held).toEqual(['only 0.07 better than as filmed (needs 0.08)'])
+    expect(sure(0.32, { score: 0.45, atZero: 0.38 }).held).toEqual(['only 0.07 better than in sync (needs 0.08)'])
     expect(sure(0.32, { seen: 0.5 }).held).toEqual(['face seen on 50% of frames (needs 60%)'])
     expect(sure(0.32, { score: 0.4, atZero: 0.32 }).verdict).toBe('off')
+    // In sync is the best within the lips' natural lead, not only no shift:
+    // a side peak that beats "as filmed" but not "in sync" is held.
+    expect(sure(-0.32, { score: 0.53, atZero: 0.33, inLead: 0.49 }).held).toEqual(['only 0.04 better than in sync (needs 0.08)'])
+    expect(sure(-0.32, { score: 0.6, atZero: 0.33, inLead: 0.49 }).verdict).toBe('off')
+  })
+
+  it('never shows a number that fell short as the bar it missed', () => {
+    expect(sure(0.32, { score: 0.3996 }).held).toEqual(['fit 0.39 (needs 0.40)'])
+    expect(sure(0.32, { score: 0.4796, atZero: 0.4 }).held).toEqual(['only 0.07 better than in sync (needs 0.08)'])
+    expect(sure(0.32, { seen: 0.596 }).held).toEqual(['face seen on 59% of frames (needs 60%)'])
   })
 
   it('refuses a shift at or next to the end of the search', () => {
@@ -229,7 +250,7 @@ describe('only sure moves the picture (judge)', () => {
     expect(sure(-0.43, { pieces: pieces([-0.43, -0.4, 0.1, 0.2]) }).held).toEqual(['2 of 4 stretches agree (needs 3)'])
     expect(sure(-0.43, { pieces: pieces([-0.43, -0.4, -0.42, -0.44, -0.41, 0.2, 0.3]) }).held).toEqual(['5 of 7 stretches agree (needs 6)'])
     // Two agree by chance too easily: never moved on fewer than three.
-    expect(sure(-0.43, { pieces: pieces([-0.43, -0.42]) }).held).toEqual(['too short to check against itself (2 stretches, needs 3)'])
+    expect(sure(-0.43, { pieces: pieces([-0.43, -0.42]) }).held).toEqual(['2 stretches read - too few to check against each other (needs 3)'])
   })
 
   it('says every rule that held it back, and each stretch, in the report line', () => {
@@ -237,10 +258,11 @@ describe('only sure moves the picture (judge)', () => {
     expect(judge(m).held).toEqual([
       'fit 0.25 (needs 0.40)',
       'at the end of the search (-800 ms, looked for up to 800 ms)',
-      'only 0.07 better than as filmed (needs 0.08)',
+      'only 0.07 better than in sync (needs 0.08)',
       '1 of 3 stretches agree (needs 3)',
     ])
-    expect(summary(m)).toBe('picture ahead of the voice by 800 ms · fit 0.25 (0.18 as filmed) · face seen 100% · each stretch: -800 ms 0.30, +100 ms 0.20, -300 ms 0.22')
+    expect(summary(m)).toBe('picture ahead of the voice by 800 ms · fit 0.25 (0.18 as filmed, 0.18 in sync) · face seen 100% · each stretch: -800 ms 0.30, +100 ms 0.20, -300 ms 0.22')
+    expect(summary({ ...m, inLead: 0.22 })).toContain('fit 0.25 (0.18 as filmed, 0.22 in sync)')
   })
 })
 
@@ -273,7 +295,7 @@ describe('made-up recordings: never moved on a guess, a real delay still fixed',
   })
 
   it('keeps a recording whose lips lead its voice a little - the natural lead - as filmed', () => {
-    for (const lead of [0.02, 0.06, 0.1]) {
+    for (const lead of [0.02, 0.06, 0.1, 0.12]) {
       for (let seed = 1; seed <= 4; seed++) {
         const m = check({ seed: seed * 53, seconds: 45, late: 0, noise: 0.3, lead })
         expect(m.verdict, summary(m)).toBe('in-sync')
@@ -281,8 +303,55 @@ describe('made-up recordings: never moved on a guess, a real delay still fixed',
     }
   })
 
+  it('keeps it in sync in an echoing room too: lips up to 120 ms ahead, the echo leaning the read earlier still', () => {
+    // Found by the adversarial test (2026-12-17): these read -140..-200 ms, and
+    // with -130 ms as the end of in sync the rule as built moved 17-53 of
+    // every 60 of them (lips 80-120 ms ahead) - the picture taken later
+    // than filmed, his voice coming before his lips.
+    let read = 0
+    for (const echo of [0, 0.05, 0.1]) {
+      for (const lead of [0.06, 0.08, 0.1, 0.12]) {
+        for (const noise of [0.3, 0.8]) {
+          for (const seconds of [12, 20, 26, 45, 75]) {
+            for (let seed = 1; seed <= 3; seed++) {
+              const m = check({ seed: seed * 31 + seconds, seconds, late: 0, noise, lead, echo }, seed === 3)
+              expect(m.verdict, `echo ${echo} lead ${lead} noise ${noise} ${seconds} s: ${summary(m)}`).not.toBe('off')
+              read++
+            }
+          }
+        }
+      }
+    }
+    expect(read).toBe(360)
+  })
+
+  it("never moves a recording filmed in sync to an echo's side peak a syllable early", () => {
+    // Also found by the adversarial test: in an echoing room the best fit of a
+    // recording filmed in sync can be a syllable early, -290..-450 ms, every
+    // stretch agreeing with a fit of 0.5-0.66 - the size of Emile's moves.
+    // It beats the fit as filmed (no shift) by more than 0.08, so the rule as
+    // built moved it; it doesn't beat the best in sync (within the lips'
+    // natural lead) by that much, so now it is held.
+    const cases = [
+      { echo: 0.05, lead: 0.06, noise: 0.8, seconds: 45, seed: 1 },
+      { echo: 0.05, lead: 0.08, noise: 0.8, seconds: 20, seed: 1 },
+      { echo: 0.08, lead: 0.04, noise: 0.3, seconds: 26, seed: 8 },
+      { echo: 0.08, lead: 0.06, noise: 0.3, seconds: 26, seed: 8 },
+      { echo: 0.1, lead: 0.04, noise: 0.3, seconds: 26, seed: 1 },
+    ]
+    for (const take of cases) {
+      const m = check({ ...take, late: 0 })
+      const why = `${JSON.stringify(take)}: ${summary(m)}`
+      expect(m.lag, why).toBeLessThan(-0.25)
+      // Against no shift alone, it would have moved.
+      expect(judge({ ...m, inLead: undefined }).verdict, why).toBe('off')
+      expect(m.verdict, why).toBe('unsure')
+      expect(m.held.join(), why).toContain('better than in sync')
+    }
+  })
+
   it("fixes a steady real delay - TikTok's late picture, a voice running late - read clearly", () => {
-    for (const late of [0.15, -0.15, 0.25, -0.25, 0.35, -0.35, 0.5, -0.5]) {
+    for (const late of [0.15, 0.25, -0.25, 0.35, -0.35, 0.5, -0.5]) {
       for (const seconds of [20, 30, 45, 75]) {
         for (const harder of [false, true]) {
           const m = check({ seed: Math.round(late * 1000) + seconds, seconds, late, noise: 0.3 }, harder)
@@ -292,6 +361,32 @@ describe('made-up recordings: never moved on a guess, a real delay still fixed',
         }
       }
     }
+  })
+
+  it("leaves a voice running 150 ms late as filmed: it reads inside the lips' natural lead", () => {
+    // The price of never moving a recording filmed in sync: a voice 150 ms
+    // late reads -190 ms, as one filmed in sync with the lips well ahead in
+    // an echoing room does. From about 250 ms late it is fixed (above).
+    for (const seconds of [20, 30, 45, 75]) {
+      const m = check({ seed: -150 + seconds, seconds, late: -0.15, noise: 0.3 })
+      expect(m.verdict, summary(m)).not.toBe('off')
+    }
+  })
+
+  it('fixes most steady delays in an echoing room, always the right way, the echo leaning the read early a little', () => {
+    let moved = 0
+    for (const late of [0.25, -0.25, 0.35, -0.35, 0.5, -0.5]) {
+      for (const seconds of [20, 45, 75]) {
+        const m = check({ seed: Math.round(late * 1000) + seconds, seconds, late, noise: 0.3, echo: 0.05 })
+        if (m.verdict !== 'off') continue
+        moved++
+        // The delay less the natural lead (0.04), and up to 0.1 s earlier: the echo trails the voice.
+        const off = m.lag - (late - 0.04)
+        expect(off, summary(m)).toBeLessThanOrEqual(0.03)
+        expect(off, summary(m)).toBeGreaterThanOrEqual(-0.1)
+      }
+    }
+    expect(moved).toBeGreaterThanOrEqual(14)
   })
 
   it('moves a less clearly read delay only the right way, or not at all', () => {

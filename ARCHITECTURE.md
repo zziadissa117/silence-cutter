@@ -1340,19 +1340,34 @@ frame at t + lag; lag > 0 = picture late); cut, captions and sound are untouched
   piece on its own (a stretch; a recording read whole in pieces of about 6.4 s, three at least), from running
   sums per piece and shift.
 - **Judge** (`judge`): `off` (moved) only with his face on 60%+ of frames, a fit of 0.40+ and 0.08+ better than
-  at no shift, the shift not within 150 ms of the search's end, and every piece's own shift within 60 ms of the
-  whole's (all of three, all but one of four or more; never on fewer than three - two agree by chance too
-  easily); -130..+70 ms is `in-sync` (lips open a little before the sound; the clearly read reports sit at
-  -70..+40 ms); anything else `unsure`, with every rule that held it back in `held`. Why: the old rule (fit 0.25,
-  0.03 better, ±70 ms) moved Emile's fine videos by guesses that jumped -800..+630 ms from video to video;
-  calibrated on made-up talk (no move on recordings with nothing to fix, steady 150-500 ms delays caught) and
-  on every `lip sync` report (19 of the 27 moves held back by their own numbers, the rest unless every stretch
-  agreed) - `lipSync.test.ts`.
+  in sync - the best fit within the lips' natural lead, -180..0 ms (`NATURAL_LEAD`, `inLead` from `bestLag`), at
+  least the fit at no shift - the shift not within 150 ms of the search's end, and every piece's own shift within
+  60 ms of the whole's (all of three, all but one of four or more; never on fewer than three - two agree by
+  chance too easily); -180..+70 ms is `in-sync` (lips open a little before the sound - the clearly read reports
+  sit at -70..+40 ms - and a room's echo, trailing the voice, leans the read earlier still); anything else
+  `unsure`, with every rule that held it back in `held` (numbers that fell short rounded down, never shown as
+  the bar). Why: the old rule (fit 0.25, 0.03 better, ±70 ms) moved Emile's fine videos by guesses that jumped
+  -800..+630 ms from video to video; calibrated on made-up talk (no move on recordings with nothing to fix,
+  steady delays of 150 ms late and 250-500 ms either way caught) and on every `lip sync` report (19 of the 27
+  moves held back by their own numbers, the rest unless every stretch agreed) - `lipSync.test.ts`. The adversarial
+  test (2026-12-17) widened in sync from -130 and measured the gain against in sync rather than no shift: lips
+  80-120 ms ahead in an echoing room read -140..-200 ms (579 of 5,400 made-up recordings filmed in sync moved,
+  now 1), and an echo can lift a side peak a syllable early, -0.3..-0.45 s, the same in every stretch - the size
+  of Emile's moves. The price: a voice running 150 ms late (picture early) reads like the natural lead and is
+  left as filmed; and in an echoing room a real delay is read up to 0.1 s early (moved the right way, by a
+  little too much early or too little late).
 - **Kept, never checked twice**: the shift decided is kept on the video, `day.pictureLag` (0 = as filmed), and
   rides in the plan (`CampaignApp.planFor`). The phone's make step checks only when it is undefined
   (`autoSync.syncCheckDue`, phase `syncing`); his Cutter server and the Two of you takes go through
   `autoSync.pictureLagFor` (the decided one, else the check now); the server tells the phone the shift it made a
-  video with (`TalkSummary.made.pictureLag`), kept on the video.
+  video with (`TalkSummary.made.pictureLag`), kept on the video. A Camera-app recording (or the Cutter's own)
+  goes to the server as decided, 0 (`autoSync.orderPictureLag` in `CampaignApp.makeOrderFor`): the server's
+  readable copy of an HEVC or HDR recording (`server/main.mjs` `readable`, ffmpeg into MP4) loses the Camera
+  app's tags, so there every Camera-app video looked saved from an app and was checked.
+- **Direction, proved** (2026-12-17, a real render in Chrome for Testing of a made-up recording whose frames show
+  their own number, cut in two): with `pictureLag` +0.33 / -0.25 every frame of the finished video is the
+  recording's frame at its moment + the shift, within a frame, on both sides of the cut; the sound is the same
+  bit for bit whatever the shift.
 - **Fix sync** (`fixSync.fixSyncAnswer`, `CampaignApp.fixSync`): reads harder, the same rule, and decides against
   the video's shift now (`store.madePictureLag`): sure and 40 ms+ different (`SAME_SHIFT`) - made again with it;
   sure and the same - says so, nothing made; not sure or in sync while it has a shift - the shift taken off,

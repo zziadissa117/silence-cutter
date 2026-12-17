@@ -28,7 +28,7 @@ import { healthAdvice, healthLine, mediaHealth } from './mediaProbe'
 import { lostPick, pickArrived, pickQuiet, pickSaved, whenPickGoesWrong } from '../pickWatch'
 import { report } from '../report'
 import { fixSyncFor, type FixSyncAnswer } from './fixSync'
-import { autoPictureLag, pictureLagFor, syncCheckDue } from './autoSync'
+import { autoPictureLag, orderPictureLag, pictureLagFor, syncCheckDue } from './autoSync'
 import { backUpSetup, restoreSetup } from './setupBackup'
 import { fitToScript } from './captionScript'
 import { scriptOf } from './twin'
@@ -842,10 +842,14 @@ export function CampaignApp() {
       const fileId = video ? await up(talkFileId('vb', cue.id), await videoFile(video), video.name ?? 'pop.mp4') : null
       if (fileId) popFiles[cue.id] = fileId
     }
+    // A Camera-app recording goes as filmed, as on the phone: told apart
+    // here - his server's readable copy of an HEVC or HDR one has lost the
+    // Camera app's tags (autoSync.orderPictureLag).
+    const pictureLag = await orderPictureLag(plan.pictureLag, job.file ?? (await loadJobFile(job.id).catch(() => null)), job.name)
     return {
       id: job.id,
       fileId: talkFileId('t', job.id),
-      plan,
+      plan: pictureLag === undefined ? plan : { ...plan, pictureLag },
       campaignId: job.campaignId,
       angleId: job.angleId,
       ...(job.day?.headlineStyle ? { headlineStyle: job.day.headlineStyle } : {}),
@@ -3207,8 +3211,20 @@ export function CampaignApp() {
    *  post when made again. Nothing else about it changes, and what it
    *  decides is final for the video. */
   const [syncing, setSyncing] = useState<string | null>(null)
+  // One check at a time: a second tap while the first is still reading the
+  // phone's storage (before the button greys out) would read his lips twice
+  // at once and remake twice.
+  const fixingSync = useRef(false)
   const fixSync = async (postKey: string) => {
-    if (syncing) return
+    if (syncing || fixingSync.current) return
+    fixingSync.current = true
+    try {
+      await fixSyncNow(postKey)
+    } finally {
+      fixingSync.current = false
+    }
+  }
+  const fixSyncNow = async (postKey: string) => {
     const jobId = jobOfPostKey(postKey)
     const goingOut = goingOutJobs(lastPosts())
     if (await peekMadeBatch(jobId, goingOut)) {

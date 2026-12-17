@@ -23,10 +23,12 @@
 // of about 6 s, each finding its own shift: a real delay is the same all
 // through, so the picture is moved only when every piece (all but one of
 // four or more) agrees with the whole within 60 ms, the fit is clearly good
-// and clearly better than as filmed, and the shift is not at the end of the
-// search; and a shift inside the lips' natural lead is in sync. Calibrated
-// on synthetic talk (lipSync.test.ts: no move on noise, steady delays of
-// 150-500 ms caught) and on every 'lip sync' report the phones sent.
+// and clearly better than in sync (the best within the lips' natural lead),
+// and the shift is not at the end of the search; and a shift inside the
+// lips' natural lead - echo and all, -180..+70 ms - is in sync. Calibrated
+// on synthetic talk (lipSync.test.ts: no move on noise or in an echoing
+// room; steady delays of 250-500 ms either way caught, and a picture 150 ms
+// late) and on every 'lip sync' report the phones sent.
 
 import { ALL_FORMATS, AudioSampleSink, BlobSource, CanvasSink, Input } from 'mediabunny'
 
@@ -40,13 +42,22 @@ const MODEL = '/models/face_landmarker.task'
 export const MAX_LAG = 0.8
 /** In sync: lips open a little before the sound comes, so a recording
  *  filmed in sync reads a little early - the clearly read ones in the
- *  phones' reports (fit 0.5 and up, 2026-12-03..17) mostly -70..+40 ms.
- *  Measured anywhere in here, never moved: nobody sees it. In ms, inclusive. */
-const IN_SYNC = { from: -130, to: 70 }
+ *  phones' reports (fit 0.5 and up, 2026-12-03..17) mostly -70..+40 ms -
+ *  and a room's echo, trailing the voice, makes it read earlier still:
+ *  made-up talk filmed in sync with the lips 120 ms ahead, in an echoing
+ *  room, reads down to -190 ms (lipSync.test.ts). Measured anywhere in
+ *  here, never moved: nobody sees it. In ms, inclusive. */
+const IN_SYNC = { from: -180, to: 70 }
+/** Where a recording filmed in sync reads best: the lips' natural lead,
+ *  echo and all. A shift has to fit clearly better than the best of these,
+ *  not only better than no shift - an echoing room lifts a side peak a
+ *  syllable early (-0.3 s, every stretch alike) above "as filmed", but not
+ *  above "in sync" (adversarial test, 2026-12-17). In ms, inclusive. */
+const NATURAL_LEAD = { from: -180, to: 0 }
 /** Sure enough to move the picture: his face seen this often, the fit at
- *  the shift at least MIN_FIT and MIN_GAIN better than as filmed, the shift
- *  no nearer the end of the search than EDGE, each piece's own shift within
- *  AGREE of the whole's. */
+ *  the shift at least MIN_FIT and MIN_GAIN better than in sync (the best of
+ *  NATURAL_LEAD), the shift no nearer the end of the search than EDGE, each
+ *  piece's own shift within AGREE of the whole's. */
 const MIN_SEEN = 0.6
 const MIN_FIT = 0.4
 const MIN_GAIN = 0.08
@@ -155,6 +166,9 @@ export interface LagFit {
   score: number
   /** The same at no shift. */
   atZero: number
+  /** The best within the lips' natural lead (NATURAL_LEAD): how well it
+   *  fits in sync, as filmed. Absent: as atZero. */
+  inLead?: number
 }
 
 /** The best shift over every stretch together, and each piece's own: a
@@ -203,13 +217,16 @@ export function bestLag(stretches: readonly { mouth: Series; voice: Series }[], 
   const fitOf = (sums: (k: number) => Sums): LagFit | null => {
     let best: { lag: number; score: number } | null = null
     let atZero = 0
+    let inLead: number | null = null
     for (let k = -steps; k <= steps; k++) {
       const r = sums(k).r()
       if (r === null) continue
       if (k === 0) atZero = r
+      const ms = Math.round(k * HOP * 1000)
+      if (ms >= NATURAL_LEAD.from && ms <= NATURAL_LEAD.to && (inLead === null || r > inLead)) inLead = r
       if (!best || r > best.score) best = { lag: k * HOP, score: r }
     }
-    return best ? { ...best, atZero } : null
+    return best ? { ...best, atZero, inLead: inLead ?? atZero } : null
   }
   const all = fitOf((k) => {
     const total = new Sums()
@@ -234,38 +251,45 @@ export function inSync(lag: number): boolean {
 const agreeing = (pieces: number): number => (pieces < 3 ? Infinity : pieces === 3 ? 3 : pieces - 1)
 
 const signedMs = (seconds: number) => `${seconds > 0 ? '+' : ''}${Math.round(seconds * 1000)} ms`
+/** A number that fell short, rounded down: never shown as the bar it missed. */
+const short = (x: number) => (Math.floor(x * 100 + 1e-9) / 100).toFixed(2)
+
+/** How well a read fits in sync, as filmed: the best within the lips'
+ *  natural lead (bestLag gives it), at least the fit at no shift. */
+const inSyncFit = (m: LagFit): number => Math.max(m.atZero, m.inLead ?? m.atZero)
 
 /** Whether a read is sure enough to move the picture, and if not, why -
  *  every rule that held it back, for the 'lip sync' report. */
 export function judge(m: LagFit & { seen: number; pieces: readonly LagFit[] }): { verdict: SyncVerdict; held: string[] } {
   const held: string[] = []
-  if (m.seen < MIN_SEEN) held.push(`face seen on ${Math.round(m.seen * 100)}% of frames (needs ${MIN_SEEN * 100}%)`)
-  if (m.score < MIN_FIT) held.push(`fit ${m.score.toFixed(2)} (needs ${MIN_FIT.toFixed(2)})`)
+  if (m.seen < MIN_SEEN) held.push(`face seen on ${Math.floor(m.seen * 100 + 1e-9)}% of frames (needs ${MIN_SEEN * 100}%)`)
+  if (m.score < MIN_FIT) held.push(`fit ${short(m.score)} (needs ${MIN_FIT.toFixed(2)})`)
   if (inSync(m.lag)) {
     held.push(`in sync: within the lips' natural lead (${IN_SYNC.from}..+${IN_SYNC.to} ms)`)
     return { verdict: held.length === 1 ? 'in-sync' : 'unsure', held }
   }
   if (Math.abs(m.lag) > MAX_LAG - EDGE + 1e-6) held.push(`at the end of the search (${signedMs(m.lag)}, looked for up to ${MAX_LAG * 1000} ms)`)
-  const gain = m.score - m.atZero
-  if (gain < MIN_GAIN - 1e-6) held.push(`only ${gain.toFixed(2)} better than as filmed (needs ${MIN_GAIN.toFixed(2)})`)
+  const gain = m.score - inSyncFit(m)
+  if (gain < MIN_GAIN - 1e-6) held.push(`only ${short(gain)} better than in sync (needs ${MIN_GAIN.toFixed(2)})`)
   const agree = m.pieces.filter((p) => Math.abs(p.lag - m.lag) <= AGREE + 1e-6).length
   const need = agreeing(m.pieces.length)
   if (agree < need) {
     held.push(
       m.pieces.length < 3
-        ? `too short to check against itself (${m.pieces.length} stretch${m.pieces.length === 1 ? '' : 'es'}, needs 3)`
+        ? `${m.pieces.length} stretch${m.pieces.length === 1 ? '' : 'es'} read - too few to check against each other (needs 3)`
         : `${agree} of ${m.pieces.length} stretches agree (needs ${need})`,
     )
   }
   return { verdict: held.length === 0 ? 'off' : 'unsure', held }
 }
 
-/** A read in a line, for the 'lip sync' report: the shift, the fits, the
- *  face, and each stretch's own shift and fit. */
+/** A read in a line, for the 'lip sync' report: the shift, the fits (as
+ *  filmed, and in sync - the best within the lips' natural lead), the face,
+ *  and each stretch's own shift and fit. */
 export function summary(m: LagFit & { seen: number; pieces: readonly LagFit[] }): string {
   const by = Math.round(Math.abs(m.lag) * 1000)
   const each = m.pieces.map((p) => `${signedMs(p.lag)} ${p.score.toFixed(2)}`).join(', ')
-  return `picture ${m.lag >= 0 ? 'behind' : 'ahead of'} the voice by ${by} ms · fit ${m.score.toFixed(2)} (${m.atZero.toFixed(2)} as filmed) · face seen ${Math.round(m.seen * 100)}% · each stretch: ${each || 'none'}`
+  return `picture ${m.lag >= 0 ? 'behind' : 'ahead of'} the voice by ${by} ms · fit ${m.score.toFixed(2)} (${m.atZero.toFixed(2)} as filmed, ${inSyncFit(m).toFixed(2)} in sync) · face seen ${Math.round(m.seen * 100)}% · each stretch: ${each || 'none'}`
 }
 
 /** The stretches read: a few spread through the recording, or all of it

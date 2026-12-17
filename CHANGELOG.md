@@ -3,6 +3,44 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Sync, tested hard: an echoing room or lips well ahead never move a video; your server leaves Camera videos alone
+- The sure-only sync below was attacked before it ships, on thousands of made-up recordings. Three holes, closed:
+  - A video filmed in sync, by someone whose lips open well before the sound (up to 0.12 s - still normal), or in
+    a room with some echo, read as "picture 0.14-0.2 s early" and was moved - his voice then came before his
+    lips. On made-up talk like that: 579 of 5,400 videos filmed in sync were moved. Now 1.
+  - In an echoing room the best match can be one syllable early: "picture 0.3-0.45 s early", the same in every
+    stretch, read clearly - so the stretch check let it through. That is the size of Emile's bad moves (-320,
+    -330, -360, -430, -470 ms). Now a move has to fit clearly better than the video in sync, not only better
+    than no move at all.
+  - Your Cutter server makes an iPhone's HEVC or HDR recording readable for its Chrome, and that copy loses the
+    Camera app's tags - so on the server every Camera-app video looked "saved from an app" and had its sync
+    checked (and, with the old rule, could be moved by a guess). The phone now tells the server: never checked,
+    as on the phone.
+- For Emile and everyone with recordings saved from an app: fewer videos are touched at all - only a delay that
+  is clearly there. TikTok's late picture (0.25-0.35 s) is still fixed, and anything from about 0.25 s early or
+  late. The price: a voice running only 0.15 s behind the lips is now left as filmed - in the reads it looks
+  just like lips that are naturally ahead in an echoing room.
+- Checked for real, not only on made-up numbers: a real render (Chrome for Testing) of a made-up video whose
+  every frame shows its own number, moved +0.33 s and -0.25 s, cut in two: every frame of the finished video is
+  the right one, within a frame, on both sides of the cut, and the sound is the same bit for bit.
+- Not tried on an iPhone: no real face video can be read here. One real test, please: Fix sync on one of Emile's
+  off videos (it should say it takes the guess off and make it again as filmed).
+- Underneath: `lipSync.ts` - in sync is now -180..+70 ms (`IN_SYNC`, was -130); a move needs a fit 0.08 better
+  than the best within the lips' natural lead, -180..0 ms (`NATURAL_LEAD`; `bestLag` gives it as `inLead`;
+  `judge`'s gain was against no shift); a number that fell short is shown rounded down in the report ("fit
+  0.39 (needs 0.40)", never "0.40 (needs 0.40)"), and the report line gives the fit in sync too. `autoSync.ts`
+  `orderPictureLag`, used by `CampaignApp.makeOrderFor`: a Camera-app recording (or the Cutter's own) goes to
+  the server with the shift decided, 0. `CampaignApp.fixSync`: a second tap while the first is still starting
+  (before the button greys out) is let go - it read his lips twice at once and remade twice. Tests:
+  `lipSync.test.ts` (the builder's made-up talk with a room's echo; leads up to 120 ms never moved; five echo
+  side peaks the old rule moved, now held; delays in an echoing room moved the right way), `autoSync.test.ts`
+  (the server's ffmpeg copy loses the Camera tags; what the order carries), `fixSync.test.ts` (an echo's old
+  guess taken off; a second tap settles). The attack's simulations
+  (an 8 kHz sound wave through `loudness`, room echo, music, another talker, a face lost, 24/30/60 fps, drift,
+  delays beyond the search) found no move on anything filmed in sync but two made-up oddities: a head bobbing to
+  music louder than the voice, and one in 200 of a mouth opening wide long before every phrase. Nothing beyond the
+  search is moved; a drifting delay is never moved outside what it drifts through.
+
 ## Sync: a video saved from an app is moved only when the Cutter is sure; Fix sync can take a wrong move off
 - Emile's report (2026-12-17, through you): "Maybe it's on my end but some of my talking head vids in the cutter
   have been off sync lately, and the fix sync button doesn't rly do much".
