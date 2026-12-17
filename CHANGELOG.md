@@ -3,6 +3,20 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Batch: a clip already in the batch goes into the format you add it to; what happened is said under its + Add
+- His report (2026-12-17): "I'm doing an add for the chat overview. It doesn't add the video ... whenever I put in
+  the other images, there are no worries" - and screen-recording the clip again and adding that worked.
+- Found: + Add on a format's list skipped any video the batch already had - in another format, or kept earlier -
+  as a duplicate, and said so only at the top of the Batch tab, out of sight of the card he was on. A screen
+  recording of it is a new file, so it went in.
+- Now a video the batch has for another format, as the same kind of clip (the chat, a take, the screen
+  recording), is put in this format too - one clip, shared; the same video added as another kind (a screen
+  recording added as the chat) comes in as a new clip for that part; only one already in this very list is a
+  duplicate (`batch.addToFormat`). And whatever came of the + Add - a duplicate skipped, a clip used in videos
+  before with its Add anyway - is said right under the list he tapped it on (`BatchView` `noticeAt`, `addNotes`);
+  a problem still shows at the top too.
+- Tests: `batchAddJoin.test.ts`. Not tried on an iPhone.
+
 ## DM format: four cuts of you under the screen recording - working, typing, chilling, working
 - His report (2026-12-17): "it's me working, then me typing, me chilling, and then it's me working again ...
   there are four different cuts in that whole screen recording."

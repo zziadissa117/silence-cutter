@@ -1996,3 +1996,16 @@ export function recastPicks(
   const kept = [...made]
   return { picks, used, made: totalOf(dims) <= MAX_COMBOS ? kept : kept.slice(-REMEMBERED) }
 }
+
+/** A clip added to a format that the bank already has (his report,
+ *  2026-12-17: the chat video he had added before "just doesn't want to put
+ *  it in"): already in this format as the same kind of clip - a duplicate,
+ *  skipped; in the bank for another format as the same kind - put in this
+ *  format too; only as another kind of clip (a screen recording added as the
+ *  chat) - a new clip for this part. `there`: the bank's copies of it. */
+export function addToFormat(there: readonly Pick<BankFile, 'id' | 'formats' | 'role'>[], format: string, role: BankFile['role']): 'skip' | { join: string } | 'new' {
+  if (there.length === 0) return 'new'
+  if (there.some((f) => f.formats?.includes(format) && (f.role ?? undefined) === (role ?? undefined))) return 'skip'
+  const same = there.find((f) => (f.role ?? undefined) === (role ?? undefined))
+  return same ? { join: same.id } : 'new'
+}

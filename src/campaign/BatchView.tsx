@@ -56,6 +56,7 @@ import {
   WEEKDAY_WORDS,
   songsOf,
   withSongFormat,
+  addToFormat,
 } from './batch'
 
 /** "Talking head", "Reaction" - a format's kind in words. */
@@ -371,6 +372,9 @@ export function BatchView({
   const [notice, setNotice] = useState<string | null>(null)
   /** Clips just turned away as already in videos made, for Add anyway. */
   const [reuse, setReuse] = useState<{ target: Target; files: File[] } | null>(null)
+  /** The format list he last tapped + Add on: what came of it is said right
+   *  under it, not at the top of the tab out of sight (his report, 2026-12-17). */
+  const [noticeAt, setNoticeAt] = useState<string | null>(null)
   const songs = useMusicBank()
   /** The campaign's posts as the server has them, for the times a day
    *  topped up keeps clear of; the last copy seen until they come. */
@@ -718,6 +722,10 @@ export function BatchView({
     setNotice(null)
     setReuse(null)
     const added: BankFile[] = []
+    // Already in the bank for another format, as the same kind of clip: put in
+    // this format too, not skipped (his report, 2026-12-17: the chat he had
+    // already added elsewhere "just doesn't want to put it in").
+    const joined: string[] = []
     const skipped: string[] = []
     // Clips already in videos made before, since taken out (usedClips) - kept
     // for Add anyway.
@@ -730,11 +738,24 @@ export function BatchView({
         // files kept before fingerprints existed, by name and size.
         const fp = await fingerprint(file)
         const inBank = listOf(bankRef.current)
-        const alreadyKept =
-          adding.current.has(fp) ||
-          inBank.some((f) => (f.fp ? f.fp === fp : f.name === file.name && f.size === file.size)) ||
-          added.some((f) => f.fp === fp)
-        if (alreadyKept) {
+        const same = (f: BankFile) => (f.fp ? f.fp === fp : f.name === file.name && f.size === file.size)
+        const there = inBank.filter(same)
+        // In the bank, but not in this format: this format gets it too - the
+        // same clip as the same kind of clip, or a new one for a new part.
+        const rule = format && !stepId ? addToFormat(there, format, role) : null
+        if (rule && rule !== 'skip') {
+          if (rule !== 'new') {
+            joined.push(rule.join)
+            continue
+          }
+        } else {
+          const alreadyKept = adding.current.has(fp) || there.length > 0 || added.some((f) => f.fp === fp)
+          if (alreadyKept) {
+            skipped.push(file.name)
+            continue
+          }
+        }
+        if (adding.current.has(fp) || added.some((f) => f.fp === fp)) {
           skipped.push(file.name)
           continue
         }
@@ -773,9 +794,12 @@ export function BatchView({
       setReuse(usedBefore.length > 0 ? { target, files: usedBefore } : null)
       if (kind !== 'music') pickSaved()
       const current = bankRef.current
-      if (current && added.length > 0) {
+      if (current && (added.length > 0 || joined.length > 0)) {
         if (stepId) keep({ ...current, steps: (current.steps ?? []).map((s) => (s.id === stepId ? { ...s, files: [...s.files, ...added] } : s)) })
-        else keep({ ...current, [kind]: [...current[kind], ...added] })
+        else {
+          const list = current[kind].map((f) => (format && joined.includes(f.id) ? { ...f, formats: [...new Set([...(f.formats ?? []), format])] } : f))
+          keep({ ...current, [kind]: [...list, ...added] })
+        }
       }
       for (const fp of mine) adding.current.delete(fp)
     }
@@ -2923,6 +2947,27 @@ export function BatchView({
     )
   }
 
+  /** What came of adding clips: a problem, duplicates skipped, Add anyway. */
+  const addNotes = (
+    <>
+      {problem ? <p className="error">{problem}</p> : null}
+      {notice ? <p className="notice">{notice}</p> : null}
+      {reuse && saving === null ? (
+        <button
+          type="button"
+          className="btn small"
+          onClick={() => {
+            const { target, files } = reuse
+            setReuse(null)
+            void add(target, files, true)
+          }}
+        >
+          Add {reuse.files.length === 1 ? 'it' : `these ${reuse.files.length}`} anyway
+        </button>
+      ) : null}
+    </>
+  )
+
   const list = (kind: Kind, title: string, hint: string, formatId?: string, onAdd?: (files: File[]) => void, role?: SplitRole | 'face' | DmRole | 'none') => (
     <div className="group">
       <div className="bank-head">
@@ -2951,15 +2996,18 @@ export function BatchView({
           <VideoPicker
             className="btn small"
             label={`Add ${title.toLowerCase()}`}
-            onFiles={(files) =>
-              onAdd ? onAdd(files) : void add(formatId ? { format: formatId, as: kind as 'reactions' | 'products', ...(role && role !== 'none' ? { role } : {}) } : kind, files)
-            }
+            onFiles={(files) => {
+              setNoticeAt(formatId ? `${formatId}:${kind}${role ? `:${role}` : ''}` : null)
+              if (onAdd) onAdd(files)
+              else void add(formatId ? { format: formatId, as: kind as 'reactions' | 'products', ...(role && role !== 'none' ? { role } : {}) } : kind, files)
+            }}
           >
             + Add
           </VideoPicker>
         )}
       </div>
       <p className="hint tip bank-hint">{hint}</p>
+      {formatId && noticeAt === `${formatId}:${kind}${role ? `:${role}` : ''}` ? addNotes : null}
       {kind === 'music' && songFormats.length > 1 && bank && bank.music.length > 0 ? (
         <p className="hint tip">Tap a format under a song to use it there or not.</p>
       ) : null}
@@ -3758,21 +3806,8 @@ export function BatchView({
             )}
           </div>
 
-          {problem ? <p className="error">{problem}</p> : null}
-          {notice ? <p className="notice">{notice}</p> : null}
-          {reuse && saving === null ? (
-            <button
-              type="button"
-              className="btn small"
-              onClick={() => {
-                const { target, files } = reuse
-                setReuse(null)
-                void add(target, files, true)
-              }}
-            >
-              Add {reuse.files.length === 1 ? 'it' : `these ${reuse.files.length}`} anyway
-            </button>
-          ) : null}
+          {/* A problem always here; what came of an Add under the list it was tapped on. */}
+          {noticeAt ? (problem ? <p className="error">{problem}</p> : null) : addNotes}
 
           <WhenChanged signal={weakKey} run={dropWeak} />
           <WhenDue due={trimNow} signal={`${perDay}|${over.join(',')}`} run={() => bankRef.current && runTrim(bankRef.current)} />
