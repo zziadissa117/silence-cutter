@@ -3,6 +3,20 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Music: a clear dip while you talk, back up in the gaps (like CapCut)
+- RC's ask (2026-12-17, his voice-overs made in CapCut): "que la musique lower pendant que je parle"; the owner
+  picked the automatic way ("Clear auto dip") over a volume to set by hand.
+- Before: the music sat 9 LU under the voice and dipped only 3 dB more while he talked - too little to hear, so it
+  seemed never to go down or come back up.
+- Now: under his voice it is exactly where it was (12 LU under, 17 with Quieter); in the gaps it comes up 8 dB
+  (4 LU under, 9 with Quieter). It dips within a tenth of a second of a word, stays down between words (300 ms
+  hold), and starts back up 0.4 s after he stops, all the way in about a second.
+- Every video with a voice and music: talking videos, talking head batches (and their talked-over steps), Add
+  music in Posts, new songs. Reaction / music-only videos are unchanged (nothing dips them).
+- Checked by a real render in Chrome (Add music on a clip talking 2 s, quiet 2 s): music 7.7 dB louder in the gaps.
+- How: `music.ts` `MUSIC` (`underVoiceLu` 4/9, `duckDb` 8, `talkHoldMs` 300, `voiceReleaseMs` 60, `duckReleaseMs`
+  400), `MusicBed` hold (`sinceTalk`). Only ./deploy.sh is needed.
+
 ## The picture click is a real computer mouse, once per pop-up
 - His pick (2026-12-17), after "none of these sound even remotely close to a computer mouse click": number 3
   of nine real mouse recordings from Freesound - "mouse clicks" by chestnutjam (freesound.org/s/399443),

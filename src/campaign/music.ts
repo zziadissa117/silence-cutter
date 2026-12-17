@@ -27,20 +27,24 @@ export const MAX_TRACK_MB = 30
 export type MusicLevel = 'low' | 'normal'
 
 export const MUSIC = {
-  /** How far under the voice the music sits, in LU. */
-  underVoiceLu: { normal: 9, low: 14 } satisfies Record<MusicLevel, number>,
-  /** How much more it dips while he talks. */
-  duckDb: 3,
+  /** How far under the voice the music sits when he isn't talking, in LU. */
+  underVoiceLu: { normal: 4, low: 9 } satisfies Record<MusicLevel, number>,
+  /** How much it dips while he talks: a clear dip, back up in every gap, as
+   *  CapCut's does (RC's ask, 2026-12-17: "que la musique lower pendant que
+   *  je parle"). Under his voice it stays where it was - 12 LU, 17 Quieter. */
+  duckDb: 8,
   fadeInSec: 0.5,
   fadeOutSec: 1.5,
   /** The fade either side of the seam where a short track starts again. */
   seamSec: 0.04,
   /** How quickly the voice is noticed starting and stopping. */
   voiceAttackMs: 15,
-  voiceReleaseMs: 250,
+  voiceReleaseMs: 60,
   /** How quickly the music dips and comes back. */
   duckAttackMs: 80,
-  duckReleaseMs: 450,
+  duckReleaseMs: 400,
+  /** Quiet this long before the music comes back up: never between two words. */
+  talkHoldMs: 300,
   /** Voice this far under its own loudness counts as a pause. */
   talkingWithinDb: 18,
 }
@@ -80,8 +84,11 @@ export class MusicBed {
   private readonly duckAttack: number
   private readonly duckRelease: number
   private readonly loop: boolean
+  private readonly hold: number
   private voice = 0
   private duck = 0
+  /** Frames since he last talked. */
+  private sinceTalk = Infinity
 
   constructor(
     /** The track at the video's sample rate, one array per channel. */
@@ -106,6 +113,7 @@ export class MusicBed {
     this.voiceRelease = coefficient(sampleRate, MUSIC.voiceReleaseMs)
     this.duckAttack = coefficient(sampleRate, MUSIC.duckAttackMs)
     this.duckRelease = coefficient(sampleRate, MUSIC.duckReleaseMs)
+    this.hold = (MUSIC.talkHoldMs / 1000) * sampleRate
   }
 
   /** Adds the music under the voice already in `planes`, which start at
@@ -131,7 +139,9 @@ export class MusicBed {
         if (a > loudest) loudest = a
       }
       this.voice += (loudest > this.voice ? this.voiceAttack : this.voiceRelease) * (loudest - this.voice)
-      const talking = 20 * Math.log10(this.voice + 1e-9) > this.talkingAboveDb
+      if (20 * Math.log10(this.voice + 1e-9) > this.talkingAboveDb) this.sinceTalk = 0
+      else this.sinceTalk++
+      const talking = this.sinceTalk < this.hold
       const wanted = talking ? -MUSIC.duckDb : 0
       this.duck += (wanted < this.duck ? this.duckAttack : this.duckRelease) * (wanted - this.duck)
 

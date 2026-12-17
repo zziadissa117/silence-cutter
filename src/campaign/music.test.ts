@@ -66,6 +66,22 @@ describe('MusicBed', () => {
     expect(pause - talking).toBeLessThan(MUSIC.duckDb + 1)
   })
 
+  it('stays down between two words: back up only once he has stopped', () => {
+    // Words 0.2 s apart, for two seconds.
+    const voice = new Float32Array(RATE * 10)
+    for (let t = 1; t < 3; t += 0.5) voice.set(sine(0.3, 0.5, 200), Math.round(RATE * t))
+    const music = musicOver(voice, sine(10, 0.2), 1, -14)
+    const rms = (from: number, to: number) => {
+      let sum = 0
+      for (let i = Math.round(from * RATE); i < Math.round(to * RATE); i++) sum += music[i] * music[i]
+      return Math.sqrt(sum / ((to - from) * RATE))
+    }
+    // In a 0.2 s gap between words: still down. A second after the last: back up.
+    const gap = 20 * Math.log10(rms(2.32, 2.48))
+    const after = 20 * Math.log10(rms(5, 6))
+    expect(after - gap).toBeGreaterThan(MUSIC.duckDb - 1.5)
+  })
+
   it('fades in from silence and out to silence', () => {
     const music = musicOver(quiet, sine(6, 0.2), 1, -14)
     expect(Math.abs(music[0])).toBeLessThan(1e-6)
@@ -95,6 +111,10 @@ describe('how loud the music is', () => {
     expect(MUSIC.underVoiceLu.normal + MUSIC.duckDb).toBe(12)
     expect(MUSIC.underVoiceLu.low + MUSIC.duckDb).toBe(17)
     // Never louder than his voice, even in a pause.
-    expect(MUSIC.underVoiceLu.normal).toBeGreaterThanOrEqual(6)
+    expect(MUSIC.underVoiceLu.normal).toBeGreaterThanOrEqual(3)
+  })
+
+  it('a clear dip, as CapCut (RC, 2026-12-17): back up 8 dB when he stops', () => {
+    expect(MUSIC.duckDb).toBeGreaterThanOrEqual(8)
   })
 })
