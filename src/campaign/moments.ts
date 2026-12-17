@@ -36,6 +36,9 @@ export interface WordMoments {
 
 /** Every moment, in seconds on the raw recording. `handAt` holds the pictures
  *  put on by hand, at the moment picked - those keep it exactly. */
+/** Pictures popping up this close together get one click between them. */
+export const ONE_CLICK_SEC = 0.3
+
 export function wordMoments(
   plan: { words: WordChunk[]; spoken?: WordChunk[] },
   look: VideoLook,
@@ -80,7 +83,11 @@ export function wordMoments(
     .map((video) => ({ id: video.id, seconds: video.seconds, width: video.width, height: video.height, moments: early(named(video.words)) }))
     .filter((cue) => cue.moments.length > 0)
   // A sound that goes with the pictures comes with them.
-  const anyPicture = [...pictures.flat(), ...bank.flatMap((c) => c.moments)].sort((a, b) => a - b)
+  // Once per pop-up (his ask, 2026-12-17: "It only has to do the click
+  // once"): pictures coming up together, or a hair apart, click once.
+  const anyPicture = [...pictures.flat(), ...bank.flatMap((c) => c.moments)]
+    .sort((a, b) => a - b)
+    .filter((t, i, all) => i === 0 || t - all[i - 1] >= ONE_CLICK_SEC)
   const sounds = look.sounds.map((sound) => {
     if (sound.trigger.kind === 'picture') return anyPicture
     if (sound.trigger.kind !== 'words') return []

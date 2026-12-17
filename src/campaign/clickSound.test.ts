@@ -8,7 +8,7 @@ describe('the click a picture pops up with (his ask, 2026-12-17)', () => {
   it('is a short real recording, loud enough, at any sample rate', () => {
     const at48 = mouseClick(48000)
     expect(at48.length / 48000).toBeGreaterThan(0.05)
-    expect(at48.length / 48000).toBeLessThan(0.15)
+    expect(at48.length / 48000).toBeLessThan(0.3)
     expect(Math.max(...at48.map(Math.abs))).toBeGreaterThan(0.5)
     const at44 = mouseClick(44100)
     expect(at44.length).toBe(Math.round((at48.length * 44100) / 48000))
@@ -31,5 +31,11 @@ describe('the click a picture pops up with (his ask, 2026-12-17)', () => {
     expect(now.angles[0].sounds.map((s) => (s.source.kind === 'built-in' ? s.source.name : s.source.name))).toEqual(['click', 'mine.mp3'])
     // Nothing to change: the very same campaign back.
     expect(withClickSounds(now)).toBe(now)
+  })
+
+  it('keeps one click on the pictures, never two at once', () => {
+    const sound = (id: string, name: 'pop' | 'click'): AngleSound => ({ id, source: { kind: 'built-in', name }, trigger: { kind: 'picture' }, volumeDb: -6 })
+    const campaign = { id: 'c', name: 'C', angles: [{ ...blankAngle('a', 'A'), sounds: [sound('1', 'pop'), sound('2', 'click')] }] } as unknown as Campaign
+    expect(withClickSounds(campaign).angles[0].sounds).toHaveLength(1)
   })
 })

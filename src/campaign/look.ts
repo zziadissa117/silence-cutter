@@ -345,10 +345,17 @@ export const BUILT_IN_SOUNDS: { name: BuiltInSound; label: string }[] = [{ name:
 export function withClickSounds(campaign: Campaign): Campaign {
   let changed = false
   const angles = campaign.angles.map((angle) => {
+    let clicks = 0
     const sounds = angle.sounds.flatMap((sound): AngleSound[] => {
-      if (sound.source.kind !== 'built-in' || sound.source.name === 'click') return [sound]
-      changed = true
-      return sound.source.name === 'pop' ? [{ ...sound, source: { kind: 'built-in', name: 'click' } }] : []
+      if (sound.source.kind !== 'built-in') return [sound]
+      if (sound.source.name !== 'click') changed = true
+      if (sound.source.name !== 'click' && sound.source.name !== 'pop') return []
+      // One click on the pictures, never two at once (his ask, 2026-12-17).
+      if (sound.trigger.kind === 'picture' && ++clicks > 1) {
+        changed = true
+        return []
+      }
+      return sound.source.name === 'pop' ? [{ ...sound, source: { kind: 'built-in', name: 'click' } }] : [sound]
     })
     return sounds.length === angle.sounds.length && sounds.every((s, i) => s === angle.sounds[i]) ? angle : { ...angle, sounds }
   })

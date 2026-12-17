@@ -3,6 +3,13 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## The picture click is a real computer mouse, once per pop-up
+- His pick (2026-12-17), after "none of these sound even remotely close to a computer mouse click": number 3
+  of nine real mouse recordings from Freesound - "mouse clicks" by chestnutjam (freesound.org/s/399443),
+  CC0 1.0, free for any use. One click, the button down and back up (`clickSound.ts`).
+- "It only has to do the click once": pictures coming up together or within 0.3 s click once
+  (`moments.ONE_CLICK_SEC`), and an angle keeps one click on its pictures, never two (`look.withClickSounds`).
+
 ## Pictures pop up with a real mouse click; the old whoosh / ding / pop are gone
 - His ask (2026-12-17): "Completely remove the current sound effects that are inside the card right now ...
   replace the main one with a click, like a sort of mouse click, whenever an image pops up."
