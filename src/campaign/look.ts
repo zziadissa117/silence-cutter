@@ -62,7 +62,11 @@ export type LogoPosition = 'top' | 'top-left' | 'top-right' | 'middle' | 'middle
 
 /** Sounds made on the device, so an angle works before he has found any
  *  sound files. See sounds.ts. */
-export type BuiltInSound = 'whoosh' | 'ding' | 'pop'
+/** 'click' is the one offered (his ask 2026-12-17: a mouse click when a
+ *  picture pops up); the others stay only for what already uses them - the
+ *  reaction's switch (`switchSound`) - and are taken off every angle
+ *  (`withClickSounds`). */
+export type BuiltInSound = 'whoosh' | 'ding' | 'pop' | 'click'
 
 export type SoundSource = { kind: 'built-in'; name: BuiltInSound } | { kind: 'file'; name: string; audio: Blob }
 
@@ -331,11 +335,25 @@ export const LIMITS = {
   pictureWidthPct: { min: 10, max: 90 },
 } as const
 
-export const BUILT_IN_SOUNDS: { name: BuiltInSound; label: string }[] = [
-  { name: 'whoosh', label: 'Whoosh' },
-  { name: 'ding', label: 'Ding' },
-  { name: 'pop', label: 'Pop' },
-]
+export const BUILT_IN_SOUNDS: { name: BuiltInSound; label: string }[] = [{ name: 'click', label: 'Click' }]
+
+/** An angle's made-up sounds as they are now (his ask, 2026-12-17: "Completely
+ *  remove the current sound effects ... replace the main one with a click,
+ *  like a sort of mouse click, whenever an image pops up"): the pop becomes
+ *  the click, the whoosh and the ding go. His own sound files stay. The same
+ *  campaign back when nothing changed. */
+export function withClickSounds(campaign: Campaign): Campaign {
+  let changed = false
+  const angles = campaign.angles.map((angle) => {
+    const sounds = angle.sounds.flatMap((sound): AngleSound[] => {
+      if (sound.source.kind !== 'built-in' || sound.source.name === 'click') return [sound]
+      changed = true
+      return sound.source.name === 'pop' ? [{ ...sound, source: { kind: 'built-in', name: 'click' } }] : []
+    })
+    return sounds.length === angle.sounds.length && sounds.every((s, i) => s === angle.sounds[i]) ? angle : { ...angle, sounds }
+  })
+  return changed ? { ...campaign, angles } : campaign
+}
 
 /** An angle's format with every style knob at a sensible setting and no
  *  campaign content in it. */
@@ -377,7 +395,7 @@ export function generalCampaign(): Campaign {
         headline: { ...angle.headline, fromFirstLine: true },
         bank: { ...NO_BANK, use: true },
         sounds: [
-          { id: `${GENERAL_ID}-s1`, source: { kind: 'built-in', name: 'pop' }, trigger: { kind: 'picture' }, volumeDb: -6 },
+          { id: `${GENERAL_ID}-s1`, source: { kind: 'built-in', name: 'click' }, trigger: { kind: 'picture' }, volumeDb: -6 },
         ],
       },
     ],
@@ -396,7 +414,7 @@ export function generalAngle(campaign: Campaign): Angle {
     headline: { ...angle.headline, fromFirstLine: true },
     bank: { ...NO_BANK, use: true },
     sounds: [
-      { id: `${campaign.id}-general-s1`, source: { kind: 'built-in', name: 'pop' }, trigger: { kind: 'picture' }, volumeDb: -6 },
+      { id: `${campaign.id}-general-s1`, source: { kind: 'built-in', name: 'click' }, trigger: { kind: 'picture' }, volumeDb: -6 },
     ],
   }
 }

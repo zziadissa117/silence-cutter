@@ -17,6 +17,7 @@ import {
   NO_BANK,
   firstAngleId,
   upgradeV1,
+  withClickSounds,
   withGeneralAngle,
   type AngleSound,
   type BankPicture,
@@ -667,7 +668,9 @@ export async function loadCampaigns(): Promise<Campaign[]> {
   const rows = await db.looks.orderBy('updatedAt').reverse().toArray()
   // Every campaign has its General angle, including ones set up before it
   // existed. It is only written back when the campaign is next saved.
-  return rows.map(fromStored).map(withGeneralAngle)
+  // The made-up sounds as they are now: the pop a click, no whoosh or ding
+  // (look.withClickSounds, his ask 2026-12-17).
+  return rows.map(fromStored).map(withGeneralAngle).map(withClickSounds)
 }
 
 /** Keeps a campaign. `asIs` keeps its own updatedAt too - for the General

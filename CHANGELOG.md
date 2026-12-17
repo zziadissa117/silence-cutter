@@ -3,6 +3,18 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Pictures pop up with a real mouse click; the old whoosh / ding / pop are gone
+- His ask (2026-12-17): "Completely remove the current sound effects that are inside the card right now ...
+  replace the main one with a click, like a sort of mouse click, whenever an image pops up."
+- The click is a real recording, "click-mouse-medium" from SFX Kit by Wyzowl (CC0 1.0 - free for any use,
+  no credit needed; 320 sounds, found on npm as @fastmotion/sfx), kept inside the app as 16-bit samples so it
+  plays offline, on the phone and on the Cutter server alike (`clickSound.ts`, `sounds.synthesize('click')`).
+- An angle's sounds offer only Click now (or his own file); a new sound is a click on each picture. Every
+  angle's pop becomes the click and its whoosh and ding are taken off, on every phone, as campaigns load
+  (`look.withClickSounds`, `store.loadCampaigns`); General and the CUTTER bot's new campaigns start with
+  the click. His own sound files, a reaction's switch sound and motion graphics' sounds are unchanged.
+- Needs deploying: run ./deploy-server.sh (the CUTTER bot's new campaigns).
+
 ## Edit screen, the timeline that never scrolls, tried hard: a screen made short all at once keeps the rows thin too
 - His report (2026-12-16): "When three pics are stacked against each other, it should not be scrollable at all.
   It should never be scrollable. It should be maybe zoomed out a little." Tried hard in demo mode at 390 x 844,

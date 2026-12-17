@@ -175,7 +175,7 @@ export function botCampaign(id: string, name: string, brandWords: string[], logo
         name: 'General',
         headline: { text: '', seconds: 4, position: 'top', style: 'outline', size: 'medium', fromFirstLine: true },
         logo: { show: true, seconds: 2.5, position: 'bottom-left', widthPct: 30 },
-        sounds: [{ id: `${id}-general-s1`, source: { kind: 'built-in', name: 'pop' }, trigger: { kind: 'picture' }, volumeDb: -6 }],
+        sounds: [{ id: `${id}-general-s1`, source: { kind: 'built-in', name: 'click' }, trigger: { kind: 'picture' }, volumeDb: -6 }],
         pictures: [],
         bank: { use: true, position: 'top', widthPct: 50, seconds: 2 },
         recognize: [],

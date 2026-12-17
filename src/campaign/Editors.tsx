@@ -366,9 +366,9 @@ export function AngleEditor({
       ...a,
       sounds: [
         ...a.sounds,
-        // A whoosh as the video opens is the sound almost every format has.
-        // A style, not campaign content, so it may be offered.
-        { id: crypto.randomUUID(), source: { kind: 'built-in', name: 'whoosh' }, trigger: { kind: 'start' }, volumeDb: -6 },
+        // A click as each picture pops up (his ask, 2026-12-17). A style, not
+        // campaign content, so it may be offered.
+        { id: crypto.randomUUID(), source: { kind: 'built-in', name: 'click' }, trigger: { kind: 'picture' }, volumeDb: -6 },
       ],
     }))
 

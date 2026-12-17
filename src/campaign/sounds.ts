@@ -8,6 +8,7 @@
 
 import { ALL_FORMATS, AudioSampleSink, BlobSource, Input } from 'mediabunny'
 
+import { mouseClick } from './clickSound'
 import type { BuiltInSound, SoundSource } from './look'
 
 /** A sound ready to mix: one array per channel, at the video's sample rate. */
@@ -36,6 +37,8 @@ function noise(seed: number): () => number {
 }
 
 export function synthesize(name: BuiltInSound, sampleRate: number): Float32Array {
+  // A real recorded mouse click (clickSound.ts), not made up.
+  if (name === 'click') return mouseClick(sampleRate)
   if (name === 'ding') {
     // A bell: a fundamental and two quieter overtones, struck and left to ring.
     const length = Math.round(sampleRate * 0.9)
