@@ -3,6 +3,21 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Batch: a background sound (AC, rain) kept low by itself; each format's music volume by hand
+- His report (2026-12-17): "I put in a background, like AC-type sound, and it's just way too loud ... you can do
+  it automatically first. If I don't like it, I can maybe do it manually ... only this specific format."
+- Why it was loud: every song is brought to the same loudness under a batch video (`soloMusicGain`) - a quiet
+  steady hum was lifted to a song's level.
+- By itself now: a track whose loudness barely moves in 0.05 s slices - no drum hits, no gaps, an AC hum, rain,
+  room tone - is set 12 dB lower (`backgroundSound.isSteadySound`, `musicVolume`); a song is as before (a loud,
+  squashed master still swings on every hit).
+- By hand: under "Music under it" on the DM and 3-2-1 cards, and under the song line on the split screen card,
+  "Music volume · Auto" with a slider (-30 to +6 dB) for that format only; Auto puts it back
+  (`BatchFormat.musicDb`, `MusicVolume.tsx`, the renderers' `music.volumeDb`). His level always wins.
+- The talking-head, reaction and green-screen formats mix music their own way (under his voice) and are
+  unchanged. Videos already made stay as they are.
+- Tests: `backgroundSound.test.ts`. Not heard on an iPhone, and not tried on his AC file.
+
 ## Batch: a clip already in the batch goes into the format you add it to; what happened is said under its + Add
 - His report (2026-12-17): "I'm doing an add for the chat overview. It doesn't add the video ... whenever I put in
   the other images, there are no worries" - and screen-recording the clip again and adding that worked.

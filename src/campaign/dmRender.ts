@@ -26,6 +26,7 @@ import { chatBox, CTA_SEC, END_SEC, findParts, partTakes, WORDS_BAND, type TakeK
 import { headlineFontReady } from './headlineFont'
 import type { VideoLook } from './look'
 import { FPS, soloMusicGain, verticalSize } from './montageRender'
+import { musicVolume } from './backgroundSound'
 import { trackLoudness } from './music'
 import { drawHeadline, layoutHeadline } from './overlay'
 import { makeSize, videoQuality } from './quality'
@@ -59,7 +60,7 @@ export interface DmInput {
   headlinePlace?: { x: number; y: number; scale: number } | null
   /** The call to action at the end; empty for none. */
   cta: string
-  music: { audio: Blob; name: string; drop: number | null } | null
+  music: { audio: Blob; name: string; drop: number | null; /** His level for this format, dB (BatchFormat.musicDb); absent: by itself (backgroundSound.ts). */ volumeDb?: number | null } | null
   /** Which recordings' own sound is heard - his pick per recording
    *  (dmHook.dmSoundOn, his ask 2026-12-17). Absent: the hook, the chat and
    *  the screen recording heard, the end clip not. */
@@ -147,7 +148,7 @@ export async function renderDm(input: DmInput, onProgress?: (fraction: number) =
         // The drop where the recording starts.
         const from = input.music.drop ? songStart(input.music.drop, hookLen) : 0
         const { channels } = await prepareMusic(input.music.audio, input.music.name, total, RATE, from)
-        const gain = soloMusicGain(trackLoudness(channels, RATE)) * MUSIC_SHARE
+        const gain = soloMusicGain(trackLoudness(channels, RATE)) * MUSIC_SHARE * musicVolume(channels, RATE, input.music.volumeDb)
         if (gain > 0) {
           const fade = Math.round(RATE * 0.6)
           for (let at = 0; at < frames && channels[0].length > 0; at += channels[0].length) mixIn(mix, channels, at, gain)

@@ -2850,3 +2850,6 @@ html.caption-sheet-up .cuts.tiktok.fits:not(.full):not(.typing) .review-frame { 
 /* DM: a recording's own sound on or off (BatchView list, 2026-12-17). */
 .bank-item .sound-toggle { padding-inline: 10px; }
 .bank-item .sound-toggle:not(.on) { opacity: 0.7; }
+
+/* A format's music volume (MusicVolume.tsx, 2026-12-17). */
+.music-volume input[type=range] { width: 100%; margin-top: 8px; accent-color: var(--accent); }

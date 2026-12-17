@@ -188,6 +188,10 @@ export interface BatchFormat {
   /** A talking head with no song under it - his voice and the clips' own
    *  sound only (the drop-in checklist, his ask 2026-11-14: "we choose
    *  what's being edited or not"). Absent: a song from the music bank. */
+  /** His level for this format's music, in dB (his ask, 2026-12-17: only this
+   *  format, not every clip). Absent: by itself - a song as it is, a steady
+   *  background sound (AC, rain) lower (backgroundSound.ts). */
+  musicDb?: number
   noMusic?: boolean
   /** What the drop-in checklist was last left at for this format, ticked
    *  again next time: false when he unticked "Cut the clips" (he cuts them

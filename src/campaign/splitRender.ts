@@ -36,6 +36,7 @@ import { onEncodedPacketMatchingColour } from './colourCheck'
 import { HEADLINE_FAMILY, headlineFontReady } from './headlineFont'
 import type { VideoLook } from './look'
 import { FPS, framesBy, soloMusicGain, verticalSize } from './montageRender'
+import { musicVolume } from './backgroundSound'
 import { trackLoudness } from './music'
 import { drawHeadline, layoutHeadline } from './overlay'
 import { makeSize, videoQuality } from './quality'
@@ -67,7 +68,7 @@ export interface SplitInput {
   desk: Blob
   /** The product playthrough under him. */
   product: Blob
-  music: { audio: Blob; name: string; drop: number | null } | null
+  music: { audio: Blob; name: string; drop: number | null; /** His level for this format, dB (BatchFormat.musicDb); absent: by itself (backgroundSound.ts). */ volumeDb?: number | null } | null
   look: VideoLook
   /** The title over the hook; empty for none. */
   headlineText: string
@@ -221,7 +222,7 @@ export async function renderSplit(input: SplitInput, onProgress?: (fraction: num
         // The drop on the goal: the song starts that much before it.
         const from = input.music.drop ? songStart(input.music.drop, goalAt) : 0
         const { channels } = await prepareMusic(input.music.audio, input.music.name, total, RATE, from)
-        const gain = soloMusicGain(trackLoudness(channels, RATE)) * MUSIC_SHARE
+        const gain = soloMusicGain(trackLoudness(channels, RATE)) * MUSIC_SHARE * musicVolume(channels, RATE, input.music.volumeDb)
         if (gain > 0) {
           // Round again when the song is shorter than the video, faded out at the end.
           const song = channels

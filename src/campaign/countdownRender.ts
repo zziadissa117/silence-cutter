@@ -27,6 +27,7 @@ import { bandAt, findMarks, marksNeeded, stopwatch, timerAt, type CountdownLook 
 import { HEADLINE_FAMILY, headlineFontReady } from './headlineFont'
 import type { VideoLook } from './look'
 import { FPS, framesBy, soloMusicGain } from './montageRender'
+import { musicVolume } from './backgroundSound'
 import { trackLoudness } from './music'
 import { makeSize, videoQuality } from './quality'
 import { cover } from './reaction'
@@ -52,7 +53,7 @@ export interface CountdownInput {
   /** The title over the hook; empty for none. */
   headlineText: string
   countdown: CountdownLook
-  music: { audio: Blob; name: string; drop: number | null } | null
+  music: { audio: Blob; name: string; drop: number | null; /** His level for this format, dB (BatchFormat.musicDb); absent: by itself (backgroundSound.ts). */ volumeDb?: number | null } | null
 }
 
 /** The timer asset's characters, as cut from it at half size
@@ -127,7 +128,7 @@ export async function renderCountdown(
         // The drop where the countdown ends.
         const from = input.music.drop ? songStart(input.music.drop, hookLen) : 0
         const { channels } = await prepareMusic(input.music.audio, input.music.name, total, RATE, from)
-        const gain = soloMusicGain(trackLoudness(channels, RATE)) * MUSIC_SHARE
+        const gain = soloMusicGain(trackLoudness(channels, RATE)) * MUSIC_SHARE * musicVolume(channels, RATE, input.music.volumeDb)
         if (gain > 0) {
           const fade = Math.round(RATE * 0.6)
           for (let at = 0; at < frames && channels[0].length > 0; at += channels[0].length) mixIn(mix, channels, at, gain)

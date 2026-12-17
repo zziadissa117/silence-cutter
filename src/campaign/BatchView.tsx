@@ -177,6 +177,7 @@ import type { SplitRole } from './splitScreen'
 import { CountdownMarks, CountdownWords, lookOf } from './CountdownCard'
 import { EXAMPLE_CTA, EXAMPLE_STEPS } from './countdown'
 import { EXAMPLE_DM_CTA, dmSoundOn, type DmRole } from './dmHook'
+import { MusicVolume } from './MusicVolume'
 import {
   carryOnEngineJob,
   engineJob,
@@ -1968,6 +1969,7 @@ export function BatchView({
               </div>
               <input type="checkbox" className="switch" checked={f.noMusic === false} aria-label="Music under it" onChange={(e) => changeFormat(f.id, { noMusic: e.target.checked ? false : undefined })} />
             </div>
+            {f.noMusic === false ? <MusicVolume key={`vol-${f.id}`} value={f.musicDb} onSave={(musicDb) => changeFormat(f.id, { musicDb })} /> : null}
           </div>
         </div>
         {sharedRow(f)}
@@ -2031,6 +2033,7 @@ export function BatchView({
               </div>
               <input type="checkbox" className="switch" checked={f.noMusic === false} aria-label="Music under it" onChange={(e) => changeFormat(f.id, { noMusic: e.target.checked ? false : undefined })} />
             </div>
+            {f.noMusic === false ? <MusicVolume key={`vol-${f.id}`} value={f.musicDb} onSave={(musicDb) => changeFormat(f.id, { musicDb })} /> : null}
           </div>
         </div>
         {sharedRow(f)}
@@ -2082,6 +2085,7 @@ export function BatchView({
             <SplitLines format={f} product={products[0] ?? null} loadFile={loadBankFile} onSave={(lines) => changeFormat(f.id, { lines })} />
             <MoneyRow format={f} onSave={(money) => changeFormat(f.id, { money })} />
             <p className="hint">The song plays the whole way. Mark its beat drop under Music and the drop lands on the goal.</p>
+            <MusicVolume key={`vol-${f.id}`} value={f.musicDb} onSave={(musicDb) => changeFormat(f.id, { musicDb })} />
           </div>
         </div>
         {sharedRow(f)}
