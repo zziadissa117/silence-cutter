@@ -30,7 +30,7 @@ export interface RespreadRow {
   created_at: string
   creating_at: string | null
   slot: string | null
-  batch: { date: string; time: string } | null
+  batch: { date: string; time: string; byHand?: boolean } | null
 }
 
 export interface RespreadMove {
@@ -76,7 +76,8 @@ export function planRespread(
   let pending = 0
   for (const [key, day] of days) {
     const [campaignId, date] = key.split('|')
-    const stays = (r: RespreadRow) => !MOVABLE.has(r.status) || (r.post_at !== null && Date.parse(r.post_at) < soon)
+    // One he set the time of by hand stays where he put it.
+    const stays = (r: RespreadRow) => !MOVABLE.has(r.status) || Boolean(r.batch?.byHand) || (r.post_at !== null && Date.parse(r.post_at) < soon)
     const moving = day.filter((r) => !stays(r)).sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id))
     if (moving.length === 0) continue
     // Some of the day in Postiz already: the rest would be spread around

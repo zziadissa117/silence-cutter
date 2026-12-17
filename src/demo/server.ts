@@ -177,6 +177,8 @@ export function makeServer(world: World, now: () => number = Date.now): DemoServ
         return json({ post: change(p.id, { status: 'rejected' }) })
       case 'unschedule':
         return json({ post: change(p.id, { status: 'waiting' }) })
+      case 'move':
+        return json({ post: change(p.id, { postAt: String(body.at) }) })
       case 'self':
         return json({ post: change(p.id, { status: 'posted', retryAt: null, error: `You posted it yourself to ${p.accounts.map((a) => a.name).join(', ')}.` }) })
       case 'later':
@@ -233,6 +235,7 @@ export function makeServer(world: World, now: () => number = Date.now): DemoServ
       case 'edit':
       case 'reject':
       case 'unschedule':
+      case 'move':
       case 'self':
       case 'later':
       case 'retry':

@@ -48,6 +48,14 @@ describe('respreading what is scheduled', () => {
     }
   }
 
+  it('never moves a video he set the time of by hand (Change time, RC 2026-12-17)', () => {
+    const squeezed = Array.from({ length: 6 }, (_, i) => row('2026-10-29', `${String(11 + i).padStart(2, '0')}:07`))
+    const mine = row('2026-10-29', '12:30', 'approved', { batch: { date: '2026-10-29', time: '12:30', byHand: true } })
+    const { moves } = planRespread([...squeezed, mine], { now, tz: TZ })
+    expect(moves.length).toBeGreaterThan(0)
+    expect(moves.some((m) => m.id === mine.id)).toBe(false)
+  })
+
   it('spreads a day squeezed into 11 AM - 5 PM over the whole day, evenly', () => {
     const squeezed = Array.from({ length: 10 }, (_, i) => row('2026-10-28', `${String(11 + Math.floor(i * 0.6)).padStart(2, '0')}:${String((i * 36) % 60).padStart(2, '0')}`))
     const { moves, pending } = planRespread(squeezed, { now, tz: TZ })

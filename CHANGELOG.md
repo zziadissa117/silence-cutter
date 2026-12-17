@@ -3,6 +3,20 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Posts: Change time on a post not out yet
+Needs deploying: run ./deploy-server.sh (deploy.sh does it by itself).
+- RC's ask (2026-12-17): "l'option change de time of posting", beside Edit again, for everyone.
+- Posts screen: every scheduled post not out yet (more than 5 minutes ahead) has **Change time** beside Edit again,
+  opening a day and a time (its own to start with) and **Save the time**. Posted ones can't be changed.
+- Not in Postiz yet (a batch video until 12 h before its time): only its time changes, nothing asked of Postiz. Already
+  in Postiz: taken out and put back at the new time - two of Postiz's 30 requests an hour.
+- A batch video moved by hand stays where he put it: the even spread of a batch's day (respread) leaves it alone
+  (`BatchInfo.byHand`). A minute already taken by another of the campaign's videos: the next free minute.
+- Why the gaps looked like 1h30: a batch spreads its videos evenly over the campaign's posting hours (or the whole
+  day) - 16 a day around the clock is one every 1h30. Fewer a day, or narrower hours, gives bigger gaps.
+- How: postiz action `move` (`index.ts act`), `respread.ts` `stays`, phone `PostsView` `canMove`/`MoveTime`,
+  `posting.PostAction`, demo server `move`. Tried in the running app (demo): a 3:15 AM post moved to 11:41 PM.
+
 ## Music: a clear dip while you talk, back up in the gaps (like CapCut)
 - RC's ask (2026-12-17, his voice-overs made in CapCut): "que la musique lower pendant que je parle"; the owner
   picked the automatic way ("Clear auto dip") over a volume to set by hand.

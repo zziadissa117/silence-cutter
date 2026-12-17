@@ -390,6 +390,38 @@ function WaitingPost({
   )
 }
 
+/** A post whose time can still change (Change time, RC's ask 2026-12-17):
+ *  not out yet, its time more than a few minutes ahead. */
+export function canMove(post: Pick<ServerPost, 'status' | 'postAt'>, now = Date.now()): boolean {
+  if (!['uploading', 'writing', 'approved', 'scheduled'].includes(post.status)) return false
+  return post.postAt === null || Date.parse(post.postAt) > now + 5 * 60_000
+}
+
+/** A new day and time for a post not out yet: its own to start with. */
+function MoveTime({ post, busy, onMove }: { post: ServerPost; busy: boolean; onMove: (at: string) => void }) {
+  const was = post.postAt ? new Date(post.postAt) : null
+  const [day, setDay] = useState(() => dateInput(was ?? new Date()))
+  const [time, setTime] = useState(() => (was ? `${String(was.getHours()).padStart(2, '0')}:${String(was.getMinutes()).padStart(2, '0')}` : ''))
+  const at = time ? scheduledAt(day, time, () => 0) : null
+  const gone = timeGone(day, time)
+  return (
+    <div className="post-schedule">
+      <label className="field">
+        <span className="label">Day</span>
+        <input type="date" value={day} min={dateInput()} onChange={(e) => setDay(e.target.value)} />
+      </label>
+      <label className="field">
+        <span className="label">Time</span>
+        <input type="time" value={time} onChange={(e) => setTime(e.target.value)} />
+      </label>
+      <button type="button" className="btn small primary" disabled={busy || !at || gone} onClick={() => at && onMove(at.toISOString())}>
+        Save the time
+      </button>
+      {gone ? <span className="hint warn-text">That time has gone.</span> : null}
+    </div>
+  )
+}
+
 /** Scheduled - or approved, which is the same to him - with its time still
  *  ahead: what the blue clock means. */
 function waitingForTime(post: ServerPost, now = Date.now()): boolean {
@@ -415,12 +447,13 @@ function OtherPost({
   onChanged: (message: string) => void
   /** What his last tap on it came back with. */
   problem?: string
-  onAct: (action: PostAction) => void
+  onAct: (action: PostAction, fields?: { at?: string }) => void
   /** A batch post still to go: its batch's captions redone. */
   onRedo?: (mode: RedoMode) => Promise<void>
 }) {
   const [open, setOpen] = useState(false)
   const [addingMusic, setAddingMusic] = useState(false)
+  const [retiming, setRetiming] = useState(false)
   const musicWord = useCanChangeMusic(post) ? 'Change music' : 'Add music'
   const missed = missedPost(post)
   const again = goingAgain(post)
@@ -497,6 +530,16 @@ function OtherPost({
         </div>
       ) : null}
       {addingMusic ? <MusicAfter post={post} campaigns={campaigns} onDone={onChanged} onClose={() => setAddingMusic(false)} /> : null}
+      {retiming && canMove(post) ? (
+        <MoveTime
+          post={post}
+          busy={busy}
+          onMove={(at) => {
+            setRetiming(false)
+            onAct('move', { at })
+          }}
+        />
+      ) : null}
       {problem ? <p className="hint warn-text">{problem}</p> : null}
       {/* A missed row stays one line in the list; opened, his two ways. */}
       {missed && !open ? null : (
@@ -505,6 +548,11 @@ function OtherPost({
       <div className="post-actions">
         {missed ? null : <SaveVideo post={post} />}
         <EditAgain post={post} editable={editable} onEdit={onEdit} />
+        {canMove(post) ? (
+          <button type="button" className={`linkbtn${retiming ? ' on' : ''}`} disabled={busy} onClick={() => setRetiming((r) => !r)}>
+            Change time
+          </button>
+        ) : null}
         {canAddMusic(post) ? (
           <button type="button" className="linkbtn" onClick={() => setAddingMusic((m) => !m)}>
             {addingMusic ? 'Hide music' : musicWord}
@@ -1059,7 +1107,7 @@ export function PostsView({
       post={post}
       busy={busy.has(post.id)}
       problem={postProblems[post.id]}
-      onAct={(action) => void act(post, action)}
+      onAct={(action, fields) => void act(post, action, fields)}
       onRedo={post.status === 'scheduled' || post.status === 'approved' ? redoFor(post) : undefined}
     />
   )

@@ -943,7 +943,7 @@ export async function formatChanged(accountIds: string[]): Promise<FormatAlarm[]
   return got.formatAlarms ?? []
 }
 
-export type PostAction = 'edit' | 'approve' | 'ready' | 'reject' | 'unschedule' | 'retry' | 'retry-accounts' | 'self' | 'later'
+export type PostAction = 'edit' | 'approve' | 'ready' | 'reject' | 'unschedule' | 'move' | 'retry' | 'retry-accounts' | 'self' | 'later'
 
 export async function postAction(
   action: PostAction,

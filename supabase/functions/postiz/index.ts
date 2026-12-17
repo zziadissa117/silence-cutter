@@ -3710,6 +3710,58 @@ async function act(profile: Profile, action: string, body: Record<string, unknow
       const back = { status: 'waiting' as const, ready_at: null, postiz_ids: null, buffer_ids: null, error: null, retry_at: null, attempts: 0, working_at: null }
       return reply({ post: postView(await update(post.id, back)) })
     }
+    case 'move': {
+      // A new time for a post not out yet (RC's ask, 2026-12-17: "l'option
+      // change de time of posting", beside Edit again). Not in Postiz yet: only
+      // its time changes, nothing asked of Postiz. In Postiz: taken out and
+      // put back at the new time (two of its requests an hour).
+      const at = Date.parse(String(body.at ?? ''))
+      if (!Number.isFinite(at)) throw new Problem('That time is not a real time.')
+      if (at < Date.now() + 2 * MINUTE) throw new Problem('Pick a time a few minutes from now or later.')
+      if (!['uploading', 'writing', 'waiting', 'approved', 'scheduled'].includes(post.status)) throw new Problem('It has already gone out.')
+      if (post.status === 'scheduled' && post.post_at && Date.parse(post.post_at) < Date.now()) throw new Problem('It has already gone out.')
+      const inPostiz = post.status === 'scheduled' || (post.status === 'approved' && Boolean(post.postiz_ids?.[0]))
+      if (post.status === 'approved' && (post.creating_at || !(await claim(post.id)))) {
+        throw new Problem('It is going to Postiz this moment - try again in a minute.')
+      }
+      if (inPostiz) {
+        const { postiz: key } = await keysFor(profile.id)
+        if (post.postiz_ids?.[0]) await deleteScheduled(key, post)
+        if (post.buffer_ids) await dropFromBuffer(profile, post)
+      }
+      const tz = profile.timezone || 'UTC'
+      // A batch video's day, time and slot follow it, kept by hand from now on;
+      // a slot another video holds - a minute on.
+      let moved: Post | null = null
+      for (let tries = 0; tries < 10 && !moved; tries++) {
+        const when = at + tries * MINUTE
+        const date = localDate(new Date(when), tz)
+        const time = localTime(new Date(when), tz)
+        const { data, error } = await db
+          .from('cutter_posts')
+          .update({
+            post_at: new Date(when).toISOString(),
+            spread: null,
+            slot: post.batch && post.slot ? `${date} ${time}` : null,
+            ...(post.batch ? { batch: { ...post.batch, date, time, byHand: true } } : {}),
+            ...(inPostiz ? { status: 'approved', postiz_ids: null, buffer_ids: null, error: null, retry_at: null, attempts: 0 } : {}),
+            working_at: null,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', post.id)
+          .select('*')
+          .maybeSingle()
+        if (!error) moved = data as Post | null
+        else if (error.code !== '23505') throw new Problem("The new time couldn't be saved - try again.")
+      }
+      if (!moved) {
+        if (post.status === 'approved') await release(post.id)
+        throw new Problem('Every minute around that time is taken - pick another time.')
+      }
+      // Back in Postiz when its time comes near (batch) or straight away.
+      if (inPostiz) await advance(moved.id)
+      return reply({ post: postView(await ownPost(profile, post.id)) })
+    }
     case 'retry-accounts':
       try {
         return reply({ post: postView(await retryAccounts(profile, post)) })
@@ -5467,6 +5519,7 @@ Deno.serve(async (req) => {
       case 'ready':
       case 'reject':
       case 'unschedule':
+      case 'move':
       case 'retry':
       case 'retry-accounts':
       case 'self':

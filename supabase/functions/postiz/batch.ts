@@ -27,6 +27,9 @@ export interface BatchInfo {
   look?: 'box' | 'outline' | 'snap' | 'formula'
   /** He turned it down in To approve: the batch makes another for its day. */
   disliked?: boolean
+  /** Its time set by hand (Change time on the Posts screen): the even spread
+   *  (respread.ts) leaves it where he put it. */
+  byHand?: boolean
   /** The song under it, by name, for how each song does (hookInsights.ts). */
   song?: string
   /** A Trial loop's video (the phone's trialLoop.ts): an Instagram Trial
