@@ -143,7 +143,9 @@ export interface TalkSummary {
   progress: number
   error: string | null
   at: string
-  made?: { headline: string; seconds: number }
+  /** Made: its headline, length, and the picture shift it was made with
+   *  (autoSync.ts, 0 = as filmed; absent from servers before 2026-12-17). */
+  made?: { headline: string; seconds: number; pictureLag?: number }
   /** A drop-in, done. */
   dropped?: DropResult
 }

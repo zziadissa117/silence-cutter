@@ -1326,12 +1326,47 @@ posted, in which case a notice says the edit goes out as a new post. No server
 change: reuses the `reject` action. Not yet covered: reaction/montage/batch videos,
 and excluding a single bank picture from one video.
 
+## Lip sync (`lipSync.ts`, `autoSync.ts`, `fixSync.ts`; Fix sync his ask 2026-12-04, sure-only after Emile's report 2026-12-17)
+
+A recording saved from an app (no Camera-app tags: TikTok saves a video filmed with an effect with its picture
+0.25-0.35 s late) has its lips read against its voice before it is made; Fix sync (Posts) reads any talking
+video's recording when he taps it. The picture is moved by `render.ts` `pictureLag` (output frame at t = source
+frame at t + lag; lag > 0 = picture late); cut, captions and sound are untouched.
+
+- **Read** (`measureLipSync`): MediaPipe's face landmarker gives the mouth's opening on each frame (360 px wide),
+  the voice's loudness is read on a 10 ms grid, for three 8 s stretches of a long recording or all of one up to
+  26 s (`stretchesOf`; Fix sync, `harder`: six stretches, or all of one up to 50 s). `bestLag` slides the mouth
+  against the voice (±0.8 s, 10 ms steps) and takes the best Pearson r over every stretch together - and in each
+  piece on its own (a stretch; a recording read whole in pieces of about 6.4 s, three at least), from running
+  sums per piece and shift.
+- **Judge** (`judge`): `off` (moved) only with his face on 60%+ of frames, a fit of 0.40+ and 0.08+ better than
+  at no shift, the shift not within 150 ms of the search's end, and every piece's own shift within 60 ms of the
+  whole's (all of three, all but one of four or more; never on fewer than three - two agree by chance too
+  easily); -130..+70 ms is `in-sync` (lips open a little before the sound; the clearly read reports sit at
+  -70..+40 ms); anything else `unsure`, with every rule that held it back in `held`. Why: the old rule (fit 0.25,
+  0.03 better, ±70 ms) moved Emile's fine videos by guesses that jumped -800..+630 ms from video to video;
+  calibrated on made-up talk (no move on recordings with nothing to fix, steady 150-500 ms delays caught) and
+  on every `lip sync` report (19 of the 27 moves held back by their own numbers, the rest unless every stretch
+  agreed) - `lipSync.test.ts`.
+- **Kept, never checked twice**: the shift decided is kept on the video, `day.pictureLag` (0 = as filmed), and
+  rides in the plan (`CampaignApp.planFor`). The phone's make step checks only when it is undefined
+  (`autoSync.syncCheckDue`, phase `syncing`); his Cutter server and the Two of you takes go through
+  `autoSync.pictureLagFor` (the decided one, else the check now); the server tells the phone the shift it made a
+  video with (`TalkSummary.made.pictureLag`), kept on the video.
+- **Fix sync** (`fixSync.fixSyncAnswer`, `CampaignApp.fixSync`): reads harder, the same rule, and decides against
+  the video's shift now (`store.madePictureLag`): sure and 40 ms+ different (`SAME_SHIFT`) - made again with it;
+  sure and the same - says so, nothing made; not sure or in sync while it has a shift - the shift taken off,
+  made again as filmed (0); not sure and no shift - left as it is. Its answer is kept (`day.pictureLag`, or
+  `store.keepPictureLag` when it leaves a never-decided video as it is). Each check sends a `check`/`lip sync`
+  report: the read, each stretch's shift and fit, what was done and why (`summary`).
+
 ## Two of you (batch format `twin`)
 
 Two takes from a locked tripod - him on the left, then him on the right - made into one conversation.
 Dropped takes are read once (`twinDrop.readTake`: side by face position, words via `talkCaptions.talkWords`
-kept on `BankFile.captions`, script match + `captionScript.fitToScript`, `filmedAt`, a tiny room picture,
-`autoSync` lag) and paired (`twin.pairTakes`, kept on `BatchFormat.pairs`). `formatBank` gives the paired
+kept on `BankFile.captions`, script match + `captionScript.fitToScript`, `filmedAt`, a tiny room picture)
+and paired (`twin.pairTakes`, kept on `BatchFormat.pairs`); each take's sync is checked when a pair is made
+(`autoSync.pictureLagFor`, moved only when sure - see "Lip sync"). `formatBank` gives the paired
 left takes as the format's clips (once each) and `videoOf` adds `twin.right`. `twinRender` builds the
 conversation (`twin.pairTurns` + `twin.conversation`: per-shot source spans for each side), composites the
 halves at `seamColumn` with a soft join and brightness match, mixes only the talking side's voice under the

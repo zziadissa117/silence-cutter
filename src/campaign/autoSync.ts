@@ -8,11 +8,16 @@
 // (com.apple.quicktime.make / model: "Apple", "iPhone 16 Pro"); TikTok's
 // saved files carry none. The Cutter's own recordings (REC ... from the
 // Recorder) are its own and skipped too.
+//
+// The picture is moved only when the read is sure (lipSync.judge,
+// 2026-12-17): a guess moved Emile's videos that were fine. Whatever is
+// decided is kept on the video (day.pictureLag, 0 = as filmed) and never
+// checked again on top of it - Fix sync's answer included (fixSync.ts).
 
 import { ALL_FORMATS, BlobSource, Input, type MetadataTags } from 'mediabunny'
 
 import { report } from '../report'
-import { IN_SYNC, measureLipSync } from './lipSync'
+import { measureLipSync, summary } from './lipSync'
 
 /** Whether the tags say a phone's camera filmed it. */
 export function filmedByCamera(raw: MetadataTags['raw']): boolean {
@@ -40,22 +45,38 @@ export async function needsSyncCheck(file: Blob, name: string): Promise<boolean>
 }
 
 /** Seconds to take the picture later for this recording: measured for one
- *  saved from an app, 0 for anything else, or when not clearly off. Never
- *  throws - a check that fails leaves the video as filmed. */
+ *  saved from an app and moved only when the read is sure (lipSync.judge);
+ *  0 for anything else - in sync, not sure, or not checked. Never throws -
+ *  a check that fails leaves the video as filmed. */
 export async function autoPictureLag(file: Blob, name: string): Promise<number> {
   if (!(await needsSyncCheck(file, name).catch(() => false))) return 0
   try {
     const m = await measureLipSync(file)
-    const ms = Math.round(m.lag * 1000)
-    const used = m.sure && Math.abs(m.lag) >= IN_SYNC ? Math.round(m.lag * 100) / 100 : 0
+    const used = m.verdict === 'off' ? Math.round(m.lag * 100) / 100 : 0
     report({
       kind: 'check',
       phase: 'lip sync',
-      message: `${name} (saved from an app): picture ${ms >= 0 ? 'behind' : 'ahead of'} the voice by ${Math.abs(ms)} ms · fit ${m.score.toFixed(2)} (${m.atZero.toFixed(2)} as filmed) · face seen ${Math.round(m.seen * 100)}% · ${used ? `moved ${Math.round(used * 1000)} ms` : 'left as filmed'}`,
+      message: `${name} (saved from an app): ${summary(m)} · ${used ? `moved ${Math.round(used * 1000)} ms` : `left as filmed - ${m.held.join('; ')}`}`,
     })
     return used
   } catch (error) {
     report({ kind: 'fallback', phase: 'lip sync', message: `${name}: couldn't check by itself - ${error instanceof Error ? error.message : String(error)}` })
     return 0
   }
+}
+
+/** Whether the phone's make step checks a video's sync now: its shift was
+ *  never decided (Fix sync and the check itself keep theirs on
+ *  day.pictureLag, 0 included) and it isn't a raw edit. */
+export function syncCheckDue(job: { day?: { pictureLag?: number }; raw?: boolean }): boolean {
+  return job.day !== undefined && job.day.pictureLag === undefined && !job.raw
+}
+
+/** The picture shift a video is made with: the one already decided for it
+ *  - by Fix sync or an earlier check, 0 included - or, never decided, the
+ *  automatic check's now. The phone's make step, his Cutter server and the
+ *  Two of you takes all go through it, so a decision is never checked
+ *  again on top of. */
+export async function pictureLagFor(decided: number | undefined, file: Blob, name: string, check: (file: Blob, name: string) => Promise<number> = autoPictureLag): Promise<number> {
+  return decided ?? (await check(file, name))
 }

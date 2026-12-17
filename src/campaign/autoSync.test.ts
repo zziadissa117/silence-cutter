@@ -3,9 +3,37 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { filmedByCamera, needsSyncCheck, recordedInCutter } from './autoSync'
+import type { LipSync } from './lipSync'
+
+const measured = vi.hoisted(() => ({ next: null as LipSync | null, calls: 0, reports: [] as { kind: string; phase?: string; message: string }[] }))
+vi.mock('./lipSync', async (original) => ({
+  ...(await original<typeof import('./lipSync')>()),
+  measureLipSync: vi.fn(async () => {
+    measured.calls++
+    if (!measured.next) throw new Error('the face reader couldn\'t start')
+    return measured.next
+  }),
+}))
+vi.mock('../report', () => ({ report: (r: { kind: string; phase?: string; message: string }) => void measured.reports.push(r) }))
+
+const { autoPictureLag, filmedByCamera, needsSyncCheck, pictureLagFor, recordedInCutter, syncCheckDue } = await import('./autoSync')
+const { judge } = await import('./lipSync')
+
+beforeEach(() => {
+  measured.next = null
+  measured.calls = 0
+  measured.reports = []
+})
+
+/** A read, judged by the real rule. */
+function read(lag: number, score: number, atZero: number, pieceLags: number[] = [lag, lag, lag]): LipSync {
+  const m = { lag, score, atZero, seen: 1, pieces: pieceLags.map((l) => ({ lag: l, score, atZero })) }
+  return { ...m, ...judge(m) }
+}
+/** Not a video: its tags can't be read, so it counts as saved from an app. */
+const saved = new Blob(['no Camera-app tags in here'])
 
 const hasFfmpeg = (() => {
   try {
@@ -39,5 +67,63 @@ describe('which recordings get their sync checked by themselves', () => {
     const saved = make('tiktok.mov', ['-map_metadata', '-1'])
     expect(await needsSyncCheck(camera, 'IMG_2256.mov')).toBe(false)
     expect(await needsSyncCheck(saved, 'a028.mov')).toBe(true)
+  })
+})
+
+describe('the automatic check moves the picture only when sure', () => {
+  it('a steady delay every stretch agrees on: moved, and the report says so', async () => {
+    measured.next = read(0.32, 0.6, 0.3)
+    expect(await autoPictureLag(saved, 'a028.mov')).toBe(0.32)
+    expect(measured.reports).toHaveLength(1)
+    expect(measured.reports[0].phase).toBe('lip sync')
+    expect(measured.reports[0].message).toBe(
+      'a028.mov (saved from an app): picture behind the voice by 320 ms · fit 0.60 (0.30 as filmed) · face seen 100% · each stretch: +320 ms 0.60, +320 ms 0.60, +320 ms 0.60 · moved 320 ms',
+    )
+  })
+
+  it("a guess: left as filmed, and the report says which rule held it back", async () => {
+    // Emile's 6d71a1 (2026-12-15), moved -330 ms on a fit of 0.25.
+    measured.next = read(-0.33, 0.25, 0.21, [-0.33, 0.12, -0.7])
+    expect(await autoPictureLag(saved, '6d71a1.mov')).toBe(0)
+    expect(measured.reports[0].message).toMatch(
+      /^6d71a1\.mov \(saved from an app\): picture ahead of the voice by 330 ms .* each stretch: -330 ms 0\.25, \+120 ms 0\.25, -700 ms 0\.25 · left as filmed - fit 0\.25 \(needs 0\.40\); only 0\.04 better than as filmed \(needs 0\.08\); 1 of 3 stretches agree \(needs 3\)$/,
+    )
+  })
+
+  it("the lips' natural lead: in sync, left as filmed", async () => {
+    // Emile's 9a7c5d (2026-12-17), moved -90 ms.
+    measured.next = read(-0.09, 0.5, 0.42)
+    expect(await autoPictureLag(saved, '9a7c5d.mov')).toBe(0)
+    expect(measured.reports[0].message).toContain("left as filmed - in sync: within the lips' natural lead (-130..+70 ms)")
+  })
+
+  it("a recording it can't read: left as filmed, never thrown", async () => {
+    expect(await autoPictureLag(saved, 'x.mov')).toBe(0)
+    expect(measured.reports[0]).toMatchObject({ kind: 'fallback', phase: 'lip sync' })
+  })
+
+  it("the Cutter's own camera: never read", async () => {
+    measured.next = read(0.32, 0.6, 0.3)
+    expect(await autoPictureLag(saved, 'REC 2026-12-04 10-11-12.mp4')).toBe(0)
+    expect(measured.calls).toBe(0)
+  })
+})
+
+describe('a shift once decided is never checked again on top', () => {
+  it("Fix sync's answer - a new shift, or 0 as filmed - is what the video is made with", async () => {
+    const check = vi.fn(async () => -0.33)
+    expect(await pictureLagFor(0, saved, 'a.mov', check)).toBe(0)
+    expect(await pictureLagFor(-0.12, saved, 'a.mov', check)).toBe(-0.12)
+    expect(check).not.toHaveBeenCalled()
+    expect(await pictureLagFor(undefined, saved, 'a.mov', check)).toBe(-0.33)
+    expect(check).toHaveBeenCalledTimes(1)
+  })
+
+  it("the phone's make step checks only a video never decided", () => {
+    expect(syncCheckDue({ day: {} })).toBe(true)
+    expect(syncCheckDue({ day: { pictureLag: 0 } })).toBe(false)
+    expect(syncCheckDue({ day: { pictureLag: -0.32 } })).toBe(false)
+    expect(syncCheckDue({ day: {}, raw: true })).toBe(false)
+    expect(syncCheckDue({})).toBe(false)
   })
 })

@@ -1563,6 +1563,19 @@ export async function reopenBatchJob(
   return meta
 }
 
+/** The picture shift a made video was made with (day.pictureLag, Fix
+ *  sync's or the automatic check's); undefined when never decided. */
+export async function madePictureLag(id: string): Promise<number | undefined> {
+  return (await db.jobs.get(id).catch(() => undefined))?.day?.pictureLag
+}
+
+/** Keeps a shift decided for a video that was never decided before (Fix
+ *  sync left it as it is), so an Edit again doesn't check it again. */
+export async function keepPictureLag(id: string, lag: number): Promise<void> {
+  const row = await db.jobs.get(id).catch(() => undefined)
+  if (row?.day && row.day.pictureLag === undefined) await db.jobs.update(id, { day: { ...row.day, pictureLag: lag } }).catch(() => {})
+}
+
 /** Takes a made job back to be edited: it is a job to make again, its next
  *  post a new version replacing the old. Null when it has expired. */
 export async function reopenJob(id: string, replaces: string, goingOut: ReadonlySet<string> = NONE): Promise<PendingJob | null> {

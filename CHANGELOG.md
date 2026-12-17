@@ -3,6 +3,48 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Sync: a video saved from an app is moved only when the Cutter is sure; Fix sync can take a wrong move off
+- Emile's report (2026-12-17, through you): "Maybe it's on my end but some of my talking head vids in the cutter
+  have been off sync lately, and the fix sync button doesn't rly do much".
+- Found: a video saved from an app (not straight from the Camera app) has its lips read against its voice before
+  it is made. On Emile's videos that read jumped from one video to the next - -800, -660, -500, -430, -330,
+  +330, +630 ms - on weak reads. One phone filming one way would be off by about the same every time, so these
+  were guesses, and each video moved by one came out off sync. Fix sync read the same recording the same way,
+  got the same number (his taps: -330 then -330; -320 three times) and made the same video again; when it wasn't
+  sure, it kept the guess.
+- Now, for Emile and everyone whose recordings come from another app: a video is moved only when the Cutter is
+  sure - the same shift found all through the recording, read clearly. Otherwise it is made as filmed. Lips open
+  a little before the sound, so anything from 130 ms early to 70 ms late is in sync and never moved. A steady,
+  real delay - TikTok's late picture on a video filmed with an effect - is still fixed.
+- **Fix sync** now reads twice as much of the recording (all of it up to 50 s), with the same strict rule, and
+  decides against what the video has now:
+  - sure, and a different shift: made again with it;
+  - sure, and the same: it says the video is already in sync as far as it can read - nothing made again;
+  - not sure, or in sync, on a video the Cutter moved by itself: the move is taken off and it is made again as
+    filmed - the message says so;
+  - not sure, never moved: it stays as it is.
+  Whatever it decides stays with the video: it is never checked again on top.
+- The 27 videos moved so far, every login: 19 would now be made as filmed by their own numbers - all six of
+  Emile's since 12-15 among them; the other 8 (6 of them Emile's from 12-05) would move only if every stretch
+  agreed, which the old reports didn't record. Videos already made stay as they are; Fix sync on one moved by a
+  guess now takes the move off.
+- Not tried on an iPhone: no real face video can be read here. Checked on made-up talk and the phones' reports
+  only - one real test, please: Fix sync on one of Emile's off videos.
+- Underneath: `lipSync.bestLag` also reads each piece of the read on its own (a stretch; a recording read whole
+  in pieces of about 6.4 s, three at least). `lipSync.judge` moves the picture only with his face seen on 60%+
+  of frames, a fit of 0.40+ and 0.08+ better than as filmed, the shift not within 150 ms of the ±800 ms search's
+  end, and every piece's own shift within 60 ms of the whole's (all of three, all but one of four or more; never
+  on fewer than three); -130..+70 ms is in sync (`inSync`). Calibrated on made-up talk (speech-like loudness, a
+  mouth with its natural lead, jitter, head drift, laughs, music): of 880 made-up recordings with nothing to fix,
+  none moved (96 with the old rule); steady 150-500 ms delays read clearly still caught - every one 20 s or
+  longer, 42 of 48 at 12 s. The `check`/`lip sync` report now says
+  each stretch's shift and fit and every rule that held it back (`summary`, `autoSync.autoPictureLag`).
+  `fixSync.ts` (`fixSyncAnswer`, `fixSyncFor` - `measureLipSync({ harder })`, `stretchesOf(…, true)`),
+  `CampaignApp.fixSync` (`store.madePictureLag`, `keepPictureLag`). A decided shift, 0 included, is never checked
+  again: `autoSync.syncCheckDue` (the phone's make step), `pictureLagFor` (`serverTalk.runMake`, the Two of you
+  takes); his Cutter server tells the phone the shift it made a video with (`TalkSummary.made.pictureLag`), kept
+  on the video. Tests: `lipSync.test.ts`, `fixSync.test.ts`, `autoSync.test.ts`, `serverTalk.test.ts`.
+
 ## Batch: a background sound (AC, rain) kept low by itself; each format's music volume by hand
 - His report (2026-12-17): "I put in a background, like AC-type sound, and it's just way too loud ... you can do
   it automatically first. If I don't like it, I can maybe do it manually ... only this specific format."

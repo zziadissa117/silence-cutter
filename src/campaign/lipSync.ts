@@ -1,6 +1,6 @@
 // Fix sync: how far his voice runs ahead of (or behind) his lips in a
-// recording, measured only when he asks (Posts -> Fix sync), never on every
-// video (his call, 2026-12-04: it would slow every video down).
+// recording - measured when he asks (Posts -> Fix sync, fixSync.ts) and, for
+// a recording saved from an app, by itself before it is made (autoSync.ts).
 //
 // Why: TikTok saves a video filmed with an effect (the background behind
 // him) with the picture late - his "The UFC fighter I HATE" take had his
@@ -15,6 +15,18 @@
 // shows on his lips at t + lag. The video is then made again with the
 // picture taken `lag` later (render.ts `pictureLag`) - the cut, captions and
 // sound stay exactly as they are, all of them timed on his voice.
+//
+// Only when it is sure (judge, 2026-12-17): Emile's recordings, saved from
+// an app, were read -800..+630 ms off from one video to the next on weak
+// fits - one phone filming one way, so not a real delay - and each was
+// moved by that guess and came out off. Now the read is also cut in pieces
+// of about 6 s, each finding its own shift: a real delay is the same all
+// through, so the picture is moved only when every piece (all but one of
+// four or more) agrees with the whole within 60 ms, the fit is clearly good
+// and clearly better than as filmed, and the shift is not at the end of the
+// search; and a shift inside the lips' natural lead is in sync. Calibrated
+// on synthetic talk (lipSync.test.ts: no move on noise, steady delays of
+// 150-500 ms caught) and on every 'lip sync' report the phones sent.
 
 import { ALL_FORMATS, AudioSampleSink, BlobSource, CanvasSink, Input } from 'mediabunny'
 
@@ -26,8 +38,20 @@ const MODEL = '/models/face_landmarker.task'
 
 /** Furthest the picture is looked for either way. */
 export const MAX_LAG = 0.8
-/** Closer than this is in sync: nobody sees it. */
-export const IN_SYNC = 0.07
+/** In sync: lips open a little before the sound comes, so a recording
+ *  filmed in sync reads a little early - the clearly read ones in the
+ *  phones' reports (fit 0.5 and up, 2026-12-03..17) mostly -70..+40 ms.
+ *  Measured anywhere in here, never moved: nobody sees it. In ms, inclusive. */
+const IN_SYNC = { from: -130, to: 70 }
+/** Sure enough to move the picture: his face seen this often, the fit at
+ *  the shift at least MIN_FIT and MIN_GAIN better than as filmed, the shift
+ *  no nearer the end of the search than EDGE, each piece's own shift within
+ *  AGREE of the whole's. */
+const MIN_SEEN = 0.6
+const MIN_FIT = 0.4
+const MIN_GAIN = 0.08
+const EDGE = 0.15
+const AGREE = 0.06
 /** The grid both are compared on. */
 const HOP = 0.01
 /** Each stretch read, and how many. */
@@ -40,6 +64,11 @@ export interface Series {
   v: number[]
 }
 
+/** What a read says: `off` - sure the picture is off by `lag`, moved;
+ *  `in-sync` - clearly read and inside the lips' natural lead; `unsure` -
+ *  not clear enough to act on, left as filmed. */
+export type SyncVerdict = 'off' | 'in-sync' | 'unsure'
+
 export interface LipSync {
   /** Seconds the picture is behind his voice (negative: ahead). */
   lag: number
@@ -49,8 +78,11 @@ export interface LipSync {
   atZero: number
   /** Share of frames where his face was found. */
   seen: number
-  /** Clear enough to act on. */
-  sure: boolean
+  /** Each piece of the read on its own (bestLag). */
+  pieces: LagFit[]
+  verdict: SyncVerdict
+  /** Why the picture isn't moved, in plain words (empty when it is). */
+  held: string[]
 }
 
 /** How open the mouth is, by the face's own size: inner lips (13, 14) over
@@ -80,72 +112,170 @@ export function valueAt(s: Series, t: number, maxGap = 0.12): number | null {
   return v[lo] + (v[hi] - v[lo]) * k
 }
 
-/** Pearson's r of pairs, or null with too few. */
-function correlation(xs: number[], ys: number[]): number | null {
-  const n = xs.length
-  if (n < 50) return null
-  let mx = 0
-  let my = 0
-  for (let i = 0; i < n; i++) {
-    mx += xs[i]
-    my += ys[i]
+/** Running sums for Pearson's r: pairs added one by one, pieces added
+ *  together (the same r as one long list of pairs). */
+class Sums {
+  n = 0
+  x = 0
+  y = 0
+  xx = 0
+  yy = 0
+  xy = 0
+  add(x: number, y: number): void {
+    this.n++
+    this.x += x
+    this.y += y
+    this.xx += x * x
+    this.yy += y * y
+    this.xy += x * y
   }
-  mx /= n
-  my /= n
-  let sxy = 0
-  let sxx = 0
-  let syy = 0
-  for (let i = 0; i < n; i++) {
-    const dx = xs[i] - mx
-    const dy = ys[i] - my
-    sxy += dx * dy
-    sxx += dx * dx
-    syy += dy * dy
+  plus(o: Sums): void {
+    this.n += o.n
+    this.x += o.x
+    this.y += o.y
+    this.xx += o.xx
+    this.yy += o.yy
+    this.xy += o.xy
   }
-  return sxx > 0 && syy > 0 ? sxy / Math.sqrt(sxx * syy) : null
+  /** Pearson's r, or null with too few pairs. */
+  r(): number | null {
+    if (this.n < 50) return null
+    const sxx = this.xx - (this.x * this.x) / this.n
+    const syy = this.yy - (this.y * this.y) / this.n
+    const sxy = this.xy - (this.x * this.y) / this.n
+    return sxx > 0 && syy > 0 ? sxy / Math.sqrt(sxx * syy) : null
+  }
 }
+
+/** Where mouth and voice line up best, and how well. */
+export interface LagFit {
+  /** Seconds the picture is behind his voice (negative: ahead). */
+  lag: number
+  /** How well they move together at `lag` (-1..1). */
+  score: number
+  /** The same at no shift. */
+  atZero: number
+}
+
+/** The best shift over every stretch together, and each piece's own: a
+ *  stretch is also read in pieces of about PIECE seconds (a recording read
+ *  whole, in three at least), so a shift that is really there - the same all
+ *  through - can be told from a peak that one stretch's chance made. */
+export interface Lags extends LagFit {
+  pieces: LagFit[]
+}
+
+/** Each piece read on its own: long enough to find a shift in. */
+const PIECE = 6.4
+const SHORTEST_PIECE = 3
 
 /** The shift that lines the mouth up with the voice best, over every
- *  stretch together. `voice` and `mouth` are paired stretch by stretch. */
-export function bestLag(stretches: readonly { mouth: Series; voice: Series }[], maxLag = MAX_LAG): { lag: number; score: number; atZero: number } | null {
-  let best: { lag: number; score: number } | null = null
-  let atZero = 0
+ *  stretch together - and in each piece of them on its own. `voice` and
+ *  `mouth` are paired stretch by stretch. */
+export function bestLag(stretches: readonly { mouth: Series; voice: Series }[], maxLag = MAX_LAG): Lags | null {
   const steps = Math.round(maxLag / HOP)
-  for (let k = -steps; k <= steps; k++) {
-    const lag = k * HOP
-    const xs: number[] = []
-    const ys: number[] = []
-    for (const { mouth, voice } of stretches) {
-      if (voice.t.length === 0) continue
-      const from = voice.t[0] + maxLag
-      const to = voice.t[voice.t.length - 1] - maxLag
-      for (let t = from; t <= to; t += HOP) {
-        const m = valueAt(mouth, t + lag)
-        const a = valueAt(voice, t, 0.05)
-        if (m === null || a === null) continue
-        xs.push(m)
-        ys.push(a)
+  const pieces: Sums[][] = []
+  const read = stretches.filter(({ voice }) => voice.t.length > 0)
+  for (const { mouth, voice } of read) {
+    // Kept maxLag inside the stretch, so every shift is tried on the same moments.
+    const from = voice.t[0] + maxLag
+    const to = voice.t[voice.t.length - 1] - maxLag
+    if (to < from) continue
+    const count = Math.floor((to - from) / HOP + 1e-6) + 1
+    const span = to - from
+    // A recording read whole: in three pieces at least, when they can be
+    // SHORTEST_PIECE long - two agree by chance too easily.
+    const fewest = read.length > 1 ? 1 : Math.min(3, Math.floor(span / SHORTEST_PIECE))
+    const n = Math.max(1, fewest, Math.round(span / PIECE))
+    const own = Array.from({ length: n }, () => Array.from({ length: 2 * steps + 1 }, () => new Sums()))
+    for (let i = 0; i < count; i++) {
+      const t = from + i * HOP
+      const a = valueAt(voice, t, 0.05)
+      if (a === null) continue
+      const sums = own[Math.min(n - 1, Math.floor((i * n) / count))]
+      for (let k = -steps; k <= steps; k++) {
+        const m = valueAt(mouth, t + k * HOP)
+        if (m !== null) sums[k + steps].add(m, a)
       }
     }
-    const r = correlation(xs, ys)
-    if (r === null) continue
-    if (k === 0) atZero = r
-    if (!best || r > best.score) best = { lag, score: r }
+    pieces.push(...own)
   }
-  return best ? { ...best, atZero } : null
+  const fitOf = (sums: (k: number) => Sums): LagFit | null => {
+    let best: { lag: number; score: number } | null = null
+    let atZero = 0
+    for (let k = -steps; k <= steps; k++) {
+      const r = sums(k).r()
+      if (r === null) continue
+      if (k === 0) atZero = r
+      if (!best || r > best.score) best = { lag: k * HOP, score: r }
+    }
+    return best ? { ...best, atZero } : null
+  }
+  const all = fitOf((k) => {
+    const total = new Sums()
+    for (const piece of pieces) total.plus(piece[k + steps])
+    return total
+  })
+  if (!all) return null
+  const own = pieces.map((piece) => fitOf((k) => piece[k + steps])).filter((f): f is LagFit => f !== null)
+  return { ...all, pieces: own }
 }
 
-/** Whether a measure is clear enough to make the video again on. */
-export function isSure(m: { score: number; atZero: number }, seen: number): boolean {
-  return seen >= 0.6 && m.score >= 0.25 && m.score - m.atZero >= 0.03
+/** Whether a shift is inside the lips' natural lead: in sync. */
+export function inSync(lag: number): boolean {
+  const ms = Math.round(lag * 1000)
+  return ms >= IN_SYNC.from && ms <= IN_SYNC.to
+}
+
+/** How many pieces must agree with the whole: all of three; all but one of
+ *  four or more - one stretch where he laughs or turns away can't veto a
+ *  shift every other one shows. Fewer than three never moves the picture:
+ *  two agree by chance too easily. */
+const agreeing = (pieces: number): number => (pieces < 3 ? Infinity : pieces === 3 ? 3 : pieces - 1)
+
+const signedMs = (seconds: number) => `${seconds > 0 ? '+' : ''}${Math.round(seconds * 1000)} ms`
+
+/** Whether a read is sure enough to move the picture, and if not, why -
+ *  every rule that held it back, for the 'lip sync' report. */
+export function judge(m: LagFit & { seen: number; pieces: readonly LagFit[] }): { verdict: SyncVerdict; held: string[] } {
+  const held: string[] = []
+  if (m.seen < MIN_SEEN) held.push(`face seen on ${Math.round(m.seen * 100)}% of frames (needs ${MIN_SEEN * 100}%)`)
+  if (m.score < MIN_FIT) held.push(`fit ${m.score.toFixed(2)} (needs ${MIN_FIT.toFixed(2)})`)
+  if (inSync(m.lag)) {
+    held.push(`in sync: within the lips' natural lead (${IN_SYNC.from}..+${IN_SYNC.to} ms)`)
+    return { verdict: held.length === 1 ? 'in-sync' : 'unsure', held }
+  }
+  if (Math.abs(m.lag) > MAX_LAG - EDGE + 1e-6) held.push(`at the end of the search (${signedMs(m.lag)}, looked for up to ${MAX_LAG * 1000} ms)`)
+  const gain = m.score - m.atZero
+  if (gain < MIN_GAIN - 1e-6) held.push(`only ${gain.toFixed(2)} better than as filmed (needs ${MIN_GAIN.toFixed(2)})`)
+  const agree = m.pieces.filter((p) => Math.abs(p.lag - m.lag) <= AGREE + 1e-6).length
+  const need = agreeing(m.pieces.length)
+  if (agree < need) {
+    held.push(
+      m.pieces.length < 3
+        ? `too short to check against itself (${m.pieces.length} stretch${m.pieces.length === 1 ? '' : 'es'}, needs 3)`
+        : `${agree} of ${m.pieces.length} stretches agree (needs ${need})`,
+    )
+  }
+  return { verdict: held.length === 0 ? 'off' : 'unsure', held }
+}
+
+/** A read in a line, for the 'lip sync' report: the shift, the fits, the
+ *  face, and each stretch's own shift and fit. */
+export function summary(m: LagFit & { seen: number; pieces: readonly LagFit[] }): string {
+  const by = Math.round(Math.abs(m.lag) * 1000)
+  const each = m.pieces.map((p) => `${signedMs(p.lag)} ${p.score.toFixed(2)}`).join(', ')
+  return `picture ${m.lag >= 0 ? 'behind' : 'ahead of'} the voice by ${by} ms · fit ${m.score.toFixed(2)} (${m.atZero.toFixed(2)} as filmed) · face seen ${Math.round(m.seen * 100)}% · each stretch: ${each || 'none'}`
 }
 
 /** The stretches read: a few spread through the recording, or all of it
- *  when it is short. */
-export function stretchesOf(duration: number): [number, number][] {
-  if (duration <= STRETCH * STRETCHES + 2) return [[0, duration]]
-  return Array.from({ length: STRETCHES }, (_, i) => {
-    const middle = (duration * (i + 1)) / (STRETCHES + 1)
+ *  when it is short. `harder` (Fix sync): twice as many, or all of a
+ *  recording up to 50 s. */
+export function stretchesOf(duration: number, harder = false): [number, number][] {
+  const count = harder ? STRETCHES * 2 : STRETCHES
+  if (duration <= STRETCH * count + 2) return [[0, duration]]
+  return Array.from({ length: count }, (_, i) => {
+    const middle = (duration * (i + 1)) / (count + 1)
     return [middle - STRETCH / 2, middle + STRETCH / 2] as [number, number]
   })
 }
@@ -198,8 +328,9 @@ export async function openLandmarker(): Promise<Landmarker> {
   throw new Error(`the face reader couldn't start (${errors.join('; ')})`)
 }
 
-/** Measures how far his voice and lips are apart in `file`. */
-export async function measureLipSync(file: Blob, onProgress?: (fraction: number) => void): Promise<LipSync> {
+/** Measures how far his voice and lips are apart in `file`, and whether
+ *  that is sure enough to act on. `harder` (Fix sync): reads twice as much. */
+export async function measureLipSync(file: Blob, { harder = false, onProgress }: { harder?: boolean; onProgress?: (fraction: number) => void } = {}): Promise<LipSync> {
   const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS })
   let landmarker: Landmarker | null = null
   try {
@@ -207,7 +338,7 @@ export async function measureLipSync(file: Blob, onProgress?: (fraction: number)
     if (!video || !(await video.canDecode())) throw new Error("this phone can't read the recording's picture")
     if (!sound.track) throw new Error("this phone can't read the recording's sound")
     const duration = await input.computeDuration()
-    const stretches = stretchesOf(duration)
+    const stretches = stretchesOf(duration, harder)
     const total = stretches.reduce((n, [a, b]) => n + (b - a), 0)
     landmarker = await openLandmarker()
     const width = 360
@@ -259,8 +390,9 @@ export async function measureLipSync(file: Blob, onProgress?: (fraction: number)
     }
     const seen = shown > 0 ? found / shown : 0
     const best = bestLag(read)
-    if (!best) return { lag: 0, score: 0, atZero: 0, seen, sure: false }
-    return { ...best, seen, sure: isSure(best, seen) }
+    if (!best) return { lag: 0, score: 0, atZero: 0, seen, pieces: [], verdict: 'unsure', held: ['too little of it to read'] }
+    const measured = { ...best, seen }
+    return { ...measured, ...judge(measured) }
   } finally {
     landmarker?.close()
     input.dispose()

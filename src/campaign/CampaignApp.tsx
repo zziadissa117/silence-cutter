@@ -27,8 +27,8 @@ import { describeVideo, traceLine, traceReset, traceStarted } from './renderTrac
 import { healthAdvice, healthLine, mediaHealth } from './mediaProbe'
 import { lostPick, pickArrived, pickQuiet, pickSaved, whenPickGoesWrong } from '../pickWatch'
 import { report } from '../report'
-import { IN_SYNC, measureLipSync, type LipSync } from './lipSync'
-import { autoPictureLag } from './autoSync'
+import { fixSyncFor, type FixSyncAnswer } from './fixSync'
+import { autoPictureLag, pictureLagFor, syncCheckDue } from './autoSync'
 import { backUpSetup, restoreSetup } from './setupBackup'
 import { fitToScript } from './captionScript'
 import { scriptOf } from './twin'
@@ -235,6 +235,8 @@ import {
   markMade,
   peekMadeBatch,
   loadRecording,
+  madePictureLag,
+  keepPictureLag,
   type PendingJob,
   postKeyOf,
   reopenBatchJob,
@@ -995,10 +997,16 @@ export function CampaignApp() {
             continue
           }
           if (rec.state === 'made') {
-            patchJob(job.id, { status: 'done', madeOnServer: true, onServer: undefined, progress: 1 })
+            // The picture shift his server made it with (its own sync check,
+            // autoSync.ts), kept on the video like one made here: Fix sync
+            // decides against it, and an Edit again doesn't check it again.
+            const lag = rec.made?.pictureLag
+            const synced = job.day && job.day.pictureLag === undefined && lag !== undefined ? { ...job.day, pictureLag: lag } : null
+            patchJob(job.id, { status: 'done', madeOnServer: true, onServer: undefined, progress: 1, ...(synced ? { day: synced } : {}) })
             // Kept like one made here - its recording and edits stay on the
             // phone, so Edit again works (it was let go of at once, and he
             // couldn't edit a video waiting for approval, 2026-11-13).
+            if (synced) await recordDay(job.id, synced)
             await setJobFields(job.id, { onServer: undefined })
             await markMade(job.id)
             void refreshEditable()
@@ -2300,10 +2308,11 @@ export function CampaignApp() {
           const screenFile = screenClip ? await bankFileOf(screenClip).catch(() => null) : null
           const leftWords = spelled(await heard(leftClip, file), leftClip)
           const rightWords = spelled(await heard(rightClip, rightFile), rightClip)
-          // Saved from an app (TikTok): each side's sync, checked once here.
+          // Saved from an app (TikTok): each side's sync, checked here - moved
+          // only when sure (autoSync.ts).
           setPhase('syncing', 0)
-          const leftLag = leftClip.pictureLag ?? (await autoPictureLag(file, leftClip.name))
-          const rightLag = rightClip.pictureLag ?? (await autoPictureLag(rightFile, rightClip.name))
+          const leftLag = await pictureLagFor(leftClip.pictureLag, file, leftClip.name)
+          const rightLag = await pictureLagFor(rightClip.pictureLag, rightFile, rightClip.name)
           const track = await montageMusic(next)
           const overlays = (
             await Promise.all(
@@ -2721,9 +2730,11 @@ export function CampaignApp() {
           )
         } else if (plan) {
           // Saved from an app (TikTok), not the Camera app: his lips are
-          // lined up with his voice before it is made, once (autoSync.ts).
+          // lined up with his voice before it is made, once (autoSync.ts) -
+          // never on top of a shift already decided (Fix sync's, 0 included:
+          // planFor already carries it).
           let synced = plan
-          if (next.day && next.day.pictureLag === undefined && !next.raw) {
+          if (next.day && syncCheckDue(next)) {
             setPhase('syncing', 0)
             const lag = await autoPictureLag(file, next.name)
             const day = { ...next.day, pictureLag: lag }
@@ -3188,10 +3199,13 @@ export function CampaignApp() {
     setReviewing([restored.id])
   }
 
-  /** Fix sync, on a post in Posts (his ask, 2026-12-04): his lips are read
-   *  against his voice in the recording - only now, never on every video -
-   *  and when the picture is clearly late (or early) the video is made again
-   *  with it moved, replacing the post. Nothing else about it changes. */
+  /** Fix sync, on a post in Posts (his ask, 2026-12-04; Emile's report,
+   *  2026-12-17): his lips read against his voice in the recording - only
+   *  now, harder than the automatic check - and decided against the shift
+   *  the video has now (fixSync.ts): made again with a new shift, made again
+   *  as filmed (a wrong guess taken off), or left as it is, replacing the
+   *  post when made again. Nothing else about it changes, and what it
+   *  decides is final for the video. */
   const [syncing, setSyncing] = useState<string | null>(null)
   const fixSync = async (postKey: string) => {
     if (syncing) return
@@ -3207,11 +3221,12 @@ export function CampaignApp() {
       void refreshEditable()
       return
     }
+    const now = await madePictureLag(jobId)
     setSyncing(postKey)
-    setNotice('Checking your lips against your voice - about a minute. Keep the Cutter open.')
-    let measured: LipSync
+    setNotice('Checking your lips against your voice - a minute or two. Keep the Cutter open.')
+    let answer: FixSyncAnswer
     try {
-      measured = await measureLipSync(recording)
+      answer = await fixSyncFor(recording, now)
     } catch (error) {
       const why = error instanceof Error ? error.message : String(error)
       report({ kind: 'fallback', phase: 'lip sync', message: why })
@@ -3220,14 +3235,14 @@ export function CampaignApp() {
     } finally {
       setSyncing(null)
     }
-    const ms = Math.round(Math.abs(measured.lag) * 1000)
-    report({ kind: 'check', phase: 'lip sync', message: `picture ${measured.lag >= 0 ? 'behind' : 'ahead of'} the voice by ${ms} ms · fit ${measured.score.toFixed(2)} (${measured.atZero.toFixed(2)} as filmed) · face seen ${Math.round(measured.seen * 100)}%${measured.sure ? '' : ' · not sure'}` })
-    if (!measured.sure) {
-      setNotice("Couldn't see your mouth clearly enough to tell, so the video stays as it is.")
-      return
-    }
-    if (Math.abs(measured.lag) < IN_SYNC) {
-      setNotice(`Your lips and voice are already together (${ms} ms apart), so the video stays as it is.`)
+    report({ kind: 'check', phase: 'lip sync', message: answer.report })
+    if (answer.remake === null) {
+      // Left as it is - and decided: an Edit again later doesn't check it again.
+      if (now === undefined) {
+        void keepPictureLag(jobId, answer.keep)
+        setJobs((js) => js.map((j) => (j.id === jobId && j.day && j.day.pictureLag === undefined ? { ...j, day: { ...j.day, pictureLag: answer.keep } } : j)))
+      }
+      setNotice(answer.notice)
       return
     }
     const reopened = await reopenJob(jobId, postKey, goingOut)
@@ -3237,12 +3252,13 @@ export function CampaignApp() {
       return
     }
     const restored = restoredJob(reopened)
-    const day = { ...reopened.day, approved: true, pictureLag: Math.round(measured.lag * 100) / 100 }
+    // 0 included: made as filmed, and never checked again on top (autoSync.syncCheckDue).
+    const day = { ...reopened.day, approved: true, pictureLag: answer.remake }
     setJobs((js) => [{ ...restored, status: 'approved', day }, ...js.filter((j) => j.id !== restored.id)])
     void recordDay(restored.id, day, { campaignId: restored.campaignId, angleId: restored.angleId, headlineText: restored.headlineText })
     holdWhileRemade(postKey)
     void refreshEditable()
-    setNotice(`Your voice was ${ms} ms ${measured.lag >= 0 ? 'ahead of' : 'behind'} your lips. Making it again in sync - it replaces this post in Posts.`)
+    setNotice(answer.notice)
   }
 
   /** The post being made again leaves Posts at once (remaking), and if it was

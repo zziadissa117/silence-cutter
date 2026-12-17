@@ -10,7 +10,7 @@
 // making took 23 s for one and 108 s for five - making uses every core, so
 // it is the number of cores, not the order, that sets how long it takes.
 
-import { autoPictureLag } from './autoSync'
+import { pictureLagFor } from './autoSync'
 import { withHeadlinePlace, withHeadlineStyle, type AngleMusic } from './look'
 import { findSong, songFile } from './musicBank'
 import { queueSend } from './outbox'
@@ -99,7 +99,8 @@ async function musicOf(order: MakeOrder, level: AngleMusic['level'] | undefined,
   return campaigns.find((c) => c.id === campaignId)?.angles.find((a) => a.id === angleId)?.music ?? undefined
 }
 
-async function runMake(order: MakeOrder): Promise<void> {
+/** One talking video made here, sent to Postiz. Exported for the tests. */
+export async function runMake(order: MakeOrder): Promise<void> {
   await tell(order.id, 'make', { state: 'making', progress: 0 })
   const campaigns = await loadCampaigns()
   const campaign = campaigns.find((c) => c.id === order.campaignId)
@@ -129,9 +130,10 @@ async function runMake(order: MakeOrder): Promise<void> {
   }
   const videos = await Promise.all(order.byHand.videos.map(async (v) => ({ picture: v.picture, file: await fileOf(v.fileId).catch(() => null) })))
   const sounds = await Promise.all((order.byHand.sounds ?? []).map(async (v) => ({ picture: v.picture, file: v.fileId ? await fileOf(v.fileId).catch(() => null) : null })))
-  // Saved from an app (TikTok): his lips lined up with his voice first,
-  // unless the phone already checked it (autoSync.ts).
-  const pictureLag = order.plan.pictureLag ?? (await autoPictureLag(file, order.send.fileName))
+  // Saved from an app (TikTok): his lips lined up with his voice first -
+  // moved only when sure - unless the phone already decided it (Fix sync's
+  // answer or its own check, 0 included: never checked again on top).
+  const pictureLag = await pictureLagFor(order.plan.pictureLag, file, order.send.fileName)
   const result = await make(
     file,
     pictureLag ? { ...order.plan, pictureLag } : order.plan,
@@ -178,7 +180,8 @@ async function runMake(order: MakeOrder): Promise<void> {
     },
     result.blob,
   )
-  await tell(order.id, 'make', { state: 'made', progress: 1, made: { headline: result.headline, seconds: result.newDurationSec } })
+  // The shift it was made with goes back, kept on the video on the phone.
+  await tell(order.id, 'make', { state: 'made', progress: 1, made: { headline: result.headline, seconds: result.newDurationSec, pictureLag } })
 }
 
 /** A clip dropped into a batch format: heard, cut with the drop-in's room,
