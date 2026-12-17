@@ -2846,3 +2846,7 @@ html.caption-sheet-up .cuts.tiktok.fits:not(.full):not(.typing) .review-frame { 
    phone (the editor just opened on it - his answer 2026-12-15, "Open at the
    very start" - or one just added), black, not his face under a timer at 0. */
 .cuts.at-end .review-frame > video:not(.end-view, .cuts-pic-preview) { visibility: hidden; }
+
+/* DM: a recording's own sound on or off (BatchView list, 2026-12-17). */
+.bank-item .sound-toggle { padding-inline: 10px; }
+.bank-item .sound-toggle:not(.on) { opacity: 0.7; }

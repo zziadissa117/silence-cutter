@@ -47,7 +47,7 @@ export interface DmInput {
   /** His screen recording: the top half. */
   screen: Blob
   /** His takes under it - working, typing, chilling - each with its id. */
-  takes: { id: string; kind: TakeKind; file: Blob }[]
+  takes: { id: string; kind: TakeKind; file: Blob; /** Its own sound heard under the recording (BankFile.sound). */ sound?: boolean }[]
   /** The take of each kind the mixing picked (the others follow it). */
   picked: Partial<Record<TakeKind, string>>
   /** Him at the end (the thumbs up); null: none. */
@@ -60,6 +60,10 @@ export interface DmInput {
   /** The call to action at the end; empty for none. */
   cta: string
   music: { audio: Blob; name: string; drop: number | null } | null
+  /** Which recordings' own sound is heard - his pick per recording
+   *  (dmHook.dmSoundOn, his ask 2026-12-17). Absent: the hook, the chat and
+   *  the screen recording heard, the end clip not. */
+  sound?: { hook?: boolean; chat?: boolean; screen?: boolean; end?: boolean }
 }
 
 /** How often the recording's words band is looked at to find its parts. */
@@ -119,12 +123,24 @@ export async function renderDm(input: DmInput, onProgress?: (fraction: number) =
 
     // The sound: his typing and the chat's over the hook, then the recording's own.
     const mix = Array.from({ length: CHANNELS }, () => new Float32Array(frames))
-    const typing = await soundOf(hook, hookFrames)
-    const chatSound = await soundOf(chat, hookFrames)
-    const screenSound = await soundOf(screen, Math.round(screenLen * RATE))
-    mixIn(mix, typing, 0, gainTo(typing, -18, 4))
-    mixIn(mix, chatSound, 0, gainTo(chatSound, -18, 4))
-    mixIn(mix, screenSound, hookFrames, gainTo(screenSound, -14, 8))
+    // Each only when he left its sound on (dmHook.dmSoundOn).
+    const heard = { hook: input.sound?.hook !== false, chat: input.sound?.chat !== false, screen: input.sound?.screen !== false, end: input.sound?.end === true }
+    if (heard.hook) {
+      const typing = await soundOf(hook, hookFrames)
+      mixIn(mix, typing, 0, gainTo(typing, -18, 4))
+    }
+    if (heard.chat) {
+      const chatSound = await soundOf(chat, hookFrames)
+      mixIn(mix, chatSound, 0, gainTo(chatSound, -18, 4))
+    }
+    if (heard.screen) {
+      const screenSound = await soundOf(screen, Math.round(screenLen * RATE))
+      mixIn(mix, screenSound, hookFrames, gainTo(screenSound, -14, 8))
+    }
+    if (heard.end && end) {
+      const endSound = await soundOf(end, Math.round(endLen * RATE))
+      mixIn(mix, endSound, hookFrames + Math.round(screenLen * RATE), gainTo(endSound, -16, 6))
+    }
     let musicFailed: string | undefined
     if (input.music) {
       try {
@@ -141,8 +157,6 @@ export async function renderDm(input: DmInput, onProgress?: (fraction: number) =
         musicFailed = error instanceof Error ? error.message : String(error)
       }
     }
-    const limiter = new Limiter(RATE, CHANNELS)
-    for (let at = 0; at < frames; at += RATE) limiter.process(mix.map((p) => p.subarray(at, Math.min(frames, at + RATE))))
 
     const { width, height } = makeSize((maxShort) => verticalSize(1080, 1920, maxShort))
     const half = Math.round(height / 2)
@@ -163,6 +177,24 @@ export async function renderDm(input: DmInput, onProgress?: (fraction: number) =
     const starts = findParts(await wordBands(screen.video, screen.first, screenLen).catch(() => []), LOOK_SEC, screenLen)
     const ids = (kind: TakeKind) => input.takes.filter((t) => t.kind === kind).map((t) => t.id)
     const turns = partTakes(starts, screenLen, { work: ids('work'), type: ids('type'), chill: ids('chill') }, input.picked)
+    // A take he turned the sound on for: heard under the recording for each of
+    // its turns, from its start as its picture plays (and again when it loops).
+    for (const turn of turns) {
+      const take = input.takes.find((f) => f.id === turn.id)
+      if (!take?.sound) continue
+      const clip = await openClip(take.file, 'take of you')
+      try {
+        const own = await soundOf(clip, Math.max(1, Math.round(lengthOf(clip) * RATE)))
+        const gain = gainTo(own, -18, 4)
+        const from = hookFrames + Math.round(turn.start * RATE)
+        const to = hookFrames + Math.round(turn.end * RATE)
+        for (let at = from; at < to; at += own[0].length) mixIn(mix, own.map((p) => p.subarray(0, Math.min(p.length, to - at))), at, gain)
+      } finally {
+        clip.input.dispose()
+      }
+    }
+    const limiter = new Limiter(RATE, CHANNELS)
+    for (let at = 0; at < frames; at += RATE) limiter.process(mix.map((p) => p.subarray(at, Math.min(frames, at + RATE))))
     let turnAt = -1
     let face: { clip: Clip; frames: TopFrames } | null = null
     const faceAt = async (t: number) => {

@@ -103,6 +103,10 @@ export interface BankFile {
    *  (dmHook.ts): 'chat' - the chat video over the hook, 'face' - him
    *  working under the recording, 'type' / 'chill' - him typing / sitting back, 'end' - him at the end. */
   role?: SplitRole | TwinSide | 'screen' | 'face' | DmRole
+  /** DM (dmHook.dmSoundOn): this recording's own sound in the video - his
+   *  pick, at will (his ask, 2026-12-17). Absent: its kind's usual - the hook,
+   *  the chat and the screen recording heard, the takes under it and the end not. */
+  sound?: boolean
   /** 3-2-1: where each step after the first starts in this screen recording,
    *  and the call to action - found from its sound effects (countdown.findMarks),
    *  moved by him on the format's card. */

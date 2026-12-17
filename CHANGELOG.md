@@ -3,6 +3,20 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## DM format: each recording's sound on or off, at will
+- His ask (2026-12-17): "For the DM format batch, make it so we can choose to mute some recordings and unmute
+  others. At will."
+- On the DM format's card every recording now has its own 🔊 Sound / 🔇 Muted button: him typing at the laptop,
+  the chat, the screen recording, his working / typing / chilling takes and his end clip. Until he taps it, each
+  is as before - the typing, the chat and the screen recording heard, the takes and the end clip muted
+  (`dmHook.dmSoundOn`, `BankFile.sound`). The videos made after the tap follow it - the made ones stay as they are.
+- A take with its sound on is heard under the recording for each of its turns, from its start as its picture
+  plays (again when it loops); the end clip with its sound on is heard over the call to action (`dmRender`
+  `sound`, `takes[].sound`). Each at its own level, the music (when on) under it all, then the limiter as before.
+- Checked: `dmSound.test.ts`; real DM videos rendered here in Chrome for Testing with the demo's clips and their
+  sound measured second by second - the usual (hook + chat heard), everything muted (silent), a take and the end
+  turned on (heard exactly in their parts). Not tried on an iPhone.
+
 ## Posts: Change time on a post not out yet
 Needs deploying: run ./deploy-server.sh (deploy.sh does it by itself).
 - RC's ask (2026-12-17): "l'option change de time of posting", beside Edit again, for everyone.

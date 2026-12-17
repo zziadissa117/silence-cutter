@@ -22,7 +22,7 @@ import { within } from '../media/within'
 import { BUSY_ELSEWHERE, BUSY_RECHECK_MS, withWorkLock } from '../media/workLock'
 import { StallError, firstRestartFor } from './stallRestart'
 import { marksFor } from './countdown'
-import type { TakeKind } from './dmHook'
+import { dmSoundOn, type TakeKind } from './dmHook'
 import { describeVideo, traceLine, traceReset, traceStarted } from './renderTrace'
 import { healthAdvice, healthLine, mediaHealth } from './mediaProbe'
 import { lostPick, pickArrived, pickQuiet, pickSaved, whenPickGoesWrong } from '../pickWatch'
@@ -2347,6 +2347,8 @@ export function CampaignApp() {
           // him under it - working, typing, chilling: the takes picked first,
           // his others of each kind after them. Each step known by its clip's part.
           const picks = next.montage.bank.steps!.map((st) => st.file)
+          // Each recording's sound as he has it now (dmHook.dmSoundOn), not as planned.
+          const liveDm = (f: BankFile, kind: 'reactions' | 'products') => batchBank?.[kind].find((x) => x.id === f.id) ?? f
           const chatFile = picks.find((f) => f.role === 'chat')
           const screenFile = picks.find((f) => !f.role)
           const endFile = picks.find((f) => f.role === 'end')
@@ -2357,8 +2359,8 @@ export function CampaignApp() {
           const allTakes = [...pickedTakes, ...mineToo.filter((r) => !pickedTakes.some((p) => p.id === r.id))]
           const [chat, screen, end] = await Promise.all([bankFileOf(chatFile), bankFileOf(screenFile), endFile ? bankFileOf(endFile) : Promise.resolve(null)])
           const takes = (
-            await Promise.all(allTakes.map(async (t) => ({ id: t.id, kind: kindOf(t)!, file: (await bankFileOf(t).catch(() => null)) as Blob | null })))
-          ).filter((f): f is { id: string; kind: TakeKind; file: Blob } => f.file !== null)
+            await Promise.all(allTakes.map(async (t) => ({ id: t.id, kind: kindOf(t)!, file: (await bankFileOf(t).catch(() => null)) as Blob | null, sound: dmSoundOn(liveDm(t, 'reactions'), 'reactions') })))
+          ).filter((f): f is { id: string; kind: TakeKind; file: Blob; sound: boolean } => f.file !== null)
           const picked = Object.fromEntries(pickedTakes.map((f) => [kindOf(f)!, f.id])) as Partial<Record<TakeKind, string>>
           const track = await montageMusic(next)
           const drop = dropFor(batchBank, { syncDrop: true }, next.montage.bank.music?.id)
@@ -2376,6 +2378,12 @@ export function CampaignApp() {
                 headlineText: hookText,
                 headlinePlace: jobFormat?.headlinePlace ?? null,
                 cta: jobFormat?.cta ?? next.montage.bank.dm.cta,
+                sound: {
+                  hook: dmSoundOn(liveDm(next.montage.bank.reaction, 'reactions'), 'reactions'),
+                  chat: dmSoundOn(liveDm(chatFile, 'products'), 'products'),
+                  screen: dmSoundOn(liveDm(screenFile, 'products'), 'products'),
+                  end: endFile ? dmSoundOn(liveDm(endFile, 'reactions'), 'reactions') : false,
+                },
               },
               jobCampaign,
               jobAngle,

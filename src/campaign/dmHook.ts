@@ -144,3 +144,14 @@ export function chatBox(width: number, height: number, w: number, h: number): { 
   const boxH = w > 0 ? (boxW * h) / w : boxW / 2
   return { x: width * CHAT_PLACE.x - boxW / 2, y: height * CHAT_PLACE.y - boxH / 2, width: boxW, height: boxH }
 }
+
+/** Whether a DM recording's own sound is in the video (his ask, 2026-12-17:
+ *  "choose to mute some recordings and unmute others, at will"): his pick on
+ *  the recording, else its kind's usual - him typing at the laptop (a clip of
+ *  him with no role), the chat and the screen recording heard; his takes under
+ *  the recording and his end clip not. */
+export function dmSoundOn(file: { role?: string; sound?: boolean }, kind: 'reactions' | 'products'): boolean {
+  if (typeof file.sound === 'boolean') return file.sound
+  if (kind === 'products') return !file.role || file.role === 'chat'
+  return !file.role
+}

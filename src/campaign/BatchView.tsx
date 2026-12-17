@@ -175,7 +175,7 @@ import { copySteps, separate, sharedWith } from './formatCopy'
 import type { SplitRole } from './splitScreen'
 import { CountdownMarks, CountdownWords, lookOf } from './CountdownCard'
 import { EXAMPLE_CTA, EXAMPLE_STEPS } from './countdown'
-import { EXAMPLE_DM_CTA, type DmRole } from './dmHook'
+import { EXAMPLE_DM_CTA, dmSoundOn, type DmRole } from './dmHook'
 import {
   carryOnEngineJob,
   engineJob,
@@ -1974,19 +1974,19 @@ export function BatchView({
         <p className="hint tip">You typing at your laptop with the chat over you, then your screen recording on top and you under it - working, typing, chilling, each where it goes in the recording. Any clip goes with any other - never the same video twice.</p>
         <div className="format-section">
           <div className="format-section-title">The first seconds</div>
-          {list('reactions', 'You typing at your laptop', 'Full screen, the title on top, the chat over you. Its own sound kept (the typing).', f.id, undefined, 'none')}
-          {list('products', 'The chat over you', 'Your DM screen recording, laid over you. It sets how long the first seconds last; its sound kept.', f.id, undefined, 'chat')}
+          {list('reactions', 'You typing at your laptop', 'Full screen, the title on top, the chat over you. Its own sound on (the typing) - tap 🔊 on one to mute it.', f.id, undefined, 'none')}
+          {list('products', 'The chat over you', 'Your DM screen recording, laid over you. It sets how long the first seconds last; its sound on unless you mute it.', f.id, undefined, 'chat')}
         </div>
         <div className="format-section">
           <div className="format-section-title">Then</div>
-          {list('products', 'Your screen recording', 'On top, its own sound kept, the steps written along its bottom - where they change, you change under it. The video lasts as long as it does.', f.id, undefined, 'none')}
-          {list('reactions', 'You working', 'Under the recording while you upload, and again at the end while you download and send it. No sound.', f.id, undefined, 'face')}
+          {list('products', 'Your screen recording', 'On top, its own sound on unless you mute it, the steps written along its bottom - where they change, you change under it. The video lasts as long as it does.', f.id, undefined, 'none')}
+          {list('reactions', 'You working', 'Under the recording while you upload, and again at the end while you download and send it. Muted - tap 🔇 on one to hear it.', f.id, undefined, 'face')}
           {list('reactions', 'You typing', 'Under the recording while you tell the AI how to edit it.', f.id, undefined, 'type')}
           {list('reactions', 'You chilling', 'Under the recording while the AI does it all, and through the fully edited video - two takes there when you have two.', f.id, undefined, 'chill')}
         </div>
         <div className="format-section">
           <div className="format-section-title">The end</div>
-          {list('reactions', 'You at the end', 'A couple of seconds of you full screen (the thumbs up) with the call to action. None: the call to action goes over the end of your recording.', f.id, undefined, 'end')}
+          {list('reactions', 'You at the end', 'A couple of seconds of you full screen (the thumbs up) with the call to action, muted unless you turn its sound on. None: the call to action goes over the end of your recording.', f.id, undefined, 'end')}
         </div>
         <div className="format-section">
           <div className="format-section-title">On screen</div>
@@ -3043,6 +3043,23 @@ export function BatchView({
                 <span className="hint rejected">{madeNote(file, true)}</span>
               ) : null}
               {formatId && (file.formats?.length ?? 0) > 1 ? <span className="hint">shared</span> : null}
+              {/* DM: each recording's own sound on or off, at will (his ask, 2026-12-17). */}
+              {formatId && bank && (kind === 'reactions' || kind === 'products') && formatList.find((x) => x.id === formatId)?.kind === 'dm'
+                ? (() => {
+                    const on = dmSoundOn(file, kind)
+                    return (
+                      <button
+                        type="button"
+                        className={`btn small sound-toggle${on ? ' on' : ''}`}
+                        aria-pressed={on}
+                        aria-label={`${file.name}: sound ${on ? 'on' : 'off'}`}
+                        onClick={() => keep({ ...bank, [kind]: bank[kind].map((m) => (m.id === file.id ? { ...m, sound: !on } : m)) })}
+                      >
+                        {on ? '🔊 Sound' : '🔇 Muted'}
+                      </button>
+                    )
+                  })()
+                : null}
               <button type="button" className="btn small icon-btn" aria-label={`Take out ${file.name}`} onClick={() => takeOut(kind, file, formatId)}>
                 <CloseIcon />
               </button>
