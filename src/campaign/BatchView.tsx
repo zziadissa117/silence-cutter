@@ -1982,7 +1982,7 @@ export function BatchView({
           {list('products', 'Your screen recording', 'On top, its own sound on unless you mute it, the steps written along its bottom - where they change, you change under it. The video lasts as long as it does.', f.id, undefined, 'none')}
           {list('reactions', 'You working', 'Under the recording while you upload, and again at the end while you download and send it. Muted - tap 🔇 on one to hear it.', f.id, undefined, 'face')}
           {list('reactions', 'You typing', 'Under the recording while you tell the AI how to edit it.', f.id, undefined, 'type')}
-          {list('reactions', 'You chilling', 'Under the recording while the AI does it all, and through the fully edited video - two takes there when you have two.', f.id, undefined, 'chill')}
+          {list('reactions', 'You chilling', 'Under the recording while the AI does it all, the same take on through the fully edited video.', f.id, undefined, 'chill')}
         </div>
         <div className="format-section">
           <div className="format-section-title">The end</div>

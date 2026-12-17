@@ -79,8 +79,9 @@ export const CTA_SEC = 2.4
 
 /** His recording's parts in order, by what he does under each (his words,
  *  2026-12-16): working (upload the footage), typing (tell the AI how), chilling
- *  (the AI edits it), the fully edited video (still chilling), working again
- *  (download, send it to the client). Parts past these: working. */
+ *  (the AI edits it), the fully edited video (still chilling - the same take,
+ *  2026-12-17: "four different cuts in that whole screen recording"), working
+ *  again (download, send it to the client). Parts past these: working. */
 export const PART_KINDS: TakeKind[] = ['work', 'type', 'chill', 'chill', 'work']
 
 /** The bottom of the recording, where its step words are: this share of its height. */
@@ -109,8 +110,9 @@ export function findParts(bands: readonly Float32Array[], step: number, length: 
 }
 
 /** The take of him under each part: the kind the part wants, the one the
- *  mixing picked first, the others of that kind after it (working twice: two
- *  different takes when there are). A kind he has no takes of: working, else
+ *  mixing picked first, the others of that kind after it (working at the start
+ *  and the end: two different takes when there are; chilling through the
+ *  edited video: the same take on). A kind he has no takes of: working, else
  *  any take. */
 export function partTakes(
   starts: readonly number[],
@@ -124,14 +126,21 @@ export function partTakes(
   const out: { id: string; kind: TakeKind; start: number; end: number }[] = []
   for (let i = 0; i + 1 < bounds.length; i++) {
     const want = PART_KINDS[i] ?? 'work'
+    // A part that wants what the part before it wanted (chilling through the
+    // edited video) goes on with the same take: four cuts of him, never five
+    // (his ask, 2026-12-17).
+    const last = out.at(-1)
+    if (i > 0 && last && (PART_KINDS[i - 1] ?? 'work') === want) {
+      last.end = bounds[i + 1]
+      continue
+    }
     const kind: TakeKind = takes[want].length > 0 ? want : takes.work.length > 0 ? 'work' : want
     const list = takes[kind].length > 0 ? takes[kind] : all
     if (list.length === 0) continue
     const at = Math.max(0, list.indexOf(picked[kind] ?? ''))
     const id = list[(at + seen[kind]++) % list.length]
-    // The same take on through a part that follows it (chilling through the
-    // fully edited video): one part, not two.
-    const last = out.at(-1)
+    // The same take on through a part that follows it (no typing take: working
+    // twice in a row): one cut, not two.
     if (last && last.id === id) last.end = bounds[i + 1]
     else out.push({ id, kind, start: bounds[i], end: bounds[i + 1] })
   }

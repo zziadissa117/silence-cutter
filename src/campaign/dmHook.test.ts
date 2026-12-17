@@ -25,15 +25,18 @@ describe("his recording's parts (dmHook.findParts)", () => {
 describe('the take of him under each part (dmHook.partTakes)', () => {
   const takes = { work: ['w1', 'w2'], type: ['t1'], chill: ['c1', 'c2'] }
 
-  it('working, typing, chilling, chilling through the edited video, working again - the picked ones first', () => {
+  it('four cuts of him: working, typing, chilling on through the edited video, working again - the picked ones first (his ask, 2026-12-17)', () => {
     const parts = partTakes([2, 6, 11, 16], 20, takes, { work: 'w2', chill: 'c2' })
     expect(parts.map((p) => [p.id, p.start, p.end])).toEqual([
       ['w2', 0, 2],
       ['t1', 2, 6],
-      ['c2', 6, 11],
-      ['c1', 11, 16],
+      ['c2', 6, 16],
       ['w1', 16, 20],
     ])
+  })
+
+  it('four cuts when the recording is split evenly too (no words along its bottom)', () => {
+    expect(partTakes([2, 4, 6, 8], 10, takes, {}).map((p) => p.kind)).toEqual(['work', 'type', 'chill', 'work'])
   })
 
   it('one chilling take: on through the edited video, one part', () => {

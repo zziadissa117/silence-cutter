@@ -3,6 +3,16 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## DM format: four cuts of you under the screen recording - working, typing, chilling, working
+- His report (2026-12-17): "it's me working, then me typing, me chilling, and then it's me working again ...
+  there are four different cuts in that whole screen recording."
+- Found: with two chilling takes, the Cutter switched to the second one where the fully edited video starts -
+  five cuts of him, not four. Now chilling goes on with the same take through the edited video, so it is always
+  four: working, typing, chilling, working (the two working cuts still two different takes when he has two)
+  (`dmHook.partTakes`). Also when the recording has no words along its bottom and is split evenly. Him under
+  the recording, as he asked on 2026-12-16, is unchanged.
+- Tests: `dmHook.test.ts`. Videos already made stay as they are.
+
 ## DM format: each recording's sound on or off, at will
 - His ask (2026-12-17): "For the DM format batch, make it so we can choose to mute some recordings and unmute
   others. At will."
