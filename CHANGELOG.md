@@ -3,6 +3,27 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Sync tried on a real iPhone with your own videos: no wrong moves, and Fix sync takes them off
+- Tried 2026-12-18 on a real iPhone 17 with your 3 raw videos from Drive (IMG_2827, IMG_2931, IMG_2935 - filmed
+  with the Camera app, so in sync). The Cutter's real sync code read each one twice: the way the automatic check
+  does and the way Fix sync does.
+- The old version would have moved 2 of the 3: IMG_2931's picture 280 ms early, IMG_2935's 270 ms late - the same
+  kind of wrong move Emile got (320-330 ms). The new one moved none.
+- Fix sync on a video carrying a wrong move (those two, or one Emile's size): made again as filmed, 5 of 5. On a
+  video never moved: left as it is.
+- The price, now measured on your real face: lips read fuzzily from a phone video, so a video that really is out of
+  sync is mostly left as filmed (never made worse). The picture moved on purpose by 0.15-0.5 s, early or late:
+  fixed once in 21 (Fix sync, 0.5 s late), never moved wrong. So a TikTok-effect video with its picture 0.3 s late
+  will most likely stay as filmed - the entry below says it is still fixed; on made-up talk it is, on your face it
+  isn't.
+- Time on the phone for 4K: the automatic check about 70 s a video, Fix sync about 2.5 min. Fix sync now says "up
+  to 3 minutes" (was "a minute or two").
+- Looser rules were tried on these reads and on about 12,000 made-up ones; none caught more without risking wrong
+  moves, so the rule stays. A real out-of-sync video in the reports will be measured against them.
+- Underneath: only the Fix sync notice (`CampaignApp.fixSyncNow`), and the three slowest made-up-talk tests in
+  `lipSync.test.ts` given 60 s (one ran 5.05 s, past the 5 s default, in a full run). The test page and its runs
+  live outside the app; ARCHITECTURE.md "Lip sync" has the numbers.
+
 ## Warm-ups from your own done posts: drop a done post and raw clips, every clip gets its headline and sound
 - Drop in, together, a warm-up post you already made (headline and sound on it) and raw clips. The Cutter tells
   them apart by itself - a hook typed over the video = a done post - and guesses the niche of each, the done post

@@ -3239,7 +3239,8 @@ export function CampaignApp() {
     }
     const now = await madePictureLag(jobId)
     setSyncing(postKey)
-    setNotice('Checking your lips against your voice - a minute or two. Keep the Cutter open.')
+    // 2.4-2.7 min for his 4K recordings on an iPhone 17 (real test, 2026-12-18).
+    setNotice('Checking your lips against your voice - up to 3 minutes. Keep the Cutter open.')
     let answer: FixSyncAnswer
     try {
       answer = await fixSyncFor(recording, now)

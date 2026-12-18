@@ -282,7 +282,8 @@ describe('made-up recordings: never moved on a guess, a real delay still fixed',
       }
     }
     expect(read).toBe(144)
-  })
+    // Heavy (1-2 s alone): a full suite running at once must not time it out.
+  }, 60_000)
 
   it('never moves a picture that has nothing to do with the voice', () => {
     for (let seed = 1; seed <= 12; seed++) {
@@ -323,7 +324,8 @@ describe('made-up recordings: never moved on a guess, a real delay still fixed',
       }
     }
     expect(read).toBe(360)
-  })
+    // About 4 s alone - it ran 5.05 s, past the 5 s default, in a full suite (2026-12-18).
+  }, 60_000)
 
   it("never moves a recording filmed in sync to an echo's side peak a syllable early", () => {
     // Also found by the adversarial test: in an echoing room the best fit of a
@@ -361,7 +363,7 @@ describe('made-up recordings: never moved on a guess, a real delay still fixed',
         }
       }
     }
-  })
+  }, 60_000)
 
   it("leaves a voice running 150 ms late as filmed: it reads inside the lips' natural lead", () => {
     // The price of never moving a recording filmed in sync: a voice 150 ms

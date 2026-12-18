@@ -62,6 +62,11 @@ AGENTS.md). Batches and other features get their own version in their own file.
   mediabunny's `getFirstTimestamp()` returns the first of them. Start a clip
   at `clipParts.firstShown` - drawn from the lead-in, 8 of 17 reactions made
   every batch hook laggy.
+- Lip reading his real face (MediaPipe on an iPhone 17, his 4K HEVC clips,
+  2026-12-18): fits 0.2-0.6, and single 8 s stretches often point confidently
+  at a wrong shift (0.3-0.76 s off); a 3-stretch read was wrong on 2 of his 3
+  in-sync clips. Never move a picture on one read's say-so; made-up talk reads
+  far cleaner than he does. Reading takes about 3 s per second of 4K footage.
 
 ## Posting limits (Instagram's API is the strictest)
 

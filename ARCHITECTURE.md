@@ -1385,6 +1385,18 @@ frame at t + lag; lag > 0 = picture late); cut, captions and sound are untouched
   made again as filmed (0); not sure and no shift - left as it is. Its answer is kept (`day.pictureLag`, or
   `store.keepPictureLag` when it leaves a never-decided video as it is). Each check sends a `check`/`lip sync`
   report: the read, each stretch's shift and fit, what was done and why (`summary`).
+- **Tried on a real iPhone** (2026-12-18: iPhone 17 on BrowserStack, Safari 26.5; his 3 raw Camera-app recordings,
+  4K HEVC, 76-115 s, so in sync; a test copy's page ran the real `measureLipSync`, `judge` and `fixSyncAnswer`, the
+  9af2207 rule on the same series, and each read again with the mouth moved ±0.15..0.5 s): the new rule moved none
+  of the 6 reads; the old one moved 2 of the 3 automatic reads (-280 / +270 ms; IMG_2935's deeper read, face 99%,
+  fit 0.48, is in sync); Fix sync took every wrong move off (5 of 5). His real face reads fuzzily - fits
+  0.21-0.57, single 8 s stretches confidently wrong by 0.3-0.76 s, the 3-stretch automatic read wrong on 2 of the
+  3 clips - so a real delay is mostly left as filmed: 1 of 21 needed moves made (Fix sync, 0.5 s late), none of
+  0.15-0.3 s, none wrong; the old rule made all 24 on the good reads and 13 wrong ones on the bad. The made-up
+  talk calibration above ("steady delays ... caught") does not carry over to his face. Looser rules scored on
+  these reads and ~12,000 made-up ones: only "two thirds of 6+ pieces agree" (Fix sync's long reads) made no wrong
+  move here, for one more real read, and it moved 2 of 4,320 made-up in-sync recordings - not shipped. Time on the
+  phone for 4K: the automatic read 69-77 s, Fix sync's 144-164 s.
 
 ## Two of you (batch format `twin`)
 
