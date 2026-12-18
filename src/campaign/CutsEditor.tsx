@@ -43,7 +43,7 @@ import { VideoPicker } from '../VideoPicker'
 import type { ClipInfo, ClipPlace } from './clips'
 import { afterClip, clockLeft, playingAt } from './editPlay'
 import { beforeMove, endClipId, nearestRaw, offPick, openSpotFor, placeAt, rawPos, spotPos, type EndLengths, type EndPicks, type EndSpot, type EndState } from './endClips'
-import { joinedSegments, momentsPassed, redrawMoments, type JoinedRange, type PlaySegment } from './playClock'
+import { CLOCK_STOPPED, joinedSegments, momentsPassed, redrawMoments, type JoinedRange, type PlaySegment } from './playClock'
 import { PreviewPlayer, playLine } from './previewPlayer'
 import { DeadZone } from './DeadZone'
 import {
@@ -261,6 +261,9 @@ let jumpWhilePlaying = false
 /** How the first drawn Plays went: sent for this many a page. */
 const PLAY_REPORTS = 3
 let drawnReports = 0
+/** The sound's clock found as he came back to the app with the timeline open
+ *  was said (once a page): what iOS leaves it as. */
+let backReported = false
 /** The Cutter's own Play failing this many times in a row on one video: the
  *  phone's player plays it, until another video is opened. Once, it is opened
  *  again: one decoder error used to send every Play of the visit back to the
@@ -1879,6 +1882,9 @@ export function CutsEditor({
   const ownOff = ownPlayOff !== null && ownPlayOff === file
   /** Counts the times it was opened again after failing. */
   const [playerTry, setPlayerTry] = useState(0)
+  /** Counts the times the sound's clock was made fresh - he came back to the
+   *  app, or it stood still under Play - and Play with it. */
+  const [clockTry, setClockTry] = useState(0)
   useEffect(() => {
     if (!file || typeof AudioContext === 'undefined') return
     let ctx: AudioContext
@@ -1895,28 +1901,74 @@ export function CutsEditor({
       audio.current = null
       void ctx.close().catch(() => {})
     }
-  }, [file])
+  }, [file, clockTry])
   // The Cutter's own Play for this recording, when this phone can decode it -
-  // and opened again, fresh, after it failed.
+  // and opened again, fresh, after it failed or with a fresh clock.
   /** Counts the Cutter's Plays opened: the videos joined on are opened with each. */
   const [playerOpen, setPlayerOpen] = useState(0)
+  /** It is being opened (a tap meanwhile waits for it - see play). */
+  const opening = useRef(false)
   useEffect(() => {
     const ctx = audio.current
     if (!file || !ctx || ownOff) return
     let gone = false
+    opening.current = true
     void PreviewPlayer.open(file, ctx).then((p) => {
       if (gone) p?.close()
       else {
+        opening.current = false
         preview.current = p
         setPlayerOpen((n) => n + 1)
       }
     })
     return () => {
       gone = true
+      opening.current = false
       preview.current?.close()
       preview.current = null
     }
-  }, [file, playerTry, ownOff])
+  }, [file, playerTry, ownOff, clockTry])
+  // Away from the app and back - another app, the home or lock screen - with
+  // the timeline open: iOS leaves the sound's clock that the Cutter's Play
+  // runs on stopped, and Play never moved again until he went Back and into
+  // the timeline (his report, 2026-12-18). Play stops as he leaves (iOS stops
+  // its sound anyway), and the clock and the player are made fresh as he
+  // comes back - what going Back and in again did. A fresh clock waits for
+  // his next Play tap to start, as the first one did.
+  useEffect(() => {
+    if (!file) return
+    let away = false
+    const back = () => {
+      if (!away) return
+      away = false
+      if (!backReported) {
+        backReported = true
+        report({ kind: 'check', phase: 'play', message: `back in the app with the timeline open: its sound clock was ${audio.current?.state ?? 'none'} - made fresh` })
+      }
+      setClockTry((n) => n + 1)
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        away = true
+        // Stopped - or, still waiting to start (see play), never started
+        // behind his back once he is back.
+        if (playingRef.current) stopRef.current()
+        else playRun.current += 1
+      } else back()
+    }
+    // Brought back whole from the browser's memory (the back-forward cache).
+    const onShow = (event: PageTransitionEvent) => {
+      if (!event.persisted) return
+      away = true
+      back()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    window.addEventListener('pageshow', onShow)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('pageshow', onShow)
+    }
+  }, [file])
   /** The clips the Cutter's own Play is playing: the cut as it was when he
    *  tapped Play (playDrawn). */
   const drawnKeep = useRef<Range[] | null>(null)
@@ -3062,6 +3114,20 @@ export function CutsEditor({
         followOverlaysHere()
       },
       onFail: (why) => {
+        if (why === CLOCK_STOPPED) {
+          // The phone stopped the sound's clock under it (playClock.ClockWatch):
+          // not this video's fault, never counted towards the phone's player.
+          // Play stops, and the clock and the player are made fresh for his
+          // next tap - what going Back and into the timeline again did.
+          failing.current = true
+          if (mine()) stop()
+          failing.current = false
+          if (preview.current === p) preview.current = null
+          window.setTimeout(() => p.close(), 200)
+          report({ kind: 'retried', phase: 'play', message: `the Cutter's own Play stopped: ${why} (it said ${p.ctx.state}) - its clock and player made fresh` })
+          setClockTry((n) => n + 1)
+          return
+        }
         const fails = ++drawnFails.current
         failing.current = true
         if (mine()) stop()
@@ -3098,25 +3164,36 @@ export function CutsEditor({
     // iPhone then lets it play when its moment comes (overlayPlay.unlock).
     for (const el of videoEls.current.values()) unlock(el, unlocked.current)
     for (const el of soundEls.current.values()) unlock(el, unlocked.current)
-    if (preview.current && !ownOff && playCanvas.current) {
-      const p = preview.current
-      if (!endsReady(p)) {
-        // A video at an end still being read off the phone or opened for
-        // Play (just added, or the screen just opened): Play waits for it a
-        // moment - started at once, it played on past it as if it weren't
-        // there (2026-12-15, tried). The sound is let start in this tap.
+    const had = preview.current
+    if ((had || opening.current) && !ownOff && playCanvas.current) {
+      if (!had || !endsReady(had)) {
+        // The player still being opened (made fresh as he came back to the
+        // app - his report, 2026-12-18), or a video at an end still being
+        // read off the phone or opened for Play (just added, or the screen
+        // just opened): Play waits for it a moment - started at once, it
+        // played on past the video at an end as if it weren't there
+        // (2026-12-15, tried), and a tap with no player yet went to the
+        // phone's own. The sound is let start in this tap.
         void audio.current?.resume().catch(() => {})
         const token = ++playRun.current
         const since = performance.now()
         const wait = () => {
-          if (playRun.current !== token || !open.current || playingRef.current || preview.current !== p || !playCanvas.current) return
-          if (endsReady(p) || performance.now() - since > END_WAIT_MS) playDrawn(p, playCanvas.current)
+          if (playRun.current !== token || !open.current || playingRef.current || !playCanvas.current) return
+          const p = preview.current
+          const late = performance.now() - since > END_WAIT_MS
+          // Another player than the one there at the tap: not this tap's.
+          if (had && p !== had) return
+          if (!p) {
+            if (opening.current && !late) window.setTimeout(wait, 50)
+            return
+          }
+          if (endsReady(p) || late) playDrawn(p, playCanvas.current)
           else window.setTimeout(wait, 50)
         }
         window.setTimeout(wait, 50)
         return
       }
-      playDrawn(p, playCanvas.current)
+      playDrawn(had, playCanvas.current)
       return
     }
     const from = playableFrom(keepRef.current, tRef.current) ?? keepRef.current[0]?.start ?? 0

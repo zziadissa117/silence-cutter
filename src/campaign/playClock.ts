@@ -177,6 +177,42 @@ export class FrameClock {
   }
 }
 
+/** Why Play stopped when the phone's sound clock stood still under it
+ *  (ClockWatch): not the video's fault - the edit screen makes the clock and
+ *  the player fresh (CutsEditor), never hands the video to the phone's player. */
+export const CLOCK_STOPPED = "the phone's sound clock stopped"
+/** The sound's clock standing still this long while Play should be moving:
+ *  stopped under it. iOS leaves it so for a page that was away - another app,
+ *  the lock screen - and Play never moved again until he went Back and into
+ *  the timeline (his report, 2026-12-18). Never held this long by the phone:
+ *  its clock moves every refresh while it plays (the play reports' clock steps). */
+export const CLOCK_DEAD_MS = 2000
+/** Two looks this far apart: the page was asleep (no frame is drawn while it
+ *  is away), not the clock standing still. */
+const ASLEEP_MS = 500
+
+/** Watches the sound's clock under Play, a look each refresh. */
+export class ClockWatch {
+  private seen: number | null = null
+  private movedAt = 0
+  private lookedAt: number | null = null
+
+  /** `clock`: the sound's clock now (AudioContext.currentTime); `held`: held
+   *  by the Cutter itself (waiting for a clip, its sound suspended on
+   *  purpose); `now`: the page's clock (ms). True once it has stood still
+   *  CLOCK_DEAD_MS while it should have moved. */
+  stopped(clock: number, held: boolean, now: number): boolean {
+    const asleep = this.lookedAt !== null && now - this.lookedAt > ASLEEP_MS
+    this.lookedAt = now
+    if (this.seen === null || clock !== this.seen || held || asleep) {
+      this.seen = clock
+      this.movedAt = now
+      return false
+    }
+    return now - this.movedAt >= CLOCK_DEAD_MS
+  }
+}
+
 /** The moments of the finished video (seconds, sorted) at which something the
  *  edit screen draws with React changes while Play runs: each thing he put on
  *  (a picture, a video, words, a sound) coming up and going, and the headline

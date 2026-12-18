@@ -3,6 +3,26 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## The timeline plays again after you leave the app and come back
+- Your report (2026-12-18): leave the app for a moment with the timeline editor open (still running in the
+  background), come back, and Play did nothing - until you went Back to the captions and into the timeline again.
+- Why: the Cutter's own Play runs on the phone's sound clock, made once as the timeline opens. iOS stops that clock
+  while the app is away and doesn't start it again; going Back and in made a new one.
+- Now the timeline does that by itself: Play stops as you leave (iOS stops its sound anyway), and the clock and the
+  player are made fresh the moment you come back. A tap on Play in the split second that takes waits for it, never
+  the phone's own player.
+- And if the clock still stands still under Play (something else taking the phone's sound - a call, Siri), Play
+  stops after 2 s instead of showing nothing moving, and your next tap plays on a fresh clock. That never counts
+  against the video (it is never handed to the phone's own player for it).
+- Not tried on an iPhone: nothing here can send Safari to the background. One real test, please: open a video's
+  timeline, tap Play, go to another app, come back, tap Play.
+- Underneath: `CutsEditor` (`clockTry` makes the `AudioContext` and the `PreviewPlayer` again; a
+  `visibilitychange`/`pageshow` effect; `opening` and the Play wait; `onFail` for `CLOCK_STOPPED`),
+  `playClock.ClockWatch` (`CLOCK_DEAD_MS` 2 s, never while the Cutter holds the clock, never across a page asleep),
+  `previewPlayer` `Run.step`. A `check`/`play` report says once a page what iOS left the clock as ("back in the app
+  with the timeline open: its sound clock was ..."). Tests: `playAway.test.tsx`, `previewPlayerClock.test.ts`,
+  `playClock.test.ts`.
+
 ## Sync tried on a real iPhone with your own videos: no wrong moves, and Fix sync takes them off
 - Tried 2026-12-18 on a real iPhone 17 with your 3 raw videos from Drive (IMG_2827, IMG_2931, IMG_2935 - filmed
   with the Camera app, so in sync). The Cutter's real sync code read each one twice: the way the automatic check

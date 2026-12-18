@@ -650,7 +650,16 @@ clip's speed, a cut brought back) stops it; a change to what is put on doesn't. 
 Play the videos and sounds put on wait while it jumps to the next clip (`clockFrom` at the jump). A clip whose
 decoder gives up is decoded again once (`Run.retryFailed`); a Play that fails still opens the
 player again for the next Play (`playerTry`); after two failed Plays in a row the old element Play
-(`editPlay.ts`) plays that video (`ownPlayOff`). The first 3 drawn Plays of a page are reported
+(`editPlay.ts`) plays that video (`ownPlayOff`). Away from the app and back with the timeline open
+(his report, 2026-12-18): iOS leaves the `AudioContext` clock stopped, and Play never moved again until he
+went Back and into the timeline - so Play stops on `visibilitychange` hidden, and on visible (or a
+`pageshow` from the back-forward cache) the clock and the player are made fresh (`clockTry`: both
+effects run again; the new clock starts on his next Play tap, as the first one does); a tap while the
+fresh player is still opening waits for it (`opening`, the same wait as for the videos at the ends),
+never the phone's own player. A clock still standing under Play `playClock.CLOCK_DEAD_MS` (2 s; not
+while the Cutter holds it, not across a page asleep - `playClock.ClockWatch`, looked at each refresh in
+`Run.step`) stops it with `CLOCK_STOPPED`: the clock and the player made fresh, never counted towards
+`ownPlayOff`. The first 3 drawn Plays of a page are reported
 (`playLine`: first frame, holds, frames up over 50/100 ms once moving, draw time, the sound
 clock's steps, latency, clips at another speed, the recording's size).
 

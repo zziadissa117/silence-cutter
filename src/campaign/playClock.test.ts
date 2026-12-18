@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Part } from './cuts'
-import { FrameClock, joinedSegments, momentAt, momentsPassed, playLength, redrawMoments, segmentsFrom, soundPieces } from './playClock'
+import { CLOCK_DEAD_MS, ClockWatch, FrameClock, joinedSegments, momentAt, momentsPassed, playLength, redrawMoments, segmentsFrom, soundPieces } from './playClock'
 
 const keep: Part[] = [
   { start: 0.5, end: 2 },
@@ -217,5 +217,69 @@ describe('where the edit screen is drawn again while Play runs (redrawMoments)',
     expect(momentsPassed(moments, 1)).toBe(2)
     expect(momentsPassed(moments, 9)).toBe(3)
     expect(momentsPassed([], 3)).toBe(0)
+  })
+})
+
+describe("the phone's sound clock under Play, watched (his report, 2026-12-18)", () => {
+  // Away from the app and back with the timeline open, iOS left the sound's
+  // clock stopped: Play showed nothing moving until he went Back and into the
+  // timeline again. Seen standing still, Play stops and the clock is made fresh.
+
+  /** Looks once a refresh (60 Hz) for `ms`, the clock moving by `step` each. */
+  function watch(w: ClockWatch, from: number, ms: number, step: number, held = false, start = 0): { stoppedAt: number | null; clock: number } {
+    let clock = from
+    for (let now = start; now <= start + ms; now += 16) {
+      if (w.stopped(clock, held, now)) return { stoppedAt: now, clock }
+      clock += step
+    }
+    return { stoppedAt: null, clock }
+  }
+
+  it('never stops a clock that moves - however slowly, in the steps the phones take', () => {
+    expect(watch(new ClockWatch(), 10, 20_000, 0.016).stoppedAt).toBeNull()
+    // A phone whose clock moves every other refresh (its sound buffer's steps).
+    const w = new ClockWatch()
+    let clock = 0
+    for (let now = 0; now < 20_000; now += 16) {
+      if (Math.round(now / 16) % 2 === 0) clock += 0.032
+      expect(w.stopped(clock, false, now)).toBe(false)
+    }
+  })
+
+  it(`stops one that stands still ${CLOCK_DEAD_MS / 1000} s, not before`, () => {
+    const w = new ClockWatch()
+    for (let now = 0; now < CLOCK_DEAD_MS; now += 16) expect(w.stopped(42.5, false, now)).toBe(false)
+    expect(w.stopped(42.5, false, CLOCK_DEAD_MS)).toBe(true)
+  })
+
+  it('stops one that stood still from the tap - Play started on a stopped clock', () => {
+    expect(watch(new ClockWatch(), 7, 5000, 0).stoppedAt).toBe(Math.ceil(CLOCK_DEAD_MS / 16) * 16)
+  })
+
+  it("never stops one the Cutter holds itself (waiting for a clip), and counts again from the hold's end", () => {
+    const w = new ClockWatch()
+    watch(w, 3, 1000, 0.016)
+    // Held 10 s: its sound suspended on purpose, the clock still.
+    expect(watch(w, 4, 10_000, 0, true, 1016).stoppedAt).toBeNull()
+    // Let go (its last held look at 11.016 s): still at first - the phone takes a
+    // moment to start again - and stopped only the full wait after the hold.
+    const after = watch(w, 4, 5000, 0, false, 11_032)
+    expect(after.stoppedAt).toBe(11_016 + CLOCK_DEAD_MS)
+  })
+
+  it('takes a page that was asleep (no refresh for a while) as asleep, not as a stopped clock', () => {
+    const w = new ClockWatch()
+    watch(w, 0, 1000, 0.016)
+    // Nothing drawn for 30 s (the app away), the clock where it was: not stopped
+    // on the first look back - the count starts again there.
+    expect(w.stopped(1, false, 31_000)).toBe(false)
+    expect(w.stopped(1, false, 31_000 + CLOCK_DEAD_MS - 16)).toBe(false)
+  })
+
+  it('a clock that starts moving again in time is never stopped', () => {
+    const w = new ClockWatch()
+    // Still 1.5 s (the phone slow to start its sound), then moving.
+    expect(watch(w, 2, 1500, 0).stoppedAt).toBeNull()
+    expect(watch(w, 2, 10_000, 0.016, false, 1516).stoppedAt).toBeNull()
   })
 })

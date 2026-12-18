@@ -27,7 +27,7 @@ import { ALL_FORMATS, AudioBufferSink, BlobSource, Input, VideoSampleSink, type 
 
 import { openClip } from './clipParts'
 import type { ClipPlace } from './clips'
-import { FrameClock, momentAt, playLength, soundPieces, type PlaySegment, type SoundPiece } from './playClock'
+import { CLOCK_STOPPED, ClockWatch, FrameClock, momentAt, playLength, soundPieces, type PlaySegment, type SoundPiece } from './playClock'
 import { cover } from './reaction'
 import type { StretchReply, StretchRequest } from './stretch.worker'
 import { stretch } from './timeStretch'
@@ -331,6 +331,9 @@ class Run {
   private lastSound: number | null = null
   /** Clips whose decoder was started again (once each). */
   private readonly retried = new Set<number>()
+  /** The sound's clock, looked at each refresh: standing still under Play,
+   *  Play stops (CLOCK_STOPPED) - never a Play that shows nothing moving. */
+  private readonly watch = new ClockWatch()
 
   private readonly player: PreviewPlayer
   private readonly segs: readonly PlaySegment[]
@@ -522,6 +525,10 @@ class Run {
 
   private step(frameTime: number): void {
     this.frameTime = frameTime
+    // The phone stopped the sound's clock under it (iOS, the app away and
+    // back - his report, 2026-12-18): stopped and said, so the edit screen
+    // makes the clock fresh, never a Play that stands still for good.
+    if (this.watch.stopped(this.player.ctx.currentTime, this.holdSince !== null, performance.now())) return this.fail(CLOCK_STOPPED)
     const sound = this.clock()
     // The picture on the screen's clock once the sound's moves (playClock
     // FrameClock); held or not started, the sound's as it is.
