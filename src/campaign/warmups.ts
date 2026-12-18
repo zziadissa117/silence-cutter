@@ -10,6 +10,7 @@ import type { NicheId, WarmNiche, WarmSong } from '../../supabase/functions/cutt
 import { NICHES } from '../../supabase/functions/cutter/warmbank.ts'
 import { CloudError, askShared } from './cloud'
 import { deleteBankFile, getMeta, loadBankFile, saveBankFile, setMeta } from './store'
+import type { WarmupLook } from './warmupRender'
 
 export type { NicheId, WarmNiche, WarmSong }
 export { NICHES }
@@ -131,12 +132,26 @@ export async function markUsed(keys: readonly string[]): Promise<void> {
 }
 
 export const headlineKey = (niche: NicheId, text: string) => `h:${niche}:${text.toLowerCase()}`
+export const postKey = (id: string) => `p:${id}`
+
+/** The done posts a raw clip of `niche` can be made from. */
+export const postsOf = (all: readonly WarmResult[], niche: NicheId | null): WarmResult[] =>
+  all.filter((r) => r.kind === 'post' && r.state === 'post' && r.niche === niche && r.look?.text)
 export const songKey = (sha: string) => `s:${sha}`
 
 // --- The videos he drops in ------------------------------------------------
 
 export interface WarmResult {
   id: string
+  /** What he dropped (his idea, 2026-12-18): a warm-up post already done -
+   *  its headline and sound go on his raw clips of its niche - or a raw clip.
+   *  Told by Claude from its stills (a headline added over it, or none); one
+   *  tap changes it. Absent until read. */
+  kind?: 'post' | 'raw'
+  /** A done post's headline as Claude read it: its words, look and place. */
+  look?: WarmupLook
+  /** A raw clip made from this done post (its id). */
+  from?: string
   /** What he dropped: kept until he takes the result out, to make it again. */
   source: { id: string; name: string; type: string; size: number }
   niche: NicheId | null
@@ -144,7 +159,7 @@ export interface WarmResult {
   guessed?: boolean
   headline: string
   song: { sha: string; name: string } | null
-  state: 'reading' | 'making' | 'done' | 'failed' | 'no-niche' | 'empty-niche'
+  state: 'reading' | 'making' | 'done' | 'failed' | 'no-niche' | 'empty-niche' | 'post'
   /** What went wrong, said plainly. */
   problem?: string
   /** The finished video. */

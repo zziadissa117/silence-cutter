@@ -371,6 +371,8 @@ export function makeServer(world: World, now: () => number = Date.now): DemoServ
       }
       case 'warmup-niche':
         return json({ niche: 'ai' })
+      case 'warmup-read':
+        return json({ niche: 'ai', headline: null })
       case 'motion-result':
       case 'trial-read':
         return json({ error: 'Demo mode: Claude is not connected here.' }, 400)

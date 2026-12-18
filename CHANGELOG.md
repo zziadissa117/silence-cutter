@@ -3,6 +3,29 @@
 Newest first. Every change says what it does, how to use it, and how it works
 underneath. Kept up to date with each commit.
 
+## Warm-ups from your own done posts: drop a done post and raw clips, every clip gets its headline and sound
+- Drop in, together, a warm-up post you already made (headline and sound on it) and raw clips. The Cutter tells
+  them apart by itself - a hook typed over the video = a done post - and guesses the niche of each, the done post
+  and the raw clips alike.
+- Every raw clip of that niche then gets the done post's headline - same words, same look (white box, outline or
+  dark band), same size and place - and the done post's own sound, as it is, from its start. Nothing to pick:
+  it's ready to Save or Post (to the accounts you tick).
+- No fade at the end any more: the sound is cut where the clip ends (only 12 ms so it never clicks). A clip
+  longer than the done post's sound just goes quiet after it.
+- Several done posts in one niche: each is used in turn; "Another headline" takes another done post.
+- Done posts are folded under "Your done posts"; your made videos stay under "Your warm-ups". Got one wrong?
+  "It's a done post" / "It's a raw clip" flips it; the niche box changes the niche.
+- No done post of a niche yet: as before, that niche's headlines and songs from Headlines & songs (now with no
+  fade either). Nothing in either: the clip waits and is made the moment a done post of its niche is dropped.
+- Checked: a real render (Chrome for Testing) - a raw clip with a done post's boxed headline drawn at its place
+  and its sound at full level to the last frame; a 9 s clip under a 6 s sound goes quiet at 6 s. Not tried on an
+  iPhone, and Claude's reading of real posts not tried here (no key) - one real test, please.
+- Underneath: postiz `warmup-read` (`warmupNiche.READ_SYSTEM`/`READ_SCHEMA`/`readFrom`, up to 3 stills);
+  `warmupRender.ts` (new, the warm-up's own render: `renderWarmup`, `endWithoutClick`); `warmups.ts`
+  `kind`/`look`/`from`, state `post`, `postsOf`/`postKey`; `warmupMake.ts` reads ahead of makes; `posting.warmupRead`;
+  `WarmupView.tsx`; demo server `warmup-read`.
+- Needs deploying: run ./deploy-server.sh (deploy.sh does it for you).
+
 ## Sync, tested hard: an echoing room or lips well ahead never move a video; your server leaves Camera videos alone
 - The sure-only sync below was attacked before it ships, on thousands of made-up recordings. Three holes, closed:
   - A video filmed in sync, by someone whose lips open well before the sound (up to 0.12 s - still normal), or in

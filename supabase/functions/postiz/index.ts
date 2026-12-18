@@ -63,6 +63,7 @@
 //   trial-reword   { profile, text, rewordings } -> { rewordings, checked, costCents }   Trial reels: a running reel's
 //                  rewordings checked again, the ones that don't sound right replaced.
 //   warmup-niche { profile, still }             -> { niche }      a warm-up video's niche from one frame (warmupNiche.ts)
+//   warmup-read  { profile, stills }            -> { niche, headline } a dropped warm-up: its niche, and the headline over a post already done
 //   trial-headlines { profile, words, have? }   -> { headlines, costCents }   Trial reels: a talking clip's
 //                                                headlines, one per copy, from what he says (trialHeadlines.ts)
 //   trial-read     { profile, still, hook? }    -> { read, costCents }   Trial reels: Claude reads the viral reel's
@@ -116,7 +117,7 @@ import { TELL_AGAIN_DAYS, USUAL_TO, deadAccounts, deadNote, userName, type DeadA
 import { LOOK_BACK_DAYS as ALARM_LOOK_BACK_DAYS, alarmNote, changedFormat, nextAlarms, type AlarmState, type WatchedPost } from './lowViews.ts'
 import { IDEAS_SCHEMA, IDEAS_SYSTEM, cleanIdeas, ideasMessage } from './headlineIdeas.ts'
 import { HEADLINE_MAX_WORDS } from './headlineWords.ts'
-import { NICHE_SCHEMA, NICHE_SYSTEM, nicheFrom } from './warmupNiche.ts'
+import { NICHE_SCHEMA, NICHE_SYSTEM, READ_SCHEMA, READ_SYSTEM, nicheFrom, readFrom } from './warmupNiche.ts'
 import { NOTE_SCHEMA, NOTE_SYSTEM, cleanNote, noteMessage } from './handNote.ts'
 import { MOTION_ANSWER, MOTION_SYSTEM, cleanReply, parseMotionAnswer, cleanStoryboard, fakeStoryboard, motionMessage, numberedWords, type ChatTurn, type FormatAsk, type Storyboard } from './motion.ts'
 import { HEADLINE_CHOICES, VIDEO_HEADLINE_SCHEMA, VIDEO_HEADLINE_SYSTEM, cleanVideoHeadline, headlineChoices, headlineExamples, headlineProblem, pastHeadlines, videoHeadlineMessage, type PastVideo } from './videoHeadline.ts'
@@ -1008,6 +1009,54 @@ async function warmupNiche(profile: Profile, body: Record<string, unknown>): Pro
     parsed = null
   }
   return reply({ niche: nicheFrom(parsed) })
+}
+
+/** A dropped warm-up video read from its stills (warmupNiche.readFrom): its
+ *  niche, and the headline over it when it is a post already done. Nulls
+ *  without a key - he picks the niche and says what it is with a tap. */
+async function warmupRead(profile: Profile, body: Record<string, unknown>): Promise<Response> {
+  const stills = (Array.isArray(body.stills) ? body.stills : [])
+    .filter((s): s is string => typeof s === 'string' && /^[A-Za-z0-9+/=]+$/.test(s) && s.length < 2_000_000)
+    .slice(0, 3)
+  if (stills.length === 0) throw new Problem('No frame of the video came.')
+  const keys = await keysFor(profile.id)
+  if (!keys.anthropic) return reply({ niche: null, headline: null })
+  if (keys.anthropic === FAKE_CLAUDE) return reply({ niche: 'ai', headline: null })
+  const client = new Anthropic({ apiKey: keys.anthropic, maxRetries: 1, timeout: MINUTE })
+  const request = {
+    model: MODEL,
+    max_tokens: 1500,
+    system: READ_SYSTEM,
+    output_config: { effort: 'low', format: { type: 'json_schema', schema: READ_SCHEMA } },
+    messages: [
+      {
+        role: 'user',
+        content: [
+          ...stills.map((data) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } })),
+          { type: 'text', text: 'Which niche is this video, and what headline was added over it?' },
+        ],
+      },
+    ],
+  }
+  let response
+  try {
+    response = await client.beta.messages.create({ ...request, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } as never)
+  } catch (error) {
+    if (error instanceof Anthropic.BadRequestError && /fallback/i.test(error.message)) {
+      response = await client.beta.messages.create(request as never).catch(anthropicProblem)
+    } else anthropicProblem(error)
+  }
+  const said = (response as { content: { type: string; text?: string }[] }).content
+    .filter((b) => b.type === 'text')
+    .map((b) => b.text ?? '')
+    .join('')
+  let parsed: unknown = null
+  try {
+    parsed = JSON.parse(said)
+  } catch {
+    parsed = null
+  }
+  return reply(readFrom(parsed))
 }
 
 async function trialRead(profile: Profile, body: Record<string, unknown>): Promise<Response> {
@@ -5563,6 +5612,8 @@ Deno.serve(async (req) => {
         return await trialRead(profile, body)
       case 'warmup-niche':
         return await warmupNiche(profile, body)
+      case 'warmup-read':
+        return await warmupRead(profile, body)
       case 'trial-reword':
         return await trialReword(profile, body)
       case 'trial-headlines':

@@ -811,6 +811,20 @@ export async function warmupNiche(still: string): Promise<string | null> {
   }
 }
 
+/** A dropped warm-up read from a few stills (postiz warmupNiche.readFrom):
+ *  its niche, and the headline over it when it is a post already done. Null
+ *  when it can't be read - no posting here, no key, no answer in 40 s. */
+export async function warmupRead(stills: string[]): Promise<{ niche: string | null; headline: { text: string; style: 'box' | 'outline' | 'snap'; outlineColor: string; size: 'small' | 'medium' | 'large'; x: number; y: number } | null } | null> {
+  try {
+    const asked = call<{ niche?: string | null; headline?: null | { text: string; style: 'box' | 'outline' | 'snap'; outlineColor: string; size: 'small' | 'medium' | 'large'; x: number; y: number } }>('warmup-read', { profile: profileId(), stills })
+    const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 40_000))
+    const answer = await Promise.race([asked, timeout])
+    return answer ? { niche: answer.niche ?? null, headline: answer.headline ?? null } : null
+  } catch {
+    return null
+  }
+}
+
 /** A talking video's headline, written by Claude from all he says in it in
  *  the style of his past headlines (postiz/videoHeadline.ts). "" when it
  *  can't be had - no posting here, no signal, no answer within 30 s - and

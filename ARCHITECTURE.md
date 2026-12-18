@@ -858,7 +858,8 @@ is behind the cutter login (`spaceFor`); the rows and the bucket have no policie
 
 His ask, 2026-12-15 (replacing the shared ideas, the filming, the automatic posting
 between batch videos and the cold-account asks): drop videos in, each comes out with
-a headline and a song of its niche, then he saves it or posts it himself.
+a headline and a song of its niche, then he saves it or posts it himself. Since
+2026-12-18 the headline and sound come from his own done posts of that niche.
 
 - **The bank:** seven fixed niches (`warmbank.NICHES`: AI/tech, Fitness, Video editing,
   Finance/trading, Actualities, Self-improvement, Sports betting), each a row
@@ -867,13 +868,23 @@ a headline and a song of its niche, then he saves it or posts it himself.
   files of the bank only); only the owner changes it (`warmbank-save`), and his CUTTER
   bot adds headlines (`bot` tools `list_warmup_bank`, `add_warmup_headlines`). Folded
   away under the drop zone (`warmups:bankOpen`).
-- **Dropping videos in:** each is kept on the phone (`warmsrc-<id>`), its niche read by
-  Claude from one still (`stills.stillsOf`, postiz `warmup-niche`, `warmupNiche.ts`;
-  none without a key - he picks it), then the least used headline and song of that
-  niche (`leastUsed`, `warmups:used`), made one at a time by the batch montage render
-  (`makeMontage`: its own sound left out, the song in its place, the headline over it),
-  kept as `warmout-<id>`. The list is `warmups:results` meta. A niche changed by hand
-  or "Another headline" makes it again.
+- **Dropping videos in (his idea, 2026-12-18):** done warm-up posts and raw clips go in
+  together, one drop zone. Each is kept on the phone (`warmsrc-<id>`) and read once by
+  Claude from up to three stills (`stills.stillsOf`, postiz `warmup-read`,
+  `warmupNiche.READ_*`/`readFrom`): its niche, and the hook typed over it - words,
+  box/outline/snap, outline colour, size, place. A hook = a done post (`kind 'post'`,
+  `look`, state `post`), none = a raw clip (`kind 'raw'`); "It's a done post / raw clip"
+  flips it. Reads go in their own line ahead of the making (`warmupMake.makeWarmup`
+  `reads`/`makes`), and a drop queues all its videos at once, so a raw clip is made only
+  after every video dropped with it is read.
+- **A raw clip:** takes the least used done post of its niche (`postsOf`, `postKey` in
+  `warmups:used`; "Another headline" = another post) and is made by `warmupRender.ts`:
+  the clip filling 1080x1920, the post's headline (`layoutHeadline` at its place) over
+  all of it, the post's own sound from its start as it is - no fade, cut where the clip
+  ends (`endWithoutClick`: 12 ms only); kept as `warmout-<id>`. No done post of the
+  niche: the bank's least used headline and song, the same render (song at a song's
+  loudness, `soloMusicGain`), else `empty-niche`, made the moment a post or headline
+  of that niche arrives. The list is `warmups:results` meta.
 - **Save / Post:** Save opens the share sheet with the file read beforehand (the sheet
   only opens straight from the tap). Post sends it at once to the accounts he ticks:
   `queueSend` under campaign `warmups` ("Warm-ups"), `meta.byHand.only` = the accounts;

@@ -27,6 +27,7 @@ import {
   fileOf,
   keepSource,
   newWarmId,
+  postsOf,
   useResults,
   useWarmBank,
   warmSongFile,
@@ -58,13 +59,17 @@ export function WarmupView({ onBack }: { onBack?: () => void }) {
     bankRef.current = bank
   }, [bank])
 
+  // Every video kept first, then all queued at once: each raw clip is made
+  // only after all of this drop is read, so a done post among them is used.
   const drop = async (files: File[]) => {
+    const ids: string[] = []
     for (const file of files) {
       const id = newWarmId()
       const source = await keepSource(id, file)
       await changeResults((all) => [{ id, source, niche: null, headline: '', song: null, state: 'reading', addedAt: Date.now() }, ...all])
-      void makeWarmup(id, bankRef.current)
+      ids.push(id)
     }
+    for (const id of ids) void makeWarmup(id, bankRef.current)
   }
 
   // One left half-made when the app closed: made again.
@@ -75,12 +80,19 @@ export function WarmupView({ onBack }: { onBack?: () => void }) {
     for (const r of results) if (r.state === 'reading' || r.state === 'making') void makeWarmup(r.id, bankRef.current)
   }, [results])
 
-  // A niche that had no headlines gets some: its videos are made now.
+  // A niche that had nothing to make from gets a done post or headlines: its
+  // raw clips are made now.
+  const ready = NICHES.map((n) => `${n.id}:${postsOf(results, n.id).length}:${bank.niches.find((b) => b.id === n.id)?.headlines.length ?? 0}`).join('|')
   useEffect(() => {
     for (const r of results) {
-      if (r.state === 'empty-niche' && bank.niches.find((n) => n.id === r.niche)?.headlines.length) void makeWarmup(r.id, bank)
+      if (r.state !== 'empty-niche') continue
+      if (postsOf(results, r.niche).length > 0 || bank.niches.find((n) => n.id === r.niche)?.headlines.length) void makeWarmup(r.id, bank)
     }
-  }, [bank]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const posts = results.filter((r) => r.kind === 'post')
+  const raws = results.filter((r) => r.kind !== 'post')
+  const [postsOpen, setPostsOpen] = useState(false)
 
   const toggle = () => {
     const next = !open
@@ -100,14 +112,14 @@ export function WarmupView({ onBack }: { onBack?: () => void }) {
       <div className="screen-head">
         <h1>Warm-ups</h1>
       </div>
-      <p className="lede">Drop in your videos. Each gets a headline and a song of its niche - then save it or post it.</p>
+      <p className="lede">Drop in warm-up posts you already made and raw clips, together. Each raw clip gets the headline and sound of a done post of its niche - then save it or post it.</p>
 
       <VideoPicker className="drop" label="Drop in videos" onFiles={(f) => void drop(f)} tip>
         <span className="icon">
           <UploadIcon />
         </span>
         <span className="big">Drop in videos</span>
-        <span className="hint">As many as you want - each gets its niche's headline and song</span>
+        <span className="hint">Done posts and raw clips - the Cutter tells them apart</span>
       </VideoPicker>
 
       <div className="card-group warm-bank">
@@ -124,9 +136,32 @@ export function WarmupView({ onBack }: { onBack?: () => void }) {
         {problem ? <p className="hint warn-text">{problem}</p> : null}
       </div>
 
-      {results.length > 0 ? <div className="list-title">Your warm-ups</div> : null}
+      {posts.length > 0 ? (
+        <div className="card-group warm-bank">
+          <button type="button" className="setting warm-bank-head" onClick={() => setPostsOpen(!postsOpen)} aria-expanded={postsOpen}>
+            <span className="setting-text">
+              <span className="row-name">Your done posts · {posts.length}</span>
+              <span className="row-line wrap">
+                {NICHES.filter((n) => postsOf(results, n.id).length > 0)
+                  .map((n) => `${n.name} ${postsOf(results, n.id).length}`)
+                  .join(' · ') || 'Being read…'}
+              </span>
+            </span>
+            <span aria-hidden="true">{postsOpen ? '▴' : '▾'}</span>
+          </button>
+          {postsOpen ? (
+            <div className="warm-results warm-posts">
+              {posts.map((r) => (
+                <ResultCard key={r.id} result={r} bank={bank} />
+              ))}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {raws.length > 0 ? <div className="list-title">Your warm-ups</div> : null}
       <div className="warm-results">
-        {results.map((r) => (
+        {raws.map((r) => (
           <ResultCard key={r.id} result={r} bank={bank} />
         ))}
       </div>
@@ -248,7 +283,8 @@ const STATE_LINE: Record<WarmResult['state'], string> = {
   done: '',
   failed: "Couldn't be made",
   'no-niche': 'Which niche is it?',
-  'empty-niche': 'No headlines in this niche yet',
+  'empty-niche': 'Nothing to make it from yet',
+  post: '',
 }
 
 function ResultCard({ result, bank }: { result: WarmResult; bank: WarmBank }) {
@@ -312,7 +348,8 @@ function ResultCard({ result, bank }: { result: WarmResult; bank: WarmBank }) {
         </label>
         {result.headline ? <p className="warm-headline">{result.headline}</p> : null}
         {result.song ? <p className="hint">♪ {result.song.name}</p> : null}
-        {result.state === 'empty-niche' ? <p className="hint">Add {nicheName(result.niche)} headlines in Headlines & songs - it is made as soon as there are some.</p> : null}
+        {result.state === 'empty-niche' ? <p className="hint">No {nicheName(result.niche)} done post yet - drop one in (or add {nicheName(result.niche)} headlines in Headlines & songs). It is made the moment there is one.</p> : null}
+        {result.kind === 'post' && result.state === 'post' ? <p className="hint">Done post · its headline and sound go on your {nicheName(result.niche)} raw clips</p> : null}
         {result.state === 'failed' || result.problem ? <p className="hint warn-text">{result.problem}</p> : null}
         {result.posted ? <p className="hint">Posted to {result.posted.accounts.length} account{result.posted.accounts.length === 1 ? '' : 's'}</p> : result.saved ? <p className="hint">Saved</p> : null}
         {note ? <p className="hint warn-text">{note}</p> : null}
@@ -333,6 +370,19 @@ function ResultCard({ result, bank }: { result: WarmResult; bank: WarmBank }) {
           ) : result.state === 'failed' ? (
             <button type="button" className="btn small" onClick={() => void makeWarmup(result.id, bank)}>
               Try again
+            </button>
+          ) : null}
+          {result.kind && !busy ? (
+            <button
+              type="button"
+              className="linkbtn"
+              onClick={() =>
+                void changeResults((all) =>
+                  all.map((r) => (r.id === result.id ? { ...r, kind: result.kind === 'post' ? 'raw' : 'post', state: 'making', file: undefined, from: undefined, ...(result.kind === 'post' ? {} : { look: undefined }) } : r)),
+                ).then(() => makeWarmup(result.id, bank))
+              }
+            >
+              {result.kind === 'post' ? "It's a raw clip" : "It's a done post"}
             </button>
           ) : null}
           <button type="button" className="linkbtn" disabled={busy} onClick={() => void dropResult(result.id)}>
